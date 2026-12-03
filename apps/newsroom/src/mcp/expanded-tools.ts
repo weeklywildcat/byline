@@ -25,6 +25,7 @@ import { planFor, storyResources, type ScreenContext } from "../newsroom/screen-
 import { validResourceUrl } from "../collections/StoryPlans";
 import { draftRevision, editableStory, lockDraft, requireManager, taskView, appointmentView, productionView, workRecord } from "./editorial";
 import { MCP_MANAGE_SCOPE, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, type AdvancedScope } from "./config";
+import { discoverable, expandedReadMetadata, toolMetadata } from "./tool-policy";
 import { hasCapability, mutate, type McpAccess } from "./mutations";
 import { day, id, line, readAnnotations, requestId, revision, staffIds, updatedAt, writeAnnotations, type ToolResult } from "./write-tools";
 
@@ -53,11 +54,11 @@ async function fresh<C extends CollectionSlug>(ctx: ScreenContext, collection: C
  * receipt mechanism; private text never enters a mutation receipt. */
 export function registerExpandedTools(server: McpServer, access: McpAccess, result: ToolResult) {
   const read = <S extends z.ZodObject>(name: string, description: string, inputSchema: S, run: (ctx: ScreenContext, input: z.output<S>) => Promise<Record<string, unknown>>) =>
-    server.registerTool(name, { description, inputSchema: inputSchema as z.ZodObject, annotations: readAnnotations }, (input) => result((ctx) => run(ctx, input as z.output<S>)));
+    discoverable(name, access) && server.registerTool(name, { description, inputSchema: inputSchema as z.ZodObject, annotations: readAnnotations, _meta: expandedReadMetadata(name) }, (input) => result((ctx) => run(ctx, input as z.output<S>)));
   const write = <S extends z.ZodObject>(name: string, description: string, inputSchema: S, run: (ctx: ScreenContext, input: z.output<S>) => Promise<Record<string, unknown>>, capability?: AdvancedScope | AdvancedScope[]) => {
     const required = capability === undefined ? [] : Array.isArray(capability) ? capability : [capability];
-    if (!access.write || required.some((scope) => !hasCapability(access, scope))) return;
-    server.registerTool(name, { description, inputSchema: inputSchema as z.ZodObject, annotations: writeAnnotations }, (input) => result((ctx) => mutate(ctx, access, name, input as z.output<S> & { requestId: string }, () => run(ctx, input as z.output<S>), capability)));
+    if (!discoverable(name, access) || !access.write || required.some((scope) => !hasCapability(access, scope))) return;
+    server.registerTool(name, { description, inputSchema: inputSchema as z.ZodObject, annotations: writeAnnotations, _meta: toolMetadata(true, required, name) }, (input) => result((ctx) => mutate(ctx, access, name, input as z.output<S> & { requestId: string }, () => run(ctx, input as z.output<S>), capability)));
   };
   read("tasks_list", "List accessible tasks with pagination and optional story, collection, assignee or completion filter.", z.strictObject({ ...list, storyId: id.optional(), collectionId: id.optional(), assigneeId: id.optional(), state: z.enum(["open", "completed"]).optional() }), async (ctx, i) => {
     const and: Where[] = [];

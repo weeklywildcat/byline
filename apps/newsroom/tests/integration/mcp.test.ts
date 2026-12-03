@@ -1,9 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { getPayload, type Payload } from "payload";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { authorization, consentTicket, MCP_READ_WRITE, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE, MCP_POLLS_SCOPE, MCP_POLL_RESULTS_SCOPE, mcpConfig } from "../../src/mcp/config";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { authorization, CHATGPT_CLIENT_ID, consentTicket, MCP_READ_WRITE, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE, MCP_POLLS_SCOPE, MCP_POLL_RESULTS_SCOPE, mcpConfig } from "../../src/mcp/config";
 import { authorizationMetadata, beginAuthorization, disconnect, exchangeToken, finishAuthorization, handleMcp, resourceMetadata } from "../../src/mcp/http";
+import { resolveClient } from "../../src/mcp/cimd";
 import { connectedApps } from "../../src/mcp/oauth";
 import { mcpDb, mcpGrants } from "../../src/mcp/db";
 import type { Story, User } from "../../src/payload-types";
@@ -77,10 +78,10 @@ async function issue(key: string, clientId = "test-client", scope = "byline:read
   return body as { access_token: string; refresh_token: string; expires_in: number };
 }
 const rpc = (token?: string, extra: HeadersInit = {}) => new Request(settings.resource, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } } }) });
-async function clientFor(access: string, modern = true) {
+async function clientFor(access: string | undefined, modern = true, config = settings) {
   const transport = new StreamableHTTPClientTransport(new URL(settings.resource), {
-    requestInit: { headers: { Authorization: `Bearer ${access}` } },
-    fetch: (url, init) => handleMcp(payload, new Request(url, init), settings)
+    requestInit: { headers: access ? { Authorization: `Bearer ${access}` } : {} },
+    fetch: (url, init) => handleMcp(payload, new Request(url, init), config)
   });
   const client = new Client({ name: "test", version: "1" }, modern ? { versionNegotiation: { mode: { pin: "2026-07-28" } } } : {});
   await client.connect(transport);
@@ -96,7 +97,75 @@ describe("OAuth-backed MCP", () => {
     expect(challenge.headers.get("www-authenticate")).toContain("oauth-protected-resource/mcp");
     expect((await handleMcp(payload, rpc(undefined, { origin: "https://evil.example.test" }), settings)).status).toBe(403);
     const { query } = oauthParams();
-    expect(beginAuthorization(new Request(`${settings.origin}/mcp/authorize?${query}`), settings, "/admin").headers.get("location")).toContain("/admin/connected-apps?");
+    expect((await beginAuthorization(new Request(`${settings.origin}/mcp/authorize?${query}`), settings, "/admin")).headers.get("location")).toContain("/admin/connected-apps?");
+  });
+
+  it("supports ChatGPT CIMD discovery, consent, profile, citations and UI without anonymous newsroom access", async () => {
+    const config = mcpConfig({ BYLINE_MCP_ENABLED: "1", BYLINE_NEWSROOM_URL: settings.origin, BYLINE_MCP_CHATGPT: JSON.stringify({ allowWrite: true, allowPublish: true, allowPolls: true, allowPollResults: true }) })!;
+    const callback = "https://chatgpt.com/connector_platform_oauth_redirect";
+    const originalFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => String(input) === CHATGPT_CLIENT_ID ? Promise.resolve(Response.json({
+      client_id: CHATGPT_CLIENT_ID, redirect_uris: [callback], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"],
+      token_endpoint_auth_method: "private_key_jwt", token_endpoint_auth_methods_supported: ["none", "private_key_jwt"]
+    })) : originalFetch(input, init));
+    const guest = await clientFor(undefined, false, config);
+    try {
+      expect(await authorizationMetadata(config).json()).toMatchObject({ client_id_metadata_document_supported: true, authorization_response_iss_parameter_supported: true });
+      const catalog = (await guest.listTools()).tools;
+      expect(catalog.find(t => t.name === "byline_profile")?._meta).toMatchObject({ "openai/profile": true, securitySchemes: [{ type: "oauth2", scopes: ["byline:read"] }] });
+      expect(catalog.find(t => t.name === "story_publish")?._meta).toMatchObject({ securitySchemes: [{ scopes: ["byline:read", "byline:write", "byline:publish"] }] });
+      expect(catalog.find(t => t.name === "poll_results_get")?._meta).toMatchObject({ ui: { resourceUri: "ui://byline/poll-results.html" } });
+      const unavailable = await guest.callTool({ name: "newsroom_today", arguments: {} });
+      expect(unavailable.isError).toBe(true);
+      expect(unavailable._meta).toHaveProperty("mcp/www_authenticate");
+      expect(JSON.stringify(unavailable)).not.toContain("MCP private planning story");
+      const resources = await guest.listResources();
+      expect(resources.resources).toHaveLength(3);
+      const html = await guest.readResource({ uri: "ui://byline/newsroom-dashboard.html" });
+      expect(html.contents[0]).toMatchObject({ mimeType: "text/html;profile=mcp-app" });
+      expect(JSON.stringify(html)).not.toContain("MCP private planning story");
+      const { query, verifier } = oauthParams(CHATGPT_CLIENT_ID, "byline:read byline:write byline:publish byline:polls byline:poll-results");
+      query.set("redirect_uri", callback);
+      const start = await beginAuthorization(new Request(`${settings.origin}/mcp/authorize?${query}`), config, "/admin");
+      expect(start.status).toBe(303);
+      const auth = authorization(query, (await resolveClient(config, CHATGPT_CLIENT_ID))!)!;
+      const approved = await finishAuthorization(payload, form("/mcp/authorize", new URLSearchParams({ ...auth, ticket: consentTicket(auth, users.writer.id, payload.secret), decision: "approve" }), cookies.writer), config);
+      expect(approved.status).toBe(303);
+      const location = new URL(approved.headers.get("location")!);
+      expect(location.origin + location.pathname).toBe(callback);
+      expect(location.searchParams.get("iss")).toBe(settings.origin);
+      const token = await exchangeToken(payload, form("/mcp/token", new URLSearchParams({ grant_type: "authorization_code", client_id: CHATGPT_CLIENT_ID, redirect_uri: callback, code: location.searchParams.get("code")!, code_verifier: verifier, resource: settings.resource })), config);
+      const issued = await token.json();
+      expect(token.status, JSON.stringify(issued)).toBe(200);
+      const writer = await clientFor(issued.access_token, false, config);
+      try {
+        const names = (await writer.listTools()).tools.map(t => t.name);
+        expect(names).toContain("story_draft_get");
+        expect(names).not.toContain("story_publish");
+        expect(names).not.toContain("poll_create");
+        const profile = await writer.callTool({ name: "byline_profile", arguments: {} });
+        expect(profile.structuredContent).toMatchObject({ id: String(users.writer.id), name: users.writer.name });
+        expect(JSON.stringify(profile)).not.toContain(users.writer.email);
+        const search = await writer.callTool({ name: "search", arguments: { query: "MCP private planning story" } });
+        expect(search.structuredContent).toMatchObject({ results: [{ id: `story:${storyId}`, title: "MCP private planning story", url: `${settings.origin}/admin/collections/stories/${storyId}` }] });
+        const fetched = await writer.callTool({ name: "fetch", arguments: { id: `story:${storyId}` } });
+        expect(fetched.structuredContent).toMatchObject({ id: `story:${storyId}`, metadata: { planningOnly: true } });
+        expect(JSON.stringify(fetched)).not.toContain("CONFIDENTIAL_SOURCE_SENTINEL");
+        const other = await clientFor((await issue("other")).access_token, false);
+        try {
+          const hidden = await other.callTool({ name: "fetch", arguments: { id: `story:${storyId}` } });
+          expect(hidden.isError).toBe(true);
+          const otherSearch = await other.callTool({ name: "search", arguments: { query: "MCP private planning story" } });
+          expect(otherSearch.structuredContent).toEqual({ results: [] });
+        } finally { await other.close(); }
+      } finally { await writer.close(); }
+      const refreshed = await exchangeToken(payload, form("/mcp/token", new URLSearchParams({ grant_type: "refresh_token", client_id: CHATGPT_CLIENT_ID, refresh_token: issued.refresh_token })), config);
+      const next = await refreshed.json();
+      expect(refreshed.status, JSON.stringify(next)).toBe(200);
+      const reconnected = await clientFor(next.access_token, false, config);
+      try { expect((await reconnected.callTool({ name: "byline_profile", arguments: {} })).structuredContent).toMatchObject({ id: String(users.writer.id) }); }
+      finally { await reconnected.close(); }
+    } finally { await guest.close(); vi.unstubAllGlobals(); }
   });
 
   it("requires authorized browser consent, exact redirect and one-time PKCE code", async () => {
@@ -126,7 +195,7 @@ describe("OAuth-backed MCP", () => {
       const client = await clientFor(token.access_token, modern);
       try {
         const catalog = await client.listTools();
-        expect(catalog.tools.map((row) => row.name).sort()).toEqual(["appointment_get", "appointments_list", "byline_identity", "collection_get", "collections_list", "newsroom_schedule", "newsroom_today", "production_get", "production_list", "sections_list", "staff_list", "stories_list", "stories_search", "story_get", "task_get", "tasks_list", "topics_list"]);
+        expect(catalog.tools.map((row) => row.name).sort()).toEqual(["appointment_get", "appointments_list", "byline_identity", "byline_profile", "collection_get", "collections_list", "fetch", "newsroom_schedule", "newsroom_today", "production_get", "production_list", "search", "sections_list", "staff_list", "stories_list", "stories_search", "story_get", "task_get", "tasks_list", "topics_list"]);
         expect(catalog.tools.every((row) => row.annotations?.readOnlyHint === true)).toBe(true);
         if (key === "writer") {
           const denied = await client.callTool({ name: "story_create", arguments: { requestId: randomUUID(), title: "Forbidden read-only pitch" } }).catch(() => ({ isError: true }));
@@ -385,7 +454,7 @@ describe("OAuth-backed MCP", () => {
       const ready = await ok("story_readiness", { id });
       expect(ready.revision).not.toBe(draft.revision);
       expect((await call("story_publish", { ...request(), id, expectedRevision: draft.revision, confirmedPath: ready.proposedPath, confirm: "publish" })).isError).toBe(true);
-      expect((await writer.callTool({ name: "story_publish", arguments: { ...request(), id, expectedRevision: ready.revision, confirmedPath: ready.proposedPath, confirm: "publish" } })).isError).toBe(true);
+      await expect(writer.callTool({ name: "story_publish", arguments: { ...request(), id, expectedRevision: ready.revision, confirmedPath: ready.proposedPath, confirm: "publish" } })).rejects.toThrow("Tool story_publish not found");
       const identity = await ok("byline_identity", {});
       const at = publicationLocalMinute(new Date(Date.now() + 86400000), identity.timezone);
       const schedule = await ok("story_schedule_publication", { ...request(), id, expectedRevision: ready.revision, at, expected: null, confirm: "change publication schedule" });
@@ -458,7 +527,7 @@ describe("OAuth-backed MCP", () => {
       expect(resultNames).toContain("poll_results_get");
       expect(resultNames).not.toContain("poll_create");
       expect((await handleMcp(payload, rpc(resultToken.access_token), { ...settings, clients: settings.clients.map((c) => ({ ...c, allowPollResults: false })) })).status).toBe(401);
-      expect((await call(writer, "poll_create", { ...request(), title: "Forbidden" })).isError).toBe(true);
+      await expect(call(writer, "poll_create", { ...request(), title: "Forbidden" })).rejects.toThrow("Tool poll_create not found");
       const definition = { format: 1, settings: { title: "MCP survey" }, questions: [
         { kind: "select_one", name: "answer_choice", label: "Pick an option", list: "options", required: true },
         { kind: "text", name: "comment", label: "Comments" }
@@ -517,7 +586,7 @@ describe("OAuth-backed MCP", () => {
       expect(JSON.stringify(await ok(admin, "polls_list", {}))).not.toMatch(/"responses":/);
       const current = await ok(manager, "poll_get", { id });
       const deletion = { ...request(), id, expectedUpdatedAt: current.updatedAt, confirmTitle: current.title, confirm: "delete poll and all responses" };
-      expect((await call(writer, "poll_delete", deletion)).isError).toBe(true);
+      await expect(call(writer, "poll_delete", deletion)).rejects.toThrow("Tool poll_delete not found");
       expect(await ok(manager, "poll_delete", deletion)).toMatchObject({ deleted: true });
       expect((await call(analyst, "poll_results_get", { id })).isError).toBe(true);
     } finally { await Promise.all([admin, analyst, writer, manager].map((c) => c.close())); }

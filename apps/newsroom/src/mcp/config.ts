@@ -56,14 +56,23 @@ const clientSchema = z.strictObject({
   allowPolls: z.boolean().optional(),
   allowPollResults: z.boolean().optional()
 });
-export type RegisteredClient = z.infer<typeof clientSchema>;
+export const CHATGPT_CLIENT_ID = "https://chatgpt.com/oauth/client.json";
+const chatgptSchema = clientSchema.pick({
+  allowWrite: true, allowPublish: true, allowReporting: true, allowManage: true, allowPolls: true, allowPollResults: true
+}).extend({ metadataUrl: z.string().max(100).regex(/^https:\/\/chatgpt\.com\/oauth\/(?:[A-Za-z0-9_-]+\/)?client\.json$/).default(CHATGPT_CLIENT_ID) });
+export type RegisteredClient = z.infer<typeof clientSchema> & { metadataUrl?: string };
 
-/** Opt-in, static registration. Never trust a request Host header or fetch client-supplied metadata. */
+/** Opt-in registration. Dynamic metadata is limited to the operator-configured ChatGPT URL. */
 export function mcpConfig(env: Record<string, string | undefined> = process.env) {
   const origin = validatedNewsroomOrigin(env);
   if (!origin || env.BYLINE_MCP_ENABLED !== "1") return null;
   try {
-    const clients = z.array(clientSchema).min(1).max(30).parse(JSON.parse(env.BYLINE_MCP_CLIENTS ?? "[]"));
+    const clients: RegisteredClient[] = z.array(clientSchema).max(30).parse(JSON.parse(env.BYLINE_MCP_CLIENTS ?? "[]"));
+    if (env.BYLINE_MCP_CHATGPT) {
+      const chatgpt = chatgptSchema.parse(JSON.parse(env.BYLINE_MCP_CHATGPT));
+      clients.push({ ...chatgpt, id: chatgpt.metadataUrl, name: "ChatGPT", redirectUris: [] });
+    }
+    if (!clients.length) return null;
     if (new Set(clients.map((client) => client.id)).size !== clients.length) return null;
     return { origin: origin.origin, resource: new URL(MCP_PATH, origin).href, clients };
   } catch { return null; }
