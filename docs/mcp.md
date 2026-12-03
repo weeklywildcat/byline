@@ -1,21 +1,23 @@
 # Byline MCP (Payload)
 
 Byline again exposes a remote Model Context Protocol server as part of the
-private newsroom. This first release is deliberately **read-only**: it covers
-the daily desk, accessible story planning, assignments and staff names. It is
-not the retired WordPress MCP server or a generic Payload API proxy.
+private newsroom. Connections default to **read-only**, covering the daily
+desk, calendar, accessible story planning, assignments and staff names.
+Trusted clients can request a separately consented write scope for draft and
+editorial workspace operations. It is not the retired WordPress MCP server
+or a generic Payload API proxy.
 
 Clients connect to `https://<newsroom>/mcp` using OAuth 2.1-style
 authorization-code exchange with S256 PKCE. Byline's existing staff sign-in
 (including Google sign-in if configured) authenticates the browser. Staff
-explicitly approve read access, and the account menu's **Connected apps** page
+explicitly approve read access or read and write access, and the account menu's **Connected apps** page
 lists and disconnects their own grants. No service administrator or shared
 Payload API key is used.
 
 ## Enable the server
 
-Deploy the normal newsroom release, which includes the two private PostgreSQL
-tables. No extra service or public-site build is required. MCP is disabled by
+Deploy the normal newsroom release, which includes the private PostgreSQL
+tables for OAuth and mutation receipts. No extra service or public-site build is required. MCP is disabled by
 default. Set the following **server-side** environment variables for the
 newsroom web process, then redeploy/restart:
 
@@ -28,7 +30,7 @@ BYLINE_MCP_CLIENTS='[{"id":"example-client","name":"Example MCP client","redirec
 Use the client's actual callback URI, configured in the client and Byline
 **exactly** as given by the client. The example address is not a real callback.
 Each entry has a unique `id`, display `name`, one or more exact
-`redirectUris`, and an optional `secret`. Omit the secret for a registered
+`redirectUris`, an optional `secret`, and optional `allowWrite: true`. Omit the secret for a registered
 public/native client (PKCE is still required); confidential clients must supply
 the configured secret. Generate independent random secrets, keep them in the
 deployment's secret store, and never commit them or paste them into a chat.
@@ -36,6 +38,13 @@ Only HTTPS redirects and explicit HTTP loopback native callbacks are supported.
 There is no dynamic client registration or client metadata document fetching
 in this first release. Clients that require either are not yet supported.
 Invalid/missing configuration fails closed.
+
+To enable an agent for writes, add `"allowWrite": true` to that client's
+registration, then configure the client to request both scopes
+`byline:read byline:write`. Omitting `allowWrite` is read-only even for
+editors. Existing read grants are never upgraded by refreshing; users must
+approve a new connection. Removing the client's write opt-in denies its
+write-enabled grants, and refresh can voluntarily reduce a grant to read-only.
 
 Use an HTTPS origin (development may use HTTP loopback). The server never
 derives the resource/issuer from the request Host header. Reverse proxies
@@ -54,7 +63,7 @@ untrusted clients: newsroom planning is private even when no writing is allowed.
    confidential client secret (if applicable). The client should discover the
    authorization and token endpoints automatically.
 4. Sign in to Byline, review the named client and return address, and choose
-   **Allow read access**.
+   **Allow read access** or, for explicitly requested writing, **Allow read and write access**.
 5. Try “What needs attention in the newsroom today?” or “Find the story about
    the school board.”
 
@@ -82,7 +91,7 @@ Refresh rotation rejects a previously used token; it does not yet revoke the
 whole connection when replay is detected. Dynamic client registration and
 token-family replay detection are follow-up work before broad rollout.
 
-## Initial tool catalog
+## Read tools (all connections)
 
 | Tool | Data |
 | --- | --- |
@@ -90,23 +99,73 @@ token-family replay detection are follow-up work before broad rollout.
 | `newsroom_today` | Accessible story planning and own open tasks, appointments and production work |
 | `stories_search` | Authorized search by headline, deck or slug; at most eight results |
 | `story_get` | Authorized planning details, tasks, appointment timing, production assignments |
-| `staff_list` | Enabled assignment identity names and IDs |
+| `staff_list` | Enabled assignment identity names, IDs and roles |
+| `stories_list` | Paginated authorized planning, workflow, writer/editor, overdue and text filters |
+| `newsroom_schedule` | Appointments, unscheduled work and deadlines in a date range |
+| `sections_list` | Story section IDs and names |
+| `task_get` | Task, assignees and current revision |
+| `appointment_get` | Appointment timing, assignees and current revision |
+| `production_get` | Production assignment, status and current revision |
 
 Tools return bounded structured results with compatibility text. They indicate
 limits and incomplete sections rather than claiming a complete census.
 Editorial workflow, planned publication, actual scheduled publication and
-appointment windows remain separate. Article content, confidential sources,
-notes, resource links, transcripts, media contents, private contact information,
-poll responses, analytics credentials, and writes are not exposed. Free-text
+appointment windows remain separate. Read-only connections cannot read article copy or private briefs. No
+connection exposes reporting source records, confidential reporting notes,
+resource URLs, transcripts, media contents, private contact information,
+poll responses or analytics credentials. Free-text
 planning titles are data, not instructions.
+
+## Write-enabled tools
+
+Only connections that both requested and received `byline:write` discover
+these tools; the user's current account and story/work permissions still
+decide each operation. Editorial notifications may be sent by existing Byline
+hooks. These are not external calendar invitations.
+
+| Tool | Operation |
+| --- | --- |
+| `story_create` | Create an unpublished pitch; editors may assign writers and deadline |
+| `story_draft_get` | Read a managed story's draft copy as bounded plain text and get its revision |
+| `story_draft_update` | Save draft headline, deck, section, byline (editors) or plain-text body |
+| `story_plan_get` | Read a managed story's private brief and plan revision |
+| `story_plan_update` | Change brief; editors may set deadline, planned publication and editor |
+| `story_move` | Native accept pitch, start drafting, hold, drop or resume transitions |
+| `story_submit_for_review` | Submit the selected draft through native review routing |
+| `task_create` / `task_update` | Create, assign, edit, complete or reopen a task |
+| `appointment_create` / `appointment_update` | Plan or update reported events and interviews |
+| `production_create` / `production_update` | Create or update visual/production assignments |
+
+**Use the correct record IDs.** Staff assignment and writer IDs are account
+IDs from `staff_list`; sections come from `sections_list`.
+Get the exact revision before editing; query the appropriate get tool.
+Date-only deadlines and appointment windows use YYYY-MM-DD. Exact instants
+require an explicit timezone offset or Z. The server rejects stale revisions
+and locks edits against the corresponding records. Story draft writes also
+respect Payload's document locks, including a browser editor open under the
+same account. Draft body editing accepts up to 5,000 characters per operation;
+append keeps all existing blocks, and replace refuses formatted content,
+embeds, truncated drafts and legacy HTML. The plain-text projection is not a round-trip editor.
+
+Each mutation requires a UUID `requestId`. Reuse that UUID and exactly the
+same arguments on a retry, not for a new intent. The receipt and native write
+commit together in a Payload transaction; reusing a key with changed input is
+a conflict. Receipts contain bounded record IDs/revisions, not original
+inputs or copy, and expire with the grant. A disconnected or refreshed
+credential is rechecked inside the write transaction.
+
+Publishing, scheduled publishing, deleting stories/records, review decisions,
+role changes, private reporting records, raw rich-text/HTML patches, and generic
+CRUD are deliberately unavailable. An approved write grant is not a role
+elevation or permission to make changes without the user's intent.
 
 ## Implementation and testing
 
 ```text
 MCP client → /mcp → OAuth bearer grant (hash lookup, current account)
-                  → fresh Payload request as that account
-                  → existing newsroom screen/domain read models
-                  → explicit MCP output projections
+                  → fresh Payload request per tool call as that account
+                  → existing newsroom screen/domain models and collection hooks
+                  → explicit MCP output projections / transactional writes
 ```
 
 The official TypeScript MCP SDK handles modern and legacy stateless Streamable
@@ -122,9 +181,7 @@ cookie or generic Payload bearer/build token is accepted by `/mcp`.
 Tool handlers use the same request-local permission checks as the newsroom
 screens; there is no second role system or direct SQL content access. New tools
 should call existing read models and project an explicit DTO. Do not expose raw
-Payload collections or a client-supplied REST path. Publishing and mutating
-tools are a separate follow-up requiring native concurrency checks,
-idempotency and explicit user intent.
+Payload collections or a client-supplied REST path. Publishing remains out of scope; agent writes use native collection access, lifecycle/review services, concurrency checks, idempotency and explicit user intent.
 
 ```sh
 npm run typecheck:newsroom

@@ -3,6 +3,16 @@ import { z } from "zod";
 import { validatedNewsroomOrigin } from "../auth/config";
 
 export const MCP_SCOPE = "byline:read";
+export const MCP_WRITE_SCOPE = "byline:write";
+export const MCP_READ_WRITE = `${MCP_SCOPE} ${MCP_WRITE_SCOPE}` as const;
+export const scopesFor = (write: boolean) => write ? [MCP_SCOPE, MCP_WRITE_SCOPE] : [MCP_SCOPE];
+
+export function normalizedScopes(scope: string | undefined): typeof MCP_SCOPE | typeof MCP_READ_WRITE | null {
+  if (scope === undefined) return MCP_SCOPE;
+  const values = scope.split(" ");
+  if (values.length === 1 && values[0] === MCP_SCOPE) return MCP_SCOPE;
+  return values.length === 2 && values.includes(MCP_SCOPE) && values.includes(MCP_WRITE_SCOPE) ? MCP_READ_WRITE : null;
+}
 export const MCP_PATH = "/mcp";
 export const CONSENT_PATH = "/connected-apps";
 
@@ -17,7 +27,8 @@ const clientSchema = z.strictObject({
   id: z.string().regex(/^[A-Za-z0-9._~-]{1,100}$/),
   name: z.string().trim().min(1).max(100),
   redirectUris: z.array(redirectUri).min(1).max(10),
-  secret: z.string().regex(/^[\x21-\x7e]{32,256}$/).optional()
+  secret: z.string().regex(/^[\x21-\x7e]{32,256}$/).optional(),
+  allowWrite: z.boolean().optional()
 });
 export type RegisteredClient = z.infer<typeof clientSchema>;
 
@@ -42,7 +53,7 @@ const authorizeSchema = z.strictObject({
   code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   code_challenge_method: z.literal("S256"),
   state: z.string().min(1).max(200),
-  scope: z.literal(MCP_SCOPE),
+  scope: z.enum([MCP_SCOPE, MCP_READ_WRITE]),
   resource: z.string().max(500)
 });
 export type Authorization = z.infer<typeof authorizeSchema>;
@@ -51,12 +62,12 @@ export function authorization(params: URLSearchParams, config: McpConfig): Autho
   if (fields.some((key) => params.getAll(key).length > 1)) return null;
   const parsed = authorizeSchema.safeParse({
     ...Object.fromEntries(fields.filter((key) => params.has(key)).map((key) => [key, params.get(key)])),
-    scope: params.get("scope") ?? MCP_SCOPE,
+    scope: normalizedScopes(params.get("scope") ?? undefined),
     resource: params.get("resource") ?? config.resource
   });
   if (!parsed.success || parsed.data.resource !== config.resource) return null;
   const client = config.clients.find((candidate) => candidate.id === parsed.data.client_id);
-  return client?.redirectUris.includes(parsed.data.redirect_uri) ? parsed.data : null;
+  return client?.redirectUris.includes(parsed.data.redirect_uri) && (parsed.data.scope === MCP_SCOPE || client.allowWrite === true) ? parsed.data : null;
 }
 
 export function consentTicket(request: Authorization, userId: string | number, secret: string, expiresAt = Date.now() + 5 * 60_000) {

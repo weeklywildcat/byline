@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authorization, consentTicket, mcpConfig, validConsent } from "../src/mcp/config";
+import { authorization, consentTicket, MCP_READ_WRITE, mcpConfig, validConsent } from "../src/mcp/config";
 
 const env = { BYLINE_MCP_ENABLED: "1", BYLINE_NEWSROOM_URL: "https://desk.example.test", BYLINE_MCP_CLIENTS: JSON.stringify([{ id: "client", name: "Test", redirectUris: ["https://client.example.test/callback"] }]) };
 const params = () => new URLSearchParams({ client_id: "client", redirect_uri: "https://client.example.test/callback", response_type: "code", code_challenge: "a".repeat(43), code_challenge_method: "S256", state: "test-state" });
@@ -20,6 +20,20 @@ describe("Byline MCP configuration and consent", () => {
     }
     const duplicate = params(); duplicate.append("redirect_uri", "https://client.example.test/callback");
     expect(authorization(duplicate, config)).toBeNull();
+  });
+  it("requires explicit per-client write opt-in, both scopes, and binds consent to the granted scope", () => {
+    const query = params();
+    query.set("scope", MCP_READ_WRITE);
+    expect(authorization(query, mcpConfig(env)!)).toBeNull();
+    const config = mcpConfig({ ...env, BYLINE_MCP_CLIENTS: JSON.stringify([{ id: "client", name: "Test", redirectUris: ["https://client.example.test/callback"], allowWrite: true }]) })!;
+    expect(authorization(query, config)?.scope).toBe(MCP_READ_WRITE);
+    query.set("scope", "byline:write byline:read");
+    const write = authorization(query, config)!;
+    expect(write.scope).toBe(MCP_READ_WRITE);
+    const read = authorization(params(), config)!;
+    expect(validConsent(consentTicket(read, 7, "secret"), write, 7, "secret")).toBe(false);
+    query.set("scope", "byline:write");
+    expect(authorization(query, config)).toBeNull();
   });
   it("binds approval to all request parameters, account, expiry and installation", () => {
     const request = authorization(params(), mcpConfig(env)!)!;

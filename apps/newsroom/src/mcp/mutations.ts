@@ -1,0 +1,46 @@
+import type { PostgresAdapter } from "@payloadcms/db-postgres";
+import { and, eq, gt, lt } from "drizzle-orm";
+import { APIError } from "payload";
+import { inTransaction } from "../db/locks";
+import type { ScreenContext } from "../newsroom/screen-models";
+import { digest } from "./config";
+import { mcpGrants, mcpOperations } from "./db";
+
+export type McpAccess = { write: boolean; grantId: string; accessHash: string };
+
+type MutationInput = { requestId: string };
+
+/** Serialize against disconnect/refresh and commit the receipt and native
+ * Payload changes together. A retry after a lost response returns only the
+ * original IDs/revisions; a reused key with different input is a conflict. */
+export async function mutate<T extends MutationInput>(
+  ctx: ScreenContext, access: McpAccess, name: string, input: T,
+  work: () => Promise<Record<string, unknown>>
+) {
+  if (!access.write) throw new APIError("Write access has not been granted.", 403);
+  return inTransaction(ctx.req, async () => {
+    const transactionID = await ctx.req.transactionID;
+    const db = (ctx.req.payload.db as unknown as PostgresAdapter).sessions[String(transactionID)]?.db;
+    if (!db) throw new Error("MCP mutations require a Payload database transaction.");
+    const now = new Date();
+    const [grant] = await db.select({ id: mcpGrants.id, expiresAt: mcpGrants.expiresAt })
+      .from(mcpGrants).where(and(
+        eq(mcpGrants.id, access.grantId), eq(mcpGrants.userId, Number(ctx.user.id)),
+        eq(mcpGrants.writeEnabled, true), eq(mcpGrants.accessHash, access.accessHash),
+        gt(mcpGrants.accessExpiresAt, now), gt(mcpGrants.expiresAt, now)
+      )).for("update");
+    if (!grant) throw new APIError("This connection no longer has write access.", 403);
+    const key = digest(JSON.stringify([grant.id, input.requestId]));
+    const inputHash = digest(JSON.stringify([name, input]));
+    const [receipt] = await db.select().from(mcpOperations).where(eq(mcpOperations.key, key));
+    if (receipt) {
+      if (receipt.inputHash !== inputHash) throw new APIError("That request ID was already used for a different operation.", 409);
+      if (!receipt.result) throw new Error("Incomplete mutation receipt.");
+      return { ...receipt.result, replayed: true };
+    }
+    await db.delete(mcpOperations).where(lt(mcpOperations.expiresAt, now));
+    const result = await work();
+    await db.insert(mcpOperations).values({ key, inputHash, result, expiresAt: grant.expiresAt });
+    return { ...result, replayed: false };
+  });
+}

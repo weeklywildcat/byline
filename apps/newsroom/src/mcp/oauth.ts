@@ -3,7 +3,7 @@ import OAuth2Server from "@node-oauth/oauth2-server";
 import { and, eq, gt, isNull, lt } from "drizzle-orm";
 import type { Payload } from "payload";
 import { newsroomUser } from "../access/user";
-import { digest, MCP_SCOPE, secretMatches, type McpConfig } from "./config";
+import { digest, MCP_SCOPE, MCP_WRITE_SCOPE, MCP_READ_WRITE, normalizedScopes, scopesFor, secretMatches, type McpConfig } from "./config";
 import { mcpCodes, mcpDb, mcpGrants } from "./db";
 
 const ACCESS_SECONDS = 15 * 60;
@@ -26,6 +26,8 @@ export function oauthServer(payload: Payload, config: McpConfig, mode: "authoriz
     const registered = config.clients.find((candidate) => candidate.id === id);
     return registered ? { id, redirectUris: registered.redirectUris, grants: ["authorization_code", "refresh_token"] } : null;
   };
+  const canWrite = (id: string) => config.clients.some((entry) => entry.id === id && entry.allowWrite === true);
+  const validGrant = (id: string, writeEnabled: boolean) => !writeEnabled || canWrite(id);
   const model: Model = {
     generateAuthorizationCode: token,
     generateAccessToken: token,
@@ -37,26 +39,28 @@ export function oauthServer(payload: Payload, config: McpConfig, mode: "authoriz
       if (mode === "token" && !registered.secret && secret) return null;
       return client(id);
     },
-    async validateScope(_user, _client, scope) {
-      return !scope?.length || (scope.length === 1 && scope[0] === MCP_SCOPE) ? [MCP_SCOPE] : false;
+    async validateScope(_user, registered, scope) {
+      const normalized = normalizedScopes(scope?.join(" "));
+      return normalized && (normalized === MCP_SCOPE || canWrite(registered.id)) ? scopesFor(normalized === MCP_READ_WRITE) : false;
     },
     async validateRedirectUri(uri, registered) {
       return Array.isArray(registered.redirectUris) && registered.redirectUris.includes(uri);
     },
     async saveAuthorizationCode(code, registered, user) {
-      if (code.codeChallengeMethod !== "S256" || !code.codeChallenge || !await activeAccount(payload, user.id)) return false;
+      const writeEnabled = code.scope?.includes(MCP_WRITE_SCOPE) === true;
+      if (!validGrant(registered.id, writeEnabled) || code.codeChallengeMethod !== "S256" || !code.codeChallenge || !await activeAccount(payload, user.id)) return false;
       await db.delete(mcpCodes).where(lt(mcpCodes.expiresAt, new Date()));
       await db.insert(mcpCodes).values({
         codeHash: digest(code.authorizationCode), userId: user.id, clientId: registered.id,
-        redirectUri: code.redirectUri, challenge: code.codeChallenge, expiresAt: code.expiresAt
+        redirectUri: code.redirectUri, challenge: code.codeChallenge, expiresAt: code.expiresAt, writeEnabled
       });
       return { ...code, client: registered, user };
     },
     async getAuthorizationCode(code) {
       const [row] = await db.select().from(mcpCodes).where(and(eq(mcpCodes.codeHash, digest(code)), gt(mcpCodes.expiresAt, new Date()))).limit(1);
       const registered = row && client(row.clientId);
-      if (!row || !registered || !Array.isArray(registered.redirectUris) || !registered.redirectUris.includes(row.redirectUri) || !await activeAccount(payload, row.userId)) return null;
-      return { authorizationCode: code, expiresAt: row.expiresAt, redirectUri: row.redirectUri, codeChallenge: row.challenge, codeChallengeMethod: "S256", scope: [MCP_SCOPE], client: registered, user: { id: row.userId } };
+      if (!row || !registered || !validGrant(row.clientId, row.writeEnabled) || !Array.isArray(registered.redirectUris) || !registered.redirectUris.includes(row.redirectUri) || !await activeAccount(payload, row.userId)) return null;
+      return { authorizationCode: code, expiresAt: row.expiresAt, redirectUri: row.redirectUri, codeChallenge: row.challenge, codeChallengeMethod: "S256", scope: scopesFor(row.writeEnabled), client: registered, user: { id: row.userId } };
     },
     async revokeAuthorizationCode(code) {
       const rows = await db.delete(mcpCodes).where(eq(mcpCodes.codeHash, digest(code.authorizationCode))).returning({ hash: mcpCodes.codeHash });
@@ -64,8 +68,12 @@ export function oauthServer(payload: Payload, config: McpConfig, mode: "authoriz
     },
     async saveToken(value, registered, user) {
       if (typeof value.accessToken !== "string" || typeof value.refreshToken !== "string" || !(value.accessTokenExpiresAt instanceof Date) || !(value.refreshTokenExpiresAt instanceof Date) || !await activeAccount(payload, user.id)) return false;
+      const scope = normalizedScopes(value.scope?.join(" "));
+      if (!scope) return false;
+      const writeEnabled = scope === MCP_READ_WRITE;
+      if (!validGrant(registered.id, writeEnabled)) return false;
       const now = new Date();
-      const hashes = { accessHash: digest(value.accessToken), refreshHash: digest(value.refreshToken), accessExpiresAt: value.accessTokenExpiresAt };
+      const hashes = { accessHash: digest(value.accessToken), refreshHash: digest(value.refreshToken), accessExpiresAt: value.accessTokenExpiresAt, writeEnabled };
       let expiresAt: Date;
       if (user.grantId) {
         // Rotation clears the old pair first. A concurrent revoke cannot be
@@ -81,13 +89,13 @@ export function oauthServer(payload: Payload, config: McpConfig, mode: "authoriz
         await db.delete(mcpGrants).where(lt(mcpGrants.expiresAt, now));
         await db.insert(mcpGrants).values({ id: randomUUID(), userId: user.id, clientId: registered.id, createdAt: now, expiresAt, ...hashes });
       }
-      return { accessToken: value.accessToken, accessTokenExpiresAt: value.accessTokenExpiresAt, refreshToken: value.refreshToken, refreshTokenExpiresAt: expiresAt, scope: [MCP_SCOPE], client: registered, user };
+      return { accessToken: value.accessToken, accessTokenExpiresAt: value.accessTokenExpiresAt, refreshToken: value.refreshToken, refreshTokenExpiresAt: expiresAt, scope: scopesFor(writeEnabled), client: registered, user };
     },
     async getRefreshToken(refreshToken) {
       const [row] = await db.select().from(mcpGrants).where(and(eq(mcpGrants.refreshHash, digest(refreshToken)), gt(mcpGrants.expiresAt, new Date()))).limit(1);
       const registered = row && client(row.clientId);
-      if (!row || !registered || !await activeAccount(payload, row.userId)) return null;
-      return { refreshToken, refreshTokenExpiresAt: row.expiresAt, scope: [MCP_SCOPE], client: registered, user: { id: row.userId, grantId: row.id } };
+      if (!row || !registered || !validGrant(row.clientId, row.writeEnabled) || !await activeAccount(payload, row.userId)) return null;
+      return { refreshToken, refreshTokenExpiresAt: row.expiresAt, scope: scopesFor(row.writeEnabled), client: registered, user: { id: row.userId, grantId: row.id, expiresAt: row.expiresAt } };
     },
     async revokeToken(value) {
       const rows = await db.update(mcpGrants).set({ accessHash: null, refreshHash: null }).where(eq(mcpGrants.refreshHash, digest(value.refreshToken))).returning({ id: mcpGrants.id });
@@ -96,8 +104,8 @@ export function oauthServer(payload: Payload, config: McpConfig, mode: "authoriz
     async getAccessToken(accessToken) {
       const [row] = await db.select().from(mcpGrants).where(and(eq(mcpGrants.accessHash, digest(accessToken)), gt(mcpGrants.accessExpiresAt, new Date()), gt(mcpGrants.expiresAt, new Date()))).limit(1);
       const registered = row && client(row.clientId);
-      if (!row || !registered || !await activeAccount(payload, row.userId)) return null;
-      return { accessToken, accessTokenExpiresAt: row.accessExpiresAt, scope: [MCP_SCOPE], client: registered, user: { id: row.userId, grantId: row.id } };
+      if (!row || !registered || !validGrant(row.clientId, row.writeEnabled) || !await activeAccount(payload, row.userId)) return null;
+      return { accessToken, accessTokenExpiresAt: row.accessExpiresAt, scope: scopesFor(row.writeEnabled), client: registered, user: { id: row.userId, grantId: row.id, expiresAt: row.expiresAt } };
     },
     async verifyScope(value, scope) { return scope.every((item) => value.scope?.includes(item)); }
   };
@@ -109,7 +117,7 @@ export function oauthServer(payload: Payload, config: McpConfig, mode: "authoriz
 }
 
 export async function connectedApps(payload: Payload, userId: number) {
-  return mcpDb(payload).select({ id: mcpGrants.id, clientId: mcpGrants.clientId, createdAt: mcpGrants.createdAt, expiresAt: mcpGrants.expiresAt })
+  return mcpDb(payload).select({ id: mcpGrants.id, clientId: mcpGrants.clientId, createdAt: mcpGrants.createdAt, expiresAt: mcpGrants.expiresAt, writeEnabled: mcpGrants.writeEnabled })
     .from(mcpGrants).where(and(eq(mcpGrants.userId, userId), gt(mcpGrants.expiresAt, new Date())));
 }
 export async function revokeConnection(payload: Payload, userId: number, id: string) {

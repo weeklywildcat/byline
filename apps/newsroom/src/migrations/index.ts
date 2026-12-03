@@ -34,6 +34,7 @@ import * as migration_20261118_023730_poll_device_pairing from './20261118_02373
 import * as migration_20261118_133739_poll_version_media_manifest from './20261118_133739_poll_version_media_manifest';
 import * as migration_20261118_135007_google_analytics from './20261118_135007_google_analytics';
 import * as migration_20261203_002003_mcp_connections from './20261203_002003_mcp_connections';
+import * as migration_20261203_181420_mcp_write_access from './20261203_181420_mcp_write_access';
 
 export const migrations = [
   {
@@ -214,6 +215,11 @@ export const migrations = [
   {
     up: migration_20261203_002003_mcp_connections.up,
     down: migration_20261203_002003_mcp_connections.down,
-    name: '20261203_002003_mcp_connections'
+    name: '20261203_002003_mcp_connections',
+  },
+  {
+    up: migration_20261203_181420_mcp_write_access.up,
+    down: migration_20261203_181420_mcp_write_access.down,
+    name: '20261203_181420_mcp_write_access'
   },
 ];
