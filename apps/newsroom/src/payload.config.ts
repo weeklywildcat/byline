@@ -61,6 +61,7 @@ import { dataEndpoints } from "./data/endpoints";
 import { DATA_PATH, POLLS_PATH } from "./domain/navigation";
 import { PollLocations, PollSurveys, PollVersions } from "./polls/collections";
 import { addPollTables } from "./polls/db";
+import { addMcpTables } from "./mcp/db";
 import { pollEndpoints } from "./polls/endpoints";
 import { donationWaitlistEndpoints } from "./public/donation-waitlist";
 
@@ -166,7 +167,7 @@ export default buildConfig({
     migrationDir: path.resolve(dirname, "migrations"),
     // The WordPress import keeps existing IDs; `dropClientIds` stops anyone else choosing one.
     allowIDOnCreate: true,
-    beforeSchemaInit: [addPublicationStateTable, addPresenceSessionsTable, addPollTables]
+    beforeSchemaInit: [addPublicationStateTable, addPresenceSessionsTable, addPollTables, addMcpTables]
   }),
   graphQL: { disable: true },
   // The newsroom screens' API (/api/byline/...); every handler re-checks the account.
@@ -228,6 +229,7 @@ export default buildConfig({
         // public links are the separate /polls routes, without the admin.
         polls: { Component: "/components/BylinePolls#BylinePolls", path: POLLS_PATH, exact: true, meta: { title: "Polls" } },
         reviewWorkflows: { Component: "/components/BylineWorkflows#BylineWorkflows", path: REVIEW_WORKFLOWS_PATH, exact: true, meta: { title: "Review workflows" } },
+        connectedApps: { Component: "/components/BylineConnectedApps#BylineConnectedApps", path: "/connected-apps", exact: true, meta: { title: "Connected apps" } },
         profile: { Component: "/components/BylineProfile#BylineProfile", path: "/profile", exact: true, meta: { title: "My profile" } },
         contentHealth: { Component: "/components/BylineContentHealth#BylineContentHealth", path: "/content-health", exact: true, meta: { title: "Content Health" } },
         site: { Component: "/components/BylineSite#BylineSite", path: "/site", exact: true, meta: { title: "Site" } },
