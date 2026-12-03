@@ -34,6 +34,8 @@ export async function BylineConnectedApps({ initPageResult, params, searchParams
               <CardContent className="grid gap-4">
                 {flags.publishEnabled && <p className="text-sm">Publishing access: approve reviews, publish or schedule articles, and make public corrections and live updates, manage the homepage, and coordinate distribution.</p>}
                 {flags.reportingEnabled && <p className="text-sm">Reporting access: read and edit authorized source records, reporting notes, interviews and story resources, and read authorized transcript text and private file metadata, including confidential material where your account permits. Never share with unauthorized parties.</p>}
+                {flags.pollsEnabled && <p className="text-sm">Poll Studio access: read authorized poll definitions, create and edit drafts, publish and close surveys, manage collection settings and fieldwork. Does not grant access to respondent answers or pairing credentials.</p>}
+                {flags.pollResultsEnabled && <p className="text-sm">Poll results access: read authorized aggregate survey statistics with small-group suppression. No individual responses, written answers, or kiosk credentials.</p>}
                 {flags.manageEnabled && <p className="text-sm">Management access: trash articles (including public articles), cancel their schedules, and permanently remove certain newsroom records where your role permits it.</p>}
                 <p className="break-all text-sm text-muted-foreground">Return address: {auth.redirect_uri}</p>
                 <form action="/mcp/authorize" method="post" className="flex flex-wrap gap-2">

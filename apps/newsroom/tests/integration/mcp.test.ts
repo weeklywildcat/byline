@@ -2,18 +2,21 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { getPayload, type Payload } from "payload";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { authorization, consentTicket, MCP_READ_WRITE, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE, mcpConfig } from "../../src/mcp/config";
+import { authorization, consentTicket, MCP_READ_WRITE, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE, MCP_POLLS_SCOPE, MCP_POLL_RESULTS_SCOPE, mcpConfig } from "../../src/mcp/config";
 import { authorizationMetadata, beginAuthorization, disconnect, exchangeToken, finishAuthorization, handleMcp, resourceMetadata } from "../../src/mcp/http";
 import { connectedApps } from "../../src/mcp/oauth";
 import { mcpDb, mcpGrants } from "../../src/mcp/db";
 import type { Story, User } from "../../src/payload-types";
 import { relationId } from "../../src/access/user";
 import { publicationLocalMinute } from "@byline/content";
+import { pollDb } from "../../src/polls/server";
+import { pollResponses } from "../../src/polls/db";
 import { plainTextToLexical } from "../../src/newsroom/live-text";
 
 const settings = mcpConfig({ BYLINE_MCP_ENABLED: "1", BYLINE_NEWSROOM_URL: "https://desk.example.test", BYLINE_MCP_CLIENTS: JSON.stringify([
   { id: "test-client", name: "Test client", allowWrite: true, redirectUris: ["https://client.example.test/callback"] },
   { id: "advanced-client", name: "Advanced client", allowWrite: true, allowPublish: true, allowReporting: true, allowManage: true, redirectUris: ["https://client.example.test/callback"] },
+  { id: "poll-client", name: "Poll client", allowWrite: true, allowPolls: true, allowPollResults: true, allowManage: true, redirectUris: ["https://client.example.test/callback"] },
   { id: "secret-client", name: "Confidential client", redirectUris: ["https://client.example.test/callback"], secret: "s".repeat(40) }
 ]) })!;
 let payload: Payload, storyId: number;
@@ -423,6 +426,101 @@ describe("OAuth-backed MCP", () => {
       await ok("story_trash", { ...request(), id, expectedRevision: next.revision, confirm: "move story to trash" });
       expect((await payload.findByID({ collection: "stories", id, trash: true })).deletedAt).toBeTruthy();
     } finally { await client.close(); await writer.close(); }
+  });
+
+  it("manages polls through native lifecycle and keeps aggregate results separately consented and suppressed", async () => {
+    const pollScope = [MCP_READ_WRITE, MCP_POLLS_SCOPE].join(" ");
+    const resultScope = [MCP_READ_WRITE, MCP_POLL_RESULTS_SCOPE].join(" ");
+    const all = [MCP_READ_WRITE, MCP_MANAGE_SCOPE, MCP_POLLS_SCOPE, MCP_POLL_RESULTS_SCOPE].join(" ");
+    expect(authorization(oauthParams("test-client", pollScope).query, settings)).toBeNull();
+    expect(authorization(oauthParams("test-client", resultScope).query, settings)).toBeNull();
+    const pollToken = await issue("admin", "poll-client", pollScope);
+    const upgrade = new URLSearchParams({ grant_type: "refresh_token", client_id: "poll-client", refresh_token: pollToken.refresh_token, scope: all });
+    expect((await exchangeToken(payload, form("/mcp/token", upgrade), settings)).status).toBe(400);
+    const admin = await clientFor(pollToken.access_token);
+    const resultToken = await issue("admin", "poll-client", resultScope);
+    const analyst = await clientFor(resultToken.access_token);
+    const writer = await clientFor((await issue("writer", "poll-client", all)).access_token);
+    const manager = await clientFor((await issue("admin", "poll-client", all)).access_token);
+    const call = (client: Client, name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+    const ok = async (client: Client, name: string, args: Record<string, unknown>) => {
+      const response = await call(client, name, args);
+      expect(response.isError, JSON.stringify(response)).not.toBe(true);
+      return response.structuredContent as Record<string, any>;
+    };
+    const request = () => ({ requestId: randomUUID() });
+    try {
+      const names = (await admin.listTools()).tools.map((t) => t.name);
+      expect(names).toContain("poll_publish");
+      expect(names).not.toContain("poll_results_get");
+      expect(names).not.toContain("poll_delete");
+      const resultNames = (await analyst.listTools()).tools.map((t) => t.name);
+      expect(resultNames).toContain("poll_results_get");
+      expect(resultNames).not.toContain("poll_create");
+      expect((await handleMcp(payload, rpc(resultToken.access_token), { ...settings, clients: settings.clients.map((c) => ({ ...c, allowPollResults: false })) })).status).toBe(401);
+      expect((await call(writer, "poll_create", { ...request(), title: "Forbidden" })).isError).toBe(true);
+      const definition = { format: 1, settings: { title: "MCP survey" }, questions: [
+        { kind: "select_one", name: "answer_choice", label: "Pick an option", list: "options", required: true },
+        { kind: "text", name: "comment", label: "Comments" }
+      ], lists: [{ name: "options", choices: [{ name: "yes", label: "Yes" }, { name: "no", label: "No" }] }] };
+      const args = { ...request(), title: "MCP survey", definition };
+      const created = await ok(admin, "poll_create", args);
+      expect(await ok(admin, "poll_create", args)).toMatchObject({ id: created.id, replayed: true });
+      const id = created.id;
+      const draft = await ok(admin, "poll_get", { id });
+      expect(draft.status).toBe("draft");
+      expect(JSON.stringify(draft)).not.toMatch(/accessCodeHash|pairingCode|responsesByMode|"key":/);
+      expect((await call(writer, "poll_get", { id })).isError).toBe(true);
+      expect((await ok(admin, "poll_draft_validate", { id })).errors).toBe(0);
+      const edit = { ...request(), id, expectedUpdatedAt: draft.updatedAt, draftRevision: draft.draftRevision, edit: { type: "question_upsert", value: { kind: "note", name: "intro", label: "Thank you!" }, index: 0 } };
+      const edited = await ok(admin, "poll_draft_edit", edit);
+      expect(edited.draftRevision).toBe(draft.draftRevision + 1);
+      expect((await call(admin, "poll_draft_edit", { ...edit, ...request() })).isError).toBe(true);
+      const published = await ok(admin, "poll_publish", { ...request(), id, expectedUpdatedAt: edited.updatedAt, draftRevision: edited.draftRevision, confirm: "publish poll" });
+      expect(published).toMatchObject({ status: "open", versionNumber: 1 });
+      const versionId = published.currentVersionId;
+      expect((await ok(admin, "poll_definition_get", { id, versionId })).items[0].name).toBe("intro");
+      const granted = await ok(admin, "poll_settings_update", { ...request(), id, expectedUpdatedAt: published.updatedAt, confirm: "change poll settings", patch: { interviewers: [users.writer.id], publicLink: { enabled: true } } });
+      expect((await ok(admin, "poll_public_link_get", { id })).path).toBeTruthy();
+      expect((await call(writer, "poll_results_get", { id })).isError).toBe(true);
+      const location = await ok(admin, "poll_location_save", { ...request(), name: "MCP library" });
+      expect((await ok(writer, "poll_locations_list", {})).locations.some((l: any) => l.id === location.id)).toBe(true);
+      const sessionArgs = { ...request(), surveyId: id, locationId: location.id };
+      const session = await ok(writer, "poll_session_create", sessionArgs);
+      expect(await ok(writer, "poll_session_create", sessionArgs)).toMatchObject({ id: session.id, replayed: true });
+      const sessions = await ok(writer, "poll_sessions_list", { id });
+      expect(sessions.sessions).toHaveLength(1);
+      expect(JSON.stringify(sessions)).not.toMatch(/pairing|kioskToken|ticket/i);
+      const ending = { ...request(), sessionId: session.id, confirm: "end poll session" };
+      await ok(writer, "poll_session_end", ending);
+      expect(await ok(writer, "poll_session_end", ending)).toMatchObject({ ended: true, replayed: true });
+      expect((await ok(writer, "poll_sessions_list", { id })).sessions[0].status).toBe("ended");
+      await ok(admin, "poll_settings_update", { ...request(), id, expectedUpdatedAt: granted.updatedAt, confirm: "change poll settings", patch: { analysts: [users.writer.id] } });
+      const db = await pollDb(payload);
+      const insert = async (count: number, choice: string) => db.insert(pollResponses).values(Array.from({ length: count }, () => ({
+        submissionId: randomUUID(), surveyId: id, versionId, mode: "public" as const,
+        answers: { answer_choice: { status: "answered", value: choice }, comment: { status: "answered", value: "PRIVATE_STUDENT_ANSWER_SENTINEL" } }
+      })));
+      await insert(1, "yes");
+      const small = await ok(analyst, "poll_results_get", { id });
+      expect(small.suppressed).toBe(true);
+      expect(small).not.toHaveProperty("responses");
+      await insert(5, "no");
+      const rare = await ok(analyst, "poll_results_get", { id });
+      expect(rare.questions.find((q: any) => q.name === "answer_choice").suppressed).toBe(true);
+      await insert(4, "yes");
+      const safe = await ok(writer, "poll_results_get", { id });
+      expect(safe.responses).toBe(10);
+      expect(safe.questions.find((q: any) => q.name === "answer_choice").choices.map((c: any) => c.count)).toEqual([5, 5]);
+      expect(safe.questions.find((q: any) => q.name === "comment").suppressed).toBe(true);
+      expect(JSON.stringify(safe)).not.toContain("PRIVATE_STUDENT_ANSWER_SENTINEL");
+      expect(JSON.stringify(await ok(admin, "polls_list", {}))).not.toMatch(/"responses":/);
+      const current = await ok(manager, "poll_get", { id });
+      const deletion = { ...request(), id, expectedUpdatedAt: current.updatedAt, confirmTitle: current.title, confirm: "delete poll and all responses" };
+      expect((await call(writer, "poll_delete", deletion)).isError).toBe(true);
+      expect(await ok(manager, "poll_delete", deletion)).toMatchObject({ deleted: true });
+      expect((await call(analyst, "poll_results_get", { id })).isError).toBe(true);
+    } finally { await Promise.all([admin, analyst, writer, manager].map((c) => c.close())); }
   });
 
   it("denies a disabled account even when its OAuth connection has not expired", async () => {

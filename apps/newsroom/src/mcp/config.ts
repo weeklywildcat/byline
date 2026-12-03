@@ -8,16 +8,18 @@ export const MCP_READ_WRITE = `${MCP_SCOPE} ${MCP_WRITE_SCOPE}` as const;
 export const MCP_PUBLISH_SCOPE = "byline:publish";
 export const MCP_REPORTING_SCOPE = "byline:reporting";
 export const MCP_MANAGE_SCOPE = "byline:manage";
-export const advancedScopes = [MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE] as const;
+export const MCP_POLLS_SCOPE = "byline:polls";
+export const MCP_POLL_RESULTS_SCOPE = "byline:poll-results";
+export const advancedScopes = [MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE, MCP_POLLS_SCOPE, MCP_POLL_RESULTS_SCOPE] as const;
 export type AdvancedScope = typeof advancedScopes[number];
-export type ScopeFlags = { writeEnabled: boolean; publishEnabled?: boolean; reportingEnabled?: boolean; manageEnabled?: boolean };
+export type ScopeFlags = { writeEnabled: boolean; publishEnabled?: boolean; reportingEnabled?: boolean; manageEnabled?: boolean; pollsEnabled?: boolean; pollResultsEnabled?: boolean };
 export const scopesFor = (write: boolean, flags?: ScopeFlags) => [
   MCP_SCOPE, ...(write ? [MCP_WRITE_SCOPE, ...(flags?.publishEnabled ? [MCP_PUBLISH_SCOPE] : []),
-    ...(flags?.reportingEnabled ? [MCP_REPORTING_SCOPE] : []), ...(flags?.manageEnabled ? [MCP_MANAGE_SCOPE] : [])] : [])
+    ...(flags?.reportingEnabled ? [MCP_REPORTING_SCOPE] : []), ...(flags?.manageEnabled ? [MCP_MANAGE_SCOPE] : []), ...(flags?.pollsEnabled ? [MCP_POLLS_SCOPE] : []), ...(flags?.pollResultsEnabled ? [MCP_POLL_RESULTS_SCOPE] : [])] : [])
 ];
 export const flagsFor = (scopes: readonly string[] = []) => ({
   writeEnabled: scopes.includes(MCP_WRITE_SCOPE), publishEnabled: scopes.includes(MCP_PUBLISH_SCOPE),
-  reportingEnabled: scopes.includes(MCP_REPORTING_SCOPE), manageEnabled: scopes.includes(MCP_MANAGE_SCOPE)
+  reportingEnabled: scopes.includes(MCP_REPORTING_SCOPE), manageEnabled: scopes.includes(MCP_MANAGE_SCOPE), pollsEnabled: scopes.includes(MCP_POLLS_SCOPE), pollResultsEnabled: scopes.includes(MCP_POLL_RESULTS_SCOPE)
 });
 export function normalizedScopes(scope: string | undefined): string | null {
   if (scope === undefined) return MCP_SCOPE;
@@ -27,7 +29,7 @@ export function normalizedScopes(scope: string | undefined): string | null {
   return values.length === canonical.length && canonical.every((value) => values.includes(value)) ? canonical.join(" ") : null;
 }
 export function clientScopes(client: RegisteredClient) {
-  return scopesFor(client.allowWrite === true, { writeEnabled: client.allowWrite === true, publishEnabled: client.allowPublish, reportingEnabled: client.allowReporting, manageEnabled: client.allowManage });
+  return scopesFor(client.allowWrite === true, { writeEnabled: client.allowWrite === true, publishEnabled: client.allowPublish, reportingEnabled: client.allowReporting, manageEnabled: client.allowManage, pollsEnabled: client.allowPolls, pollResultsEnabled: client.allowPollResults });
 }
 export function supportedScopes(config: McpConfig) {
   return [...new Set(config.clients.flatMap(clientScopes))];
@@ -50,7 +52,9 @@ const clientSchema = z.strictObject({
   allowWrite: z.boolean().optional(),
   allowPublish: z.boolean().optional(),
   allowReporting: z.boolean().optional(),
-  allowManage: z.boolean().optional()
+  allowManage: z.boolean().optional(),
+  allowPolls: z.boolean().optional(),
+  allowPollResults: z.boolean().optional()
 });
 export type RegisteredClient = z.infer<typeof clientSchema>;
 

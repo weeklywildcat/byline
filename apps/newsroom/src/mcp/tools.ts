@@ -10,6 +10,7 @@ import { scheduleResponse, parseScheduleQuery, scheduleToday } from "../newsroom
 import { appointmentView, productionView, taskView, workRecord } from "./editorial";
 import { day, id, readAnnotations, registerWriteTools, type ToolResult } from "./write-tools";
 import type { McpAccess } from "./mutations";
+import { registerPollTools } from "./poll-tools";
 import { registerExpandedTools } from "./expanded-tools";
 import { scopesFor } from "./config";
 import { homeBootstrap, loadPeople, screenContext, searchStories, storyWorkspace, type ScreenContext } from "../newsroom/screen-models";
@@ -139,5 +140,6 @@ export function createBylineServer(ctx: ScreenContext, access: McpAccess) {
   }, ({ id }) => result(async (ctx) => productionView(await workRecord(ctx, "production-assignments", id))));
   if (access.write) registerWriteTools(server, access, result);
   registerExpandedTools(server, access, result);
+  registerPollTools(server, access, result);
   return server;
 }

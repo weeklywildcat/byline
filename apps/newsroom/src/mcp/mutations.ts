@@ -3,15 +3,19 @@ import { and, eq, gt, lt } from "drizzle-orm";
 import { APIError } from "payload";
 import { inTransaction } from "../db/locks";
 import type { ScreenContext } from "../newsroom/screen-models";
-import { digest, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE, type AdvancedScope } from "./config";
+import { digest, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE, MCP_POLLS_SCOPE, MCP_POLL_RESULTS_SCOPE, type AdvancedScope } from "./config";
 import { mcpGrants, mcpOperations } from "./db";
 
-export type McpAccess = { write: boolean; grantId: string; accessHash: string; publishEnabled?: boolean; reportingEnabled?: boolean; manageEnabled?: boolean };
+export type McpAccess = { write: boolean; grantId: string; accessHash: string; publishEnabled?: boolean; reportingEnabled?: boolean; manageEnabled?: boolean; pollsEnabled?: boolean; pollResultsEnabled?: boolean };
 
+const scopeFlag = {
+  [MCP_PUBLISH_SCOPE]: "publishEnabled", [MCP_REPORTING_SCOPE]: "reportingEnabled",
+  [MCP_MANAGE_SCOPE]: "manageEnabled", [MCP_POLLS_SCOPE]: "pollsEnabled", [MCP_POLL_RESULTS_SCOPE]: "pollResultsEnabled"
+} as const satisfies Record<AdvancedScope, keyof McpAccess>;
 export function hasCapability(access: McpAccess, scope: AdvancedScope) {
-  return access.write && (scope === MCP_PUBLISH_SCOPE ? access.publishEnabled : scope === MCP_REPORTING_SCOPE ? access.reportingEnabled : access.manageEnabled) === true;
+  return access.write && access[scopeFlag[scope]] === true;
 }
-const capabilityColumn = (scope: AdvancedScope) => scope === MCP_PUBLISH_SCOPE ? mcpGrants.publishEnabled : scope === MCP_REPORTING_SCOPE ? mcpGrants.reportingEnabled : mcpGrants.manageEnabled;
+const capabilityColumn = (scope: AdvancedScope) => mcpGrants[scopeFlag[scope]];
 
 type MutationInput = { requestId: string };
 

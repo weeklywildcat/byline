@@ -36,6 +36,7 @@ import * as migration_20261118_135007_google_analytics from './20261118_135007_g
 import * as migration_20261203_002003_mcp_connections from './20261203_002003_mcp_connections';
 import * as migration_20261203_181420_mcp_write_access from './20261203_181420_mcp_write_access';
 import * as migration_20261203_183953_mcp_advanced_scopes from './20261203_183953_mcp_advanced_scopes';
+import * as migration_20261203_193517_mcp_poll_scopes from './20261203_193517_mcp_poll_scopes';
 
 export const migrations = [
   {
@@ -226,6 +227,11 @@ export const migrations = [
   {
     up: migration_20261203_183953_mcp_advanced_scopes.up,
     down: migration_20261203_183953_mcp_advanced_scopes.down,
-    name: '20261203_183953_mcp_advanced_scopes'
+    name: '20261203_183953_mcp_advanced_scopes',
+  },
+  {
+    up: migration_20261203_193517_mcp_poll_scopes.up,
+    down: migration_20261203_193517_mcp_poll_scopes.down,
+    name: '20261203_193517_mcp_poll_scopes'
   },
 ];
