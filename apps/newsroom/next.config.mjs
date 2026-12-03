@@ -55,6 +55,15 @@ const nextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" }
         ]
       })),
+      // OAuth consent contains a client redirect and state. Never frame, cache or leak it.
+      ...["/admin/connected-apps", "/mcp/:path*"].map((source) => ({
+        source,
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Referrer-Policy", value: "no-referrer" }
+        ]
+      })),
       {
         // Poll Studio shows results: a kiosk's Back button must never bring a cached copy back.
         source: "/admin/polls",
