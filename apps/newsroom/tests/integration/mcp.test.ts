@@ -173,6 +173,7 @@ describe("OAuth-backed MCP", () => {
     const approval = approveParams("writer", query);
     expect((await finishAuthorization(payload, form("/mcp/authorize", approval, cookies.other), settings)).status).toBe(400);
     expect((await finishAuthorization(payload, form("/mcp/authorize", approval, cookies.writer, "https://evil.example.test"), settings)).status).toBe(403);
+    expect((await finishAuthorization(payload, form("/mcp/authorize", approval, cookies.writer, "null"), settings)).status).toBe(403);
     expect((await finishAuthorization(payload, form("/mcp/authorize", approval), settings)).status).toBe(403);
     const code = await codeFor("writer");
     const invalid = tokenParams(code); invalid.set("code_verifier", "z".repeat(43));
