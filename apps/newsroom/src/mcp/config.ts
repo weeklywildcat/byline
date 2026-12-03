@@ -5,13 +5,32 @@ import { validatedNewsroomOrigin } from "../auth/config";
 export const MCP_SCOPE = "byline:read";
 export const MCP_WRITE_SCOPE = "byline:write";
 export const MCP_READ_WRITE = `${MCP_SCOPE} ${MCP_WRITE_SCOPE}` as const;
-export const scopesFor = (write: boolean) => write ? [MCP_SCOPE, MCP_WRITE_SCOPE] : [MCP_SCOPE];
-
-export function normalizedScopes(scope: string | undefined): typeof MCP_SCOPE | typeof MCP_READ_WRITE | null {
+export const MCP_PUBLISH_SCOPE = "byline:publish";
+export const MCP_REPORTING_SCOPE = "byline:reporting";
+export const MCP_MANAGE_SCOPE = "byline:manage";
+export const advancedScopes = [MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE] as const;
+export type AdvancedScope = typeof advancedScopes[number];
+export type ScopeFlags = { writeEnabled: boolean; publishEnabled?: boolean; reportingEnabled?: boolean; manageEnabled?: boolean };
+export const scopesFor = (write: boolean, flags?: ScopeFlags) => [
+  MCP_SCOPE, ...(write ? [MCP_WRITE_SCOPE, ...(flags?.publishEnabled ? [MCP_PUBLISH_SCOPE] : []),
+    ...(flags?.reportingEnabled ? [MCP_REPORTING_SCOPE] : []), ...(flags?.manageEnabled ? [MCP_MANAGE_SCOPE] : [])] : [])
+];
+export const flagsFor = (scopes: readonly string[] = []) => ({
+  writeEnabled: scopes.includes(MCP_WRITE_SCOPE), publishEnabled: scopes.includes(MCP_PUBLISH_SCOPE),
+  reportingEnabled: scopes.includes(MCP_REPORTING_SCOPE), manageEnabled: scopes.includes(MCP_MANAGE_SCOPE)
+});
+export function normalizedScopes(scope: string | undefined): string | null {
   if (scope === undefined) return MCP_SCOPE;
   const values = scope.split(" ");
-  if (values.length === 1 && values[0] === MCP_SCOPE) return MCP_SCOPE;
-  return values.length === 2 && values.includes(MCP_SCOPE) && values.includes(MCP_WRITE_SCOPE) ? MCP_READ_WRITE : null;
+  const flags = flagsFor(values);
+  const canonical = scopesFor(flags.writeEnabled, flags);
+  return values.length === canonical.length && canonical.every((value) => values.includes(value)) ? canonical.join(" ") : null;
+}
+export function clientScopes(client: RegisteredClient) {
+  return scopesFor(client.allowWrite === true, { writeEnabled: client.allowWrite === true, publishEnabled: client.allowPublish, reportingEnabled: client.allowReporting, manageEnabled: client.allowManage });
+}
+export function supportedScopes(config: McpConfig) {
+  return [...new Set(config.clients.flatMap(clientScopes))];
 }
 export const MCP_PATH = "/mcp";
 export const CONSENT_PATH = "/connected-apps";
@@ -28,7 +47,10 @@ const clientSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
   redirectUris: z.array(redirectUri).min(1).max(10),
   secret: z.string().regex(/^[\x21-\x7e]{32,256}$/).optional(),
-  allowWrite: z.boolean().optional()
+  allowWrite: z.boolean().optional(),
+  allowPublish: z.boolean().optional(),
+  allowReporting: z.boolean().optional(),
+  allowManage: z.boolean().optional()
 });
 export type RegisteredClient = z.infer<typeof clientSchema>;
 
@@ -53,7 +75,7 @@ const authorizeSchema = z.strictObject({
   code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   code_challenge_method: z.literal("S256"),
   state: z.string().min(1).max(200),
-  scope: z.enum([MCP_SCOPE, MCP_READ_WRITE]),
+  scope: z.string().refine((value) => normalizedScopes(value) === value),
   resource: z.string().max(500)
 });
 export type Authorization = z.infer<typeof authorizeSchema>;
@@ -67,7 +89,7 @@ export function authorization(params: URLSearchParams, config: McpConfig): Autho
   });
   if (!parsed.success || parsed.data.resource !== config.resource) return null;
   const client = config.clients.find((candidate) => candidate.id === parsed.data.client_id);
-  return client?.redirectUris.includes(parsed.data.redirect_uri) && (parsed.data.scope === MCP_SCOPE || client.allowWrite === true) ? parsed.data : null;
+  return client?.redirectUris.includes(parsed.data.redirect_uri) && parsed.data.scope.split(" ").every((scope) => clientScopes(client).includes(scope)) ? parsed.data : null;
 }
 
 export function consentTicket(request: Authorization, userId: string | number, secret: string, expiresAt = Date.now() + 5 * 60_000) {

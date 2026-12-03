@@ -2,16 +2,18 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { getPayload, type Payload } from "payload";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { authorization, consentTicket, MCP_READ_WRITE, mcpConfig } from "../../src/mcp/config";
+import { authorization, consentTicket, MCP_READ_WRITE, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE, mcpConfig } from "../../src/mcp/config";
 import { authorizationMetadata, beginAuthorization, disconnect, exchangeToken, finishAuthorization, handleMcp, resourceMetadata } from "../../src/mcp/http";
 import { connectedApps } from "../../src/mcp/oauth";
 import { mcpDb, mcpGrants } from "../../src/mcp/db";
 import type { Story, User } from "../../src/payload-types";
 import { relationId } from "../../src/access/user";
+import { publicationLocalMinute } from "@byline/content";
 import { plainTextToLexical } from "../../src/newsroom/live-text";
 
 const settings = mcpConfig({ BYLINE_MCP_ENABLED: "1", BYLINE_NEWSROOM_URL: "https://desk.example.test", BYLINE_MCP_CLIENTS: JSON.stringify([
   { id: "test-client", name: "Test client", allowWrite: true, redirectUris: ["https://client.example.test/callback"] },
+  { id: "advanced-client", name: "Advanced client", allowWrite: true, allowPublish: true, allowReporting: true, allowManage: true, redirectUris: ["https://client.example.test/callback"] },
   { id: "secret-client", name: "Confidential client", redirectUris: ["https://client.example.test/callback"], secret: "s".repeat(40) }
 ]) })!;
 let payload: Payload, storyId: number;
@@ -121,7 +123,7 @@ describe("OAuth-backed MCP", () => {
       const client = await clientFor(token.access_token, modern);
       try {
         const catalog = await client.listTools();
-        expect(catalog.tools.map((row) => row.name).sort()).toEqual(["appointment_get", "byline_identity", "newsroom_schedule", "newsroom_today", "production_get", "sections_list", "staff_list", "stories_list", "stories_search", "story_get", "task_get"]);
+        expect(catalog.tools.map((row) => row.name).sort()).toEqual(["appointment_get", "appointments_list", "byline_identity", "collection_get", "collections_list", "newsroom_schedule", "newsroom_today", "production_get", "production_list", "sections_list", "staff_list", "stories_list", "stories_search", "story_get", "task_get", "tasks_list", "topics_list"]);
         expect(catalog.tools.every((row) => row.annotations?.readOnlyHint === true)).toBe(true);
         if (key === "writer") {
           const denied = await client.callTool({ name: "story_create", arguments: { requestId: randomUUID(), title: "Forbidden read-only pitch" } }).catch(() => ({ isError: true }));
@@ -330,6 +332,97 @@ describe("OAuth-backed MCP", () => {
       await disconnect(payload, form("/mcp/disconnect", new URLSearchParams({ id: grant.id }), cookies.admin), settings, "/admin");
       expect((await handleMcp(payload, rpc(token.access_token), settings)).status).toBe(401);
     } finally { await client.close(); }
+  });
+
+
+  it("keeps elevated capabilities separate and cannot escalate them by refresh", async () => {
+    const scopes = [MCP_READ_WRITE, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE].join(" ");
+    expect(authorization(oauthParams("test-client", scopes).query, settings)).toBeNull();
+    expect(authorization(oauthParams("advanced-client", "byline:read byline:publish").query, settings)).toBeNull();
+    const ordinary = await issue("admin", "advanced-client", MCP_READ_WRITE);
+    const escalation = new URLSearchParams({ grant_type: "refresh_token", client_id: "advanced-client", refresh_token: ordinary.refresh_token, scope: scopes });
+    expect((await exchangeToken(payload, form("/mcp/token", escalation), settings)).status).toBe(400);
+    const token = await issue("admin", "advanced-client", scopes);
+    const client = await clientFor(token.access_token);
+    try {
+      const names = (await client.listTools()).tools.map((t) => t.name);
+      for (const name of ["story_publish", "reporting_notes_list", "story_trash", "collection_delete", "story_live_post", "story_review_decide"]) expect(names).toContain(name);
+      const restriction = { ...settings, clients: settings.clients.map((c) => ({ ...c, allowPublish: false })) };
+      expect((await handleMcp(payload, rpc(token.access_token), restriction)).status).toBe(401);
+      const refresh = new URLSearchParams({ grant_type: "refresh_token", client_id: "advanced-client", refresh_token: token.refresh_token, scope: MCP_READ_WRITE });
+      const response = await exchangeToken(payload, form("/mcp/token", refresh), settings);
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.scope).toBe(MCP_READ_WRITE);
+      const reduced = await clientFor(body.access_token);
+      try {
+        const names = (await reduced.listTools()).tools.map((t) => t.name);
+        for (const name of ["story_publish", "reporting_notes_list", "story_trash"]) expect(names).not.toContain(name);
+      } finally { await reduced.close(); }
+    } finally { await client.close(); }
+  });
+
+  it("uses native publishing, scheduling, reporting confidentiality and collection mutations", async () => {
+    const scopes = [MCP_READ_WRITE, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE].join(" ");
+    const client = await clientFor((await issue("admin", "advanced-client", scopes)).access_token);
+    const writer = await clientFor((await issue("writer", "advanced-client", scopes)).access_token);
+    const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+    const ok = async (name: string, args: Record<string, unknown>) => {
+      const response = await call(name, args);
+      expect(response.isError, JSON.stringify(response)).not.toBe(true);
+      return response.structuredContent as Record<string, any>;
+    };
+    const request = () => ({ requestId: randomUUID() });
+    try {
+      const section = await payload.create({ collection: "sections", data: { name: "News", slug: "news" } });
+      const pitch = await ok("story_create", { ...request(), title: "Advanced publication draft", sectionId: section.id, writerIds: [users.writer.id] });
+      const id = pitch.storyId;
+      const draft = await ok("story_draft_get", { id });
+      await ok("story_draft_update", { ...request(), id, expectedRevision: draft.revision, patch: { headline: "Prepared for publication", body: { mode: "replace", text: "Original newsroom reporting." } } });
+      const ready = await ok("story_readiness", { id });
+      expect(ready.revision).not.toBe(draft.revision);
+      expect((await call("story_publish", { ...request(), id, expectedRevision: draft.revision, confirmedPath: ready.proposedPath, confirm: "publish" })).isError).toBe(true);
+      expect((await writer.callTool({ name: "story_publish", arguments: { ...request(), id, expectedRevision: ready.revision, confirmedPath: ready.proposedPath, confirm: "publish" } })).isError).toBe(true);
+      const identity = await ok("byline_identity", {});
+      const at = publicationLocalMinute(new Date(Date.now() + 86400000), identity.timezone);
+      const schedule = await ok("story_schedule_publication", { ...request(), id, expectedRevision: ready.revision, at, expected: null, confirm: "change publication schedule" });
+      expect(schedule.scheduledAt).toBeTruthy();
+      const scheduled = await ok("story_readiness", { id });
+      expect(scheduled.scheduledAt).toBe(schedule.scheduledAt);
+      await ok("story_schedule_publication", { ...request(), id, expectedRevision: scheduled.revision, at: null, expected: schedule.scheduledAt, confirm: "change publication schedule" });
+      await ok("story_publish", { ...request(), id, expectedRevision: ready.revision, confirmedPath: ready.proposedPath, confirm: "publish" });
+      expect((await payload.findByID({ collection: "stories", id, draft: false })).headline).toBe("Prepared for publication");
+      const distribution = await ok("story_distribution_get", { storyId: id });
+      expect(distribution.items.length).toBeGreaterThan(0);
+      const item = await ok("distribution_get", { id: distribution.items[0].id });
+      await ok("distribution_update", { ...request(), id: item.id, expectedUpdatedAt: item.updatedAt, patch: { note: "Coordinate with the copy desk" }, confirm: "change distribution" });
+      const frontPage = (await ok("front_page_get", {})).frontPage;
+      const placement = await ok("front_page_place", { ...request(), expectedUpdatedAt: frontPage.draft?.updatedAt ?? null, expectedActiveId: frontPage.active?.id ?? null, slot: frontPage.slots[0].id, storyId: id });
+      expect(placement.draftId).toBeTruthy();
+      expect((await call("front_page_publish", { ...request(), expectedUpdatedAt: null, expectedActiveId: frontPage.active?.id ?? null, confirm: "publish front page" })).isError).toBe(true);
+      await ok("front_page_publish", { ...request(), expectedUpdatedAt: placement.updatedAt, expectedActiveId: frontPage.active?.id ?? null, confirm: "publish front page" });
+      expect((await ok("front_page_get", {})).frontPage.active.placements[frontPage.slots[0].id]).toBe(id);
+      const note = await ok("reporting_note_create", { ...request(), storyId: id, text: "Private administrator reporting", confidential: true });
+      const own = await ok("reporting_notes_list", { storyId: id });
+      expect(own.notes.map((n: any) => n.id)).toContain(note.id);
+      const visible = await writer.callTool({ name: "reporting_notes_list", arguments: { storyId: id } });
+      expect(JSON.stringify(visible)).not.toContain("Private administrator reporting");
+      const collection = await ok("collection_create", { ...request(), name: "Advanced coverage", type: "project" });
+      await ok("collection_story_link", { ...request(), id: collection.id, storyId: id, expectedUpdatedAt: collection.updatedAt, linked: true });
+      const linked = await ok("collection_get", { id: collection.id });
+      expect(linked.collection.storyIds).toContain(id);
+      const task = await ok("task_create", { ...request(), collectionId: collection.id, title: "Coordinate coverage" });
+      expect((await ok("task_get", { id: task.taskId })).collectionId).toBe(collection.id);
+      const plan = await ok("story_resources_list", { storyId: id });
+      await ok("story_resource_save", { ...request(), storyId: id, expectedRevision: plan.revision, label: "Research", url: "https://example.test/reference", purpose: "research" });
+      expect((await ok("story_resources_list", { storyId: id })).resources[0].url).toBe("https://example.test/reference");
+      const current = await ok("story_readiness", { id });
+      await ok("story_unpublish", { ...request(), id, expectedRevision: current.revision, confirm: "unpublish" });
+      expect((await payload.findByID({ collection: "stories", id, draft: false }))._status).toBe("draft");
+      const next = await ok("story_readiness", { id });
+      await ok("story_trash", { ...request(), id, expectedRevision: next.revision, confirm: "move story to trash" });
+      expect((await payload.findByID({ collection: "stories", id, trash: true })).deletedAt).toBeTruthy();
+    } finally { await client.close(); await writer.close(); }
   });
 
   it("denies a disabled account even when its OAuth connection has not expired", async () => {

@@ -1,4 +1,5 @@
 import { APIError } from "payload";
+import { stableSerialize } from "@byline/content";
 import { scopeManages, storyScope } from "../access/story-context";
 import { atLeast, relationId, relationIds } from "../access/user";
 import { lockRow } from "../db/locks";
@@ -20,7 +21,7 @@ const time = (value: string | null) => { try { return instant(value) || null; } 
 const asIds = (value: unknown) => relationIds(value).map(Number);
 const asId = (value: unknown) => relationId(value) === null ? null : Number(relationId(value));
 
-async function requireManager(ctx: ScreenContext, storyId: number) {
+export async function requireManager(ctx: ScreenContext, storyId: number) {
   if (!scopeManages(await storyScope(ctx.req), storyId)) throw new APIError("This story is unavailable to the connected account.", 403);
 }
 
@@ -44,15 +45,15 @@ export async function createPitch(ctx: ScreenContext, input: { title: string; se
   return { storyId: result.story.id, planRevision: result.revision, workspaceUrl: result.workspaceUrl };
 }
 
-async function editableStory(ctx: ScreenContext, id: number) {
+export async function editableStory(ctx: ScreenContext, id: number) {
   await requireManager(ctx, id);
   return ctx.req.payload.findByID({ collection: "stories", id, draft: true, ...options(ctx) });
 }
 
 // The entire current draft (not an editable public snapshot) fences mutations.
 // The digest detects changes even if two saves happen in the same millisecond.
-function draftRevision(doc: Story) {
-  return digest(JSON.stringify([doc.updatedAt, doc.headline, doc.deck, doc.section, doc.contributors, doc.contentFormat, doc.body]));
+export function draftRevision(doc: Story) {
+  return digest(stableSerialize(doc));
 }
 
 type Node = { type?: unknown; children?: unknown; format?: unknown; style?: unknown; detail?: unknown; mode?: unknown; [key: string]: unknown };
@@ -74,7 +75,7 @@ export async function readDraft(ctx: ScreenContext, id: number) {
   const doc = await editableStory(ctx, id);
   const body = doc.contentFormat === "byline-v1" ? lexicalToPlainText(doc.body) : "";
   return { id, headline: doc.headline, deck: doc.deck ?? null, sectionId: asId(doc.section),
-    contributorPersonIds: asIds(doc.contributors), revision: draftRevision(doc),
+    contributorPersonIds: asIds(doc.contributors), kicker: doc.kicker ?? null, topicIds: asIds(doc.topics), featuredMediaId: asId(doc.featuredMedia), featuredCaption: doc.featuredCaption ?? null, revision: draftRevision(doc),
     contentFormat: doc.contentFormat, bodyText: body.slice(0, DRAFT_TEXT_LIMIT), textTruncated: body.length > DRAFT_TEXT_LIMIT,
     // The plain-text projection omits rich/semantic blocks and is not a round-trip format.
     canReplaceBody: canReplaceBody(doc),
@@ -82,7 +83,7 @@ export async function readDraft(ctx: ScreenContext, id: number) {
   };
 }
 
-async function lockDraft(ctx: ScreenContext, id: number, expectedRevision: string) {
+export async function lockDraft(ctx: ScreenContext, id: number, expectedRevision: string) {
   await requireManager(ctx, id);
   const plan = await planFor(ctx, id);
   // Review transitions already lock the plan before touching the story.
@@ -103,7 +104,7 @@ async function lockDraft(ctx: ScreenContext, id: number, expectedRevision: strin
   return doc;
 }
 
-export async function updateDraft(ctx: ScreenContext, id: number, expectedRevision: string, patch: { headline?: string; deck?: string | null; sectionId?: number | null; writerIds?: number[]; body?: { mode: "append" | "replace"; text: string } }) {
+export async function updateDraft(ctx: ScreenContext, id: number, expectedRevision: string, patch: { headline?: string; deck?: string | null; sectionId?: number | null; kicker?: string | null; topicIds?: number[]; featuredMediaId?: number | null; featuredCaption?: string | null; writerIds?: number[]; body?: { mode: "append" | "replace"; text: string } }) {
   const doc = await lockDraft(ctx, id, expectedRevision);
   const data: Partial<Story> = {};
   if (patch.headline !== undefined) data.headline = patch.headline;
@@ -111,6 +112,16 @@ export async function updateDraft(ctx: ScreenContext, id: number, expectedRevisi
   if (patch.sectionId !== undefined) {
     if (patch.sectionId !== null) await ctx.req.payload.findByID({ collection: "sections", id: patch.sectionId, ...options(ctx) });
     data.section = patch.sectionId;
+  }
+  if (patch.kicker !== undefined) data.kicker = patch.kicker;
+  if (patch.featuredCaption !== undefined) data.featuredCaption = patch.featuredCaption;
+  if (patch.featuredMediaId !== undefined) {
+    if (patch.featuredMediaId !== null) await ctx.req.payload.findByID({ collection: "media", id: patch.featuredMediaId, ...options(ctx) });
+    data.featuredMedia = patch.featuredMediaId;
+  }
+  if (patch.topicIds !== undefined) {
+    for (const id of patch.topicIds) await ctx.req.payload.findByID({ collection: "topics", id, ...options(ctx) });
+    data.topics = patch.topicIds;
   }
   if (patch.writerIds !== undefined) {
     if (!atLeast(ctx.user, "editor")) throw new APIError("Only editors can assign writers through MCP.", 403);
@@ -191,7 +202,7 @@ export async function workRecord<C extends WorkCollection>(ctx: ScreenContext, c
 
 export const taskView = (row: Task) => ({ id: row.id, storyId: asId(row.story), collectionId: asId(row.collection), title: row.title, assigneeIds: asIds(row.assignees), state: row.state ?? "open", priority: row.priority ?? "normal", dueAt: row.due ?? null, updatedAt: row.updatedAt });
 export const appointmentView = (row: Appointment) => ({ id: row.id, storyId: asId(row.story), title: row.title, kind: row.kind, status: row.status, assigneeIds: asIds(row.assignees), scheduleMode: row.scheduleMode, startAt: row.startAt ?? null, endAt: row.endAt ?? null, windowStart: row.windowStart ?? null, windowEnd: row.windowEnd ?? null, updatedAt: row.updatedAt });
-export const productionView = (row: ProductionAssignment) => ({ id: row.id, storyId: asId(row.story), title: row.title, type: row.type, status: row.status, assigneeIds: asIds(row.assignees), dueAt: row.deadline ?? null, updatedAt: row.updatedAt });
+export const productionView = (row: ProductionAssignment) => ({ id: row.id, storyId: asId(row.story), title: row.title, type: row.type, status: row.status, assigneeIds: asIds(row.assignees), dueAt: row.deadline ?? null, mediaIds: asIds(row.media), updatedAt: row.updatedAt });
 
 type TaskPatch = { title?: string; assigneeIds?: number[]; dueAt?: string | null; priority?: NonNullable<Task["priority"]>; state?: NonNullable<Task["state"]> };
 function taskData(patch: TaskPatch) {
@@ -203,8 +214,9 @@ function taskData(patch: TaskPatch) {
   if (patch.state !== undefined) { data.state = patch.state; data.completedAt = patch.state === "completed" ? new Date().toISOString() : null; }
   return data;
 }
-export async function createTask(ctx: ScreenContext, storyId: number, patch: TaskPatch & { title: string }) {
-  const row = await ctx.req.payload.create({ collection: "tasks", data: { ...taskData(patch), story: storyId, title: patch.title, state: "open" }, ...options(ctx) });
+export async function createTask(ctx: ScreenContext, storyId: number | undefined, patch: TaskPatch & { title: string; collectionId?: number }) {
+  if ((storyId === undefined) === (patch.collectionId === undefined)) throw new APIError("Choose exactly one story or collection.", 400);
+  const row = await ctx.req.payload.create({ collection: "tasks", data: { ...taskData(patch), story: storyId, collection: patch.collectionId, title: patch.title, state: "open" }, ...options(ctx) });
   return { taskId: row.id, updatedAt: row.updatedAt };
 }
 export async function updateTask(ctx: ScreenContext, id: number, expectedUpdatedAt: string, patch: TaskPatch) {
@@ -242,7 +254,7 @@ export async function updateAppointment(ctx: ScreenContext, id: number, expected
   return { appointmentId: row.id, updatedAt: row.updatedAt };
 }
 
-type ProductionPatch = { title?: string; type?: ProductionAssignment["type"]; status?: ProductionAssignment["status"]; assigneeIds?: number[]; dueAt?: string | null };
+type ProductionPatch = { mediaIds?: number[]; title?: string; type?: ProductionAssignment["type"]; status?: ProductionAssignment["status"]; assigneeIds?: number[]; dueAt?: string | null };
 function productionData(patch: ProductionPatch) {
   const data: Partial<ProductionAssignment> = {};
   if (patch.title !== undefined) data.title = patch.title;
@@ -250,6 +262,7 @@ function productionData(patch: ProductionPatch) {
   if (patch.status !== undefined) data.status = patch.status;
   if (patch.assigneeIds !== undefined) data.assignees = patch.assigneeIds;
   if (patch.dueAt !== undefined) data.deadline = time(patch.dueAt);
+  if (patch.mediaIds !== undefined) data.media = patch.mediaIds;
   return data;
 }
 export async function createProduction(ctx: ScreenContext, storyId: number, patch: ProductionPatch & { title: string; type: ProductionAssignment["type"] }) {
@@ -262,6 +275,7 @@ export async function updateProduction(ctx: ScreenContext, id: number, expectedU
   // than telling an assigned participant that their change was saved.
   if (patch.title !== undefined || patch.type !== undefined || patch.assigneeIds !== undefined || patch.dueAt !== undefined) await requireManager(ctx, Number(relationId(current.story)));
   const data = productionData(patch);
+  for (const id of patch.mediaIds ?? []) await ctx.req.payload.findByID({ collection: "media", id, ...options(ctx) });
   requireChange(data);
   const row = await ctx.req.payload.update({ collection: "production-assignments", id, data, overrideLock: false, ...options(ctx) });
   return { assignmentId: row.id, updatedAt: row.updatedAt };

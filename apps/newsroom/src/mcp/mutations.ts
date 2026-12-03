@@ -3,10 +3,15 @@ import { and, eq, gt, lt } from "drizzle-orm";
 import { APIError } from "payload";
 import { inTransaction } from "../db/locks";
 import type { ScreenContext } from "../newsroom/screen-models";
-import { digest } from "./config";
+import { digest, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE, type AdvancedScope } from "./config";
 import { mcpGrants, mcpOperations } from "./db";
 
-export type McpAccess = { write: boolean; grantId: string; accessHash: string };
+export type McpAccess = { write: boolean; grantId: string; accessHash: string; publishEnabled?: boolean; reportingEnabled?: boolean; manageEnabled?: boolean };
+
+export function hasCapability(access: McpAccess, scope: AdvancedScope) {
+  return access.write && (scope === MCP_PUBLISH_SCOPE ? access.publishEnabled : scope === MCP_REPORTING_SCOPE ? access.reportingEnabled : access.manageEnabled) === true;
+}
+const capabilityColumn = (scope: AdvancedScope) => scope === MCP_PUBLISH_SCOPE ? mcpGrants.publishEnabled : scope === MCP_REPORTING_SCOPE ? mcpGrants.reportingEnabled : mcpGrants.manageEnabled;
 
 type MutationInput = { requestId: string };
 
@@ -15,9 +20,10 @@ type MutationInput = { requestId: string };
  * original IDs/revisions; a reused key with different input is a conflict. */
 export async function mutate<T extends MutationInput>(
   ctx: ScreenContext, access: McpAccess, name: string, input: T,
-  work: () => Promise<Record<string, unknown>>
+  work: () => Promise<Record<string, unknown>>, capability?: AdvancedScope | AdvancedScope[]
 ) {
-  if (!access.write) throw new APIError("Write access has not been granted.", 403);
+  const required = capability === undefined ? [] : Array.isArray(capability) ? capability : [capability];
+  if (!access.write || required.some((scope) => !hasCapability(access, scope))) throw new APIError("Write access has not been granted.", 403);
   return inTransaction(ctx.req, async () => {
     const transactionID = await ctx.req.transactionID;
     const db = (ctx.req.payload.db as unknown as PostgresAdapter).sessions[String(transactionID)]?.db;
@@ -26,7 +32,7 @@ export async function mutate<T extends MutationInput>(
     const [grant] = await db.select({ id: mcpGrants.id, expiresAt: mcpGrants.expiresAt })
       .from(mcpGrants).where(and(
         eq(mcpGrants.id, access.grantId), eq(mcpGrants.userId, Number(ctx.user.id)),
-        eq(mcpGrants.writeEnabled, true), eq(mcpGrants.accessHash, access.accessHash),
+        eq(mcpGrants.writeEnabled, true), ...required.map((scope) => eq(capabilityColumn(scope), true)), eq(mcpGrants.accessHash, access.accessHash),
         gt(mcpGrants.accessExpiresAt, now), gt(mcpGrants.expiresAt, now)
       )).for("update");
     if (!grant) throw new APIError("This connection no longer has write access.", 403);

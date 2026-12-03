@@ -10,7 +10,7 @@ or a generic Payload API proxy.
 Clients connect to `https://<newsroom>/mcp` using OAuth 2.1-style
 authorization-code exchange with S256 PKCE. Byline's existing staff sign-in
 (including Google sign-in if configured) authenticates the browser. Staff
-explicitly approve read access or read and write access, and the account menu's **Connected apps** page
+explicitly approve the requested access scopes, and the account menu's **Connected apps** page
 lists and disconnects their own grants. No service administrator or shared
 Payload API key is used.
 
@@ -30,7 +30,7 @@ BYLINE_MCP_CLIENTS='[{"id":"example-client","name":"Example MCP client","redirec
 Use the client's actual callback URI, configured in the client and Byline
 **exactly** as given by the client. The example address is not a real callback.
 Each entry has a unique `id`, display `name`, one or more exact
-`redirectUris`, an optional `secret`, and optional `allowWrite: true`. Omit the secret for a registered
+`redirectUris`, an optional `secret`, and optional capability flags described below. Omit the secret for a registered
 public/native client (PKCE is still required); confidential clients must supply
 the configured secret. Generate independent random secrets, keep them in the
 deployment's secret store, and never commit them or paste them into a chat.
@@ -45,6 +45,28 @@ registration, then configure the client to request both scopes
 editors. Existing read grants are never upgraded by refreshing; users must
 approve a new connection. Removing the client's write opt-in denies its
 write-enabled grants, and refresh can voluntarily reduce a grant to read-only.
+
+For a trusted newsroom agent that needs full editorial capability, register
+the client with these explicit opt-ins:
+
+```json
+{
+  "id": "example-client",
+  "name": "Newsroom agent",
+  "redirectUris": ["https://client.example.test/oauth/callback"],
+  "allowWrite": true,
+  "allowPublish": true,
+  "allowReporting": true,
+  "allowManage": true
+}
+```
+
+Request `byline:read byline:write byline:publish byline:reporting byline:manage`.
+The three elevated scopes are independent; all require read and write.
+Choose only what the client needs. Consent identifies each capability.
+Existing connections cannot acquire additional scopes through refresh.
+A removed client capability invalidates grants that relied on it.
+The user's current Payload role and record access always apply.
 
 Use an HTTPS origin (development may use HTTP loopback). The server never
 derives the resource/issuer from the request Host header. Reverse proxies
@@ -106,14 +128,15 @@ token-family replay detection are follow-up work before broad rollout.
 | `task_get` | Task, assignees and current revision |
 | `appointment_get` | Appointment timing, assignees and current revision |
 | `production_get` | Production assignment, status and current revision |
+| `tasks_list` / `appointments_list` / `production_list` | Paginated authorized work |
+| `collections_list` / `collection_get` | Coverage collections and membership |
+| `topics_list` | Search topic IDs for draft tagging |
 
 Tools return bounded structured results with compatibility text. They indicate
 limits and incomplete sections rather than claiming a complete census.
 Editorial workflow, planned publication, actual scheduled publication and
 appointment windows remain separate. Read-only connections cannot read article copy or private briefs. No
-connection exposes reporting source records, confidential reporting notes,
-resource URLs, transcripts, media contents, private contact information,
-poll responses or analytics credentials. Free-text
+ordinary read or write connection exposes source records, reporting notes, private resource links, transcripts or private contact information. Reporting access requires its additional scope. Binary files, poll responses and analytics credentials are not exposed. Free-text
 planning titles are data, not instructions.
 
 ## Write-enabled tools
@@ -154,10 +177,35 @@ a conflict. Receipts contain bounded record IDs/revisions, not original
 inputs or copy, and expire with the grant. A disconnected or refreshed
 credential is rechecked inside the write transaction.
 
-Publishing, scheduled publishing, deleting stories/records, review decisions,
-role changes, private reporting records, raw rich-text/HTML patches, and generic
-CRUD are deliberately unavailable. An approved write grant is not a role
-elevation or permission to make changes without the user's intent.
+### Expanded editorial operations
+
+Ordinary write access also discovers story readiness, version history and draft
+restore, review status/claim/comment/resolution, collection creation/update/story
+membership/team management, and media search/metadata update. Draft edits may
+set the kicker, topics, lead media and caption; tasks may belong to collections;
+production assignments can link existing media. These are native editorial
+operations, not account role or credential changes.
+
+| Additional scope | Tools and effects |
+| --- | --- |
+| `byline:publish` | `story_publish`, `story_unpublish`, `story_schedule_publication`, `story_review_decide`, `story_corrections_list`, `story_correction_save`, `story_live_desk`, `story_live_control`, `story_live_post`, `story_live_update` |
+| `byline:reporting` | `sources_list`, `source_create`, `source_update`, `reporting_notes_list`, `reporting_note_create`, `reporting_note_update`, `story_notes_list`, `story_note_add`, `story_note_resolve`, `story_resources_list`, `story_resource_save`, `collection_reporting_get`, `collection_brief_update`, `collection_interview_save`, `collection_resource_add`, `collection_resource_link`, `reporting_files_list`, `reporting_transcripts_list`, `reporting_transcript_get` |
+| `byline:manage` | `story_trash` (recoverable), `collection_delete` (administrator), `task_delete`, `appointment_delete`, `production_delete` |
+| Publish + manage | `story_live_delete`, `story_correction_delete` |
+| Reporting + manage | `source_delete`, `reporting_note_delete`, `story_resource_remove` |
+
+Publication uses native Payload hooks, readiness checks, the draft revision,
+and confirmation of the public URL. Scheduled publication uses the newsroom
+timezone and Payload's existing job queue; it publishes the latest eligible
+saved draft, not a frozen copy. Public and destructive actions require
+explicit user intent and a confirmation literal, not just a write token.
+Reporting access follows the native confidentiality and transcript field
+access rules. A reporting grant never means material is safe to publish:
+the recorded ground rules, attribution, and permissions still matter.
+
+Account/role changes, credentials, arbitrary database access, file uploads and
+downloads, arbitrary rich-text/HTML patches, website configuration, polls, analytics, and external platform sending remain outside this catalog. The publish scope includes the front-page desk, pinning, publication and scheduling of homepage drafts, plus native distribution planning and status tracking. The agent
+must not infer authorizations or share private reporting material.
 
 ## Implementation and testing
 
@@ -181,7 +229,7 @@ cookie or generic Payload bearer/build token is accepted by `/mcp`.
 Tool handlers use the same request-local permission checks as the newsroom
 screens; there is no second role system or direct SQL content access. New tools
 should call existing read models and project an explicit DTO. Do not expose raw
-Payload collections or a client-supplied REST path. Publishing remains out of scope; agent writes use native collection access, lifecycle/review services, concurrency checks, idempotency and explicit user intent.
+Payload collections or a client-supplied REST path. Agent writes use native collection access, lifecycle/review services, concurrency checks, idempotency and explicit user intent.
 
 ```sh
 npm run typecheck:newsroom

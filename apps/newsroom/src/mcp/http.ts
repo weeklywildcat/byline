@@ -4,7 +4,7 @@ import { createLocalReq, type Payload } from "payload";
 import { newsroomUser } from "../access/user";
 import { newsroomTimeZone } from "../domain/dates";
 import { screenContext } from "../newsroom/screen-models";
-import { authorization, digest, CONSENT_PATH, MCP_SCOPE, MCP_WRITE_SCOPE, normalizedScopes, scopesFor, validConsent, type McpConfig } from "./config";
+import { authorization, digest, CONSENT_PATH, MCP_SCOPE, flagsFor, normalizedScopes, supportedScopes, validConsent, type McpConfig } from "./config";
 import { activeAccount, oauthServer, revokeConnection } from "./oauth";
 import { createBylineServer } from "./tools";
 
@@ -17,13 +17,13 @@ const unauthorized = (config: McpConfig) => json({ error: "invalid_token" }, 401
 });
 
 export function resourceMetadata(config: McpConfig) {
-  return json({ resource: config.resource, authorization_servers: [config.origin], scopes_supported: scopesFor(config.clients.some((client) => client.allowWrite === true)), bearer_methods_supported: ["header"] });
+  return json({ resource: config.resource, authorization_servers: [config.origin], scopes_supported: supportedScopes(config), bearer_methods_supported: ["header"] });
 }
 export function authorizationMetadata(config: McpConfig) {
   return json({
     issuer: config.origin, authorization_endpoint: `${config.origin}/mcp/authorize`, token_endpoint: `${config.origin}/mcp/token`,
     response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"],
-    code_challenge_methods_supported: ["S256"], scopes_supported: scopesFor(config.clients.some((client) => client.allowWrite === true)),
+    code_challenge_methods_supported: ["S256"], scopes_supported: supportedScopes(config),
     token_endpoint_auth_methods_supported: ["none", "client_secret_basic", "client_secret_post"]
   });
 }
@@ -139,7 +139,7 @@ export async function handleMcp(payload: Payload, request: Request, config: McpC
   const req = await createLocalReq({ user }, payload);
   const ctx = screenContext(req, newsroomTimeZone());
   // No per-client or global context retains an actor across requests.
-  const handler = createMcpHandler(() => createBylineServer(ctx, { write: auth.scope?.includes(MCP_WRITE_SCOPE) === true, grantId: auth.user.grantId, accessHash: digest(auth.accessToken) }), { maxRequestBodySize: 64 * 1024, maxSubscriptions: 0, responseMode: "json" });
+  const handler = createMcpHandler(() => createBylineServer(ctx, { write: flagsFor(auth.scope).writeEnabled, ...flagsFor(auth.scope), grantId: auth.user.grantId, accessHash: digest(auth.accessToken) }), { maxRequestBodySize: 64 * 1024, maxSubscriptions: 0, responseMode: "json" });
   const result = await handler.fetch(request);
   // Disallow long-lived subscriptions; the catalog contains only finite tools.
   const headers = new Headers(result.headers);
