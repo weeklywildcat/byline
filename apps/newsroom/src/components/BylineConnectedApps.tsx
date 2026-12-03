@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@byli
 import { requestUser } from "../access/user";
 import { redirectIfSignedOut } from "../auth/session";
 import { authorization, consentTicket, flagsFor, mcpConfig, scopesFor } from "../mcp/config";
+import { resolveClient } from "../mcp/cimd";
 import { connectedApps } from "../mcp/oauth";
 
 export async function BylineConnectedApps({ initPageResult, params, searchParams }: AdminViewServerProps) {
@@ -17,7 +18,8 @@ export async function BylineConnectedApps({ initPageResult, params, searchParams
   for (const [key, value] of Object.entries(searchParams ?? {})) {
     for (const item of Array.isArray(value) ? value : [value]) if (typeof item === "string") query.append(key, item);
   }
-  const auth = config && authorization(query, config);
+  const resolved = config && await resolveClient(config, query.get("client_id"));
+  const auth = resolved && authorization(query, resolved);
   const flags = flagsFor(auth?.scope.split(" "));
   const write = flags.writeEnabled;
   const client = auth && config?.clients.find((item) => item.id === auth.client_id);

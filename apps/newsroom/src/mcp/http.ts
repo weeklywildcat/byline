@@ -4,9 +4,10 @@ import { createLocalReq, type Payload } from "payload";
 import { newsroomUser } from "../access/user";
 import { newsroomTimeZone } from "../domain/dates";
 import { screenContext } from "../newsroom/screen-models";
-import { authorization, digest, CONSENT_PATH, MCP_SCOPE, flagsFor, normalizedScopes, supportedScopes, validConsent, type McpConfig } from "./config";
+import { authorization, clientScopes, digest, CONSENT_PATH, MCP_SCOPE, flagsFor, normalizedScopes, supportedScopes, validConsent, type McpConfig } from "./config";
 import { activeAccount, oauthServer, revokeConnection } from "./oauth";
 import { createBylineServer } from "./tools";
+import { resolveClient } from "./cimd";
 
 const PRIVATE = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
 const json = (value: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(value, { status, headers: { ...PRIVATE, ...headers } });
@@ -24,6 +25,8 @@ export function authorizationMetadata(config: McpConfig) {
     issuer: config.origin, authorization_endpoint: `${config.origin}/mcp/authorize`, token_endpoint: `${config.origin}/mcp/token`,
     response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"], scopes_supported: supportedScopes(config),
+    authorization_response_iss_parameter_supported: true,
+    ...(config.clients.some((client) => client.metadataUrl) ? { client_id_metadata_document_supported: true } : {}),
     token_endpoint_auth_methods_supported: ["none", "client_secret_basic", "client_secret_post"]
   });
 }
@@ -60,8 +63,10 @@ async function form(request: Request): Promise<URLSearchParams | null> {
   } catch { return null; }
 }
 
-export function beginAuthorization(request: Request, config: McpConfig, adminPath: string) {
-  const auth = authorization(new URL(request.url).searchParams, config);
+export async function beginAuthorization(request: Request, config: McpConfig, adminPath: string) {
+  const query = new URL(request.url).searchParams;
+  const resolved = await resolveClient(config, query.get("client_id"));
+  const auth = resolved && authorization(query, resolved);
   if (!auth) return invalid();
   const path = `${adminPath}${CONSENT_PATH}?${new URLSearchParams(auth)}`;
   // The newsroom login deliberately bounds its return address.
@@ -79,31 +84,41 @@ export async function finishAuthorization(payload: Payload, request: Request, co
   const user = await browserAccount(payload, request, config);
   if (!user) return json({ error: "access_denied" }, 403);
   const params = await form(request);
-  const auth = params && authorization(params, config);
-  if (!auth || !params || !validConsent(params.get("ticket") ?? "", auth, user.id, payload.secret)) return invalid();
+  const resolved = params && await resolveClient(config, params.get("client_id"));
+  const auth = params && resolved && authorization(params, resolved);
+  if (!auth || !params || !resolved || !validConsent(params.get("ticket") ?? "", auth, user.id, payload.secret)) return invalid();
   if (params.get("decision") === "deny") {
     const target = new URL(auth.redirect_uri);
     target.searchParams.set("error", "access_denied");
     target.searchParams.set("state", auth.state);
+    target.searchParams.set("iss", config.origin);
     return redirect(target.href);
   }
   if (params.get("decision") !== "approve") return invalid();
   const response = new OAuth2Server.Response();
   try {
-    await oauthServer(payload, config, "authorize").authorize(oauthRequest(request, {}, auth), response, {
+    await oauthServer(payload, resolved, "authorize").authorize(oauthRequest(request, {}, auth), response, {
       authenticateHandler: { handle: async () => ({ id: Number(user.id) }) }
     });
     const location = response.headers?.location;
-    return typeof location === "string" ? redirect(location) : json({ error: "server_error" }, 500);
+    if (typeof location !== "string") return json({ error: "server_error" }, 500);
+    const target = new URL(location);
+    target.searchParams.set("iss", config.origin);
+    return redirect(target.href);
   } catch { return json({ error: "authorization_failed" }, 400); }
 }
 
 export async function exchangeToken(payload: Payload, request: Request, config: McpConfig) {
   const params = await form(request);
   if (!params || (params.has("scope") && !normalizedScopes(params.get("scope")!)) || (params.has("resource") && params.get("resource") !== config.resource)) return invalid();
+  if (params.has("client_assertion") || params.has("client_assertion_type")) return json({ error: "invalid_client" }, 400);
+  const client = config.clients.find((entry) => entry.id === params.get("client_id"));
+  if (client?.metadataUrl && (request.headers.has("authorization") || params.has("client_secret"))) return json({ error: "invalid_client" }, 400);
   const response = new OAuth2Server.Response();
   try {
-    await oauthServer(payload, config, "token").token(oauthRequest(request, Object.fromEntries(params)), response);
+    const resolved = await resolveClient(config, params.get("client_id"));
+    if (!resolved) return json({ error: "invalid_client" }, 400);
+    await oauthServer(payload, resolved, "token").token(oauthRequest(request, Object.fromEntries(params)), response);
     return json(response.body);
   } catch (error) {
     if (error instanceof OAuth2Server.OAuthError && error.code < 500) {
@@ -128,6 +143,13 @@ export async function handleMcp(payload: Payload, request: Request, config: McpC
   if (origin && origin !== config.origin) return json({ error: "origin_not_allowed" }, 403);
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
   // Separate OAuth audience; no browser cookies, Payload JWT, or build token.
+  // ChatGPT discovers authenticated tool descriptors before connecting an account.
+  // The guest catalog cannot invoke any tool or access any newsroom data.
+  const chatgpt = config.clients.find((client) => client.metadataUrl);
+  if (!request.headers.has("authorization") && chatgpt) {
+    const flags = flagsFor(clientScopes(chatgpt));
+    return serve(request, () => createBylineServer(null, { write: flags.writeEnabled, ...flags, grantId: "", accessHash: "" }, config.origin));
+  }
   if (!/^Bearer [A-Za-z0-9_-]{43}$/i.test(request.headers.get("authorization") ?? "")) return unauthorized(config);
   const response = new OAuth2Server.Response();
   let auth: OAuth2Server.Token;
@@ -139,7 +161,11 @@ export async function handleMcp(payload: Payload, request: Request, config: McpC
   const req = await createLocalReq({ user }, payload);
   const ctx = screenContext(req, newsroomTimeZone());
   // No per-client or global context retains an actor across requests.
-  const handler = createMcpHandler(() => createBylineServer(ctx, { write: flagsFor(auth.scope).writeEnabled, ...flagsFor(auth.scope), grantId: auth.user.grantId, accessHash: digest(auth.accessToken) }), { maxRequestBodySize: 64 * 1024, maxSubscriptions: 0, responseMode: "json" });
+  return serve(request, () => createBylineServer(ctx, { write: flagsFor(auth.scope).writeEnabled, ...flagsFor(auth.scope), grantId: auth.user.grantId, accessHash: digest(auth.accessToken), role: ctx.user.role }, config.origin));
+}
+
+async function serve(request: Request, server: () => ReturnType<typeof createBylineServer>) {
+  const handler = createMcpHandler(server, { maxRequestBodySize: 64 * 1024, maxSubscriptions: 0, responseMode: "json" });
   const result = await handler.fetch(request);
   // Disallow long-lived subscriptions; the catalog contains only finite tools.
   const headers = new Headers(result.headers);

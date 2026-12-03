@@ -35,8 +35,8 @@ public/native client (PKCE is still required); confidential clients must supply
 the configured secret. Generate independent random secrets, keep them in the
 deployment's secret store, and never commit them or paste them into a chat.
 Only HTTPS redirects and explicit HTTP loopback native callbacks are supported.
-There is no dynamic client registration or client metadata document fetching
-in this first release. Clients that require either are not yet supported.
+Dynamic client registration is not supported. ChatGPT can be enabled separately
+using its Client ID Metadata Document (CIMD), as described below.
 Invalid/missing configuration fails closed.
 
 To enable an agent for writes, add `"allowWrite": true` to that client's
@@ -91,11 +91,64 @@ untrusted clients: newsroom planning is private even when no writing is allowed.
 5. Try “What needs attention in the newsroom today?” or “Find the story about
    the school board.”
 
-In eligible ChatGPT workspaces, add a custom MCP server with OAuth and use the
-static client credentials and callback URI shown in the connection setup.
-Account plan and workspace restrictions are separate from Byline's MCP server;
-this release does not create or publish a ChatGPT plugin, enable custom MCP on
-a personal plan, or verify a connector against the production newsroom.
+### Connect ChatGPT without manually registering a client
+
+For a new ChatGPT connection, use the following server-side configuration
+instead of registering a static OAuth client:
+
+```dotenv
+BYLINE_MCP_ENABLED=1
+BYLINE_MCP_CLIENTS=[]
+BYLINE_MCP_CHATGPT={}
+```
+
+The empty ChatGPT configuration explicitly enables read-only access using
+`https://chatgpt.com/oauth/client.json`. To also enable agent edits and poll
+authoring/results, for example:
+
+```dotenv
+BYLINE_MCP_CHATGPT='{"allowWrite":true,"allowPolls":true,"allowPollResults":true}'
+```
+
+The same optional publishing, reporting and management flags as static
+clients are available, but leave them off unless needed. The newsroom
+advertises CIMD support and the stable issuer. It fetches only the configured
+ChatGPT metadata document over HTTPS, with a short bounded cache, no redirects,
+and exact validation of the returned client ID and callback URLs. Outbound
+HTTPS to `chatgpt.com` is required. No client secret is needed: this is the
+public-client PKCE flow, not cryptographic authentication of the ChatGPT service.
+If a connection's management page specifies a legacy per-connection document,
+set `metadataUrl` to that exact ChatGPT OAuth metadata URL. Arbitrary client
+metadata URLs and dynamic registrations are not accepted.
+
+1. In an eligible ChatGPT workspace, add a custom MCP server/plugin using
+   `https://byline.weeklywildcat.com/mcp` (or your actual newsroom URL).
+2. Select OAuth and Client ID Metadata Document registration if prompted.
+3. Sign into Byline and approve only the requested scopes.
+4. Try “Show my newsroom dashboard”, “Find the story about the school board”,
+   or “Show the aggregate results of the student survey”.
+
+ChatGPT can discover tool descriptors and static UI templates before sign-in,
+but cannot invoke a tool successfully without a bearer token. Authenticated
+tool discovery reflects the current grant and the user's role; story- or
+collection-specific permissions are still checked when invoked. The profile
+tool lets supported clients distinguish connected accounts without exposing
+account email. The standard `search` and `fetch` tools return citation-ready
+newsroom URLs and bounded planning text, not private article drafts or
+reporting material. The existing read and write tools remain available.
+
+MCP Apps-compatible clients may render three interactive read-only views:
+the filterable newsroom dashboard (`newsroom_today`), expandable plain-text
+draft preview (`story_draft_get`, write scope), and filterable aggregate poll
+charts (`poll_results_get`, poll-results scope). They render only the
+authorized result via the MCP Apps host bridge; they do not make additional
+network calls or store data. The existing text and structured results still
+work in clients without UI. Suppressed poll answers remain suppressed.
+
+Account plan and workspace restrictions are separate from Byline's MCP server.
+This does not create/publish a ChatGPT plugin or enable custom MCP on an
+ineligible plan. Follow [OpenAI's authentication documentation](https://developers.openai.com/plugins/build/auth)
+for the host setup and perform a live connection smoke test after deploying.
 
 Other standards-compatible clients can use the same endpoint if they support
 pre-registered OAuth credentials. For discovery, the resource metadata lives
@@ -120,6 +173,8 @@ token-family replay detection are follow-up work before broad rollout.
 | Tool | Data |
 | --- | --- |
 | `byline_identity` | Account ID, role, timezone and scope |
+| `byline_profile` | Stable authenticated profile ID and display name for account selection |
+| `search` / `fetch` | Standard citation-ready search and fetch for accessible story plans and collections |
 | `newsroom_today` | Accessible story planning and own open tasks, appointments and production work |
 | `stories_search` | Authorized search by headline, deck or slug; at most eight results |
 | `story_get` | Authorized planning details, tasks, appointment timing, production assignments |

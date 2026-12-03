@@ -12,6 +12,7 @@ import { collectionPeriods } from "../polls/periods";
 import { publicPollPath } from "../polls/links";
 import { createSession, createSurvey, deleteSurvey, endSessionFromStudio, loadSurvey, loadVersion, pollsOverview, publishSurvey, saveLocation, surveyDetail, surveyResults, updateSurvey, versionDetail } from "../polls/server";
 import { MCP_MANAGE_SCOPE, MCP_POLLS_SCOPE, MCP_POLL_RESULTS_SCOPE, type AdvancedScope } from "./config";
+import { discoverable, pollReadMetadata, toolMetadata } from "./tool-policy";
 import { hasCapability, mutate, type McpAccess } from "./mutations";
 import { aggregatePollResults } from "./poll-results";
 import { id, readAnnotations, requestId, updatedAt, writeAnnotations, type ToolResult } from "./write-tools";
@@ -73,9 +74,9 @@ export function registerPollTools(server: McpServer, access: McpAccess, result: 
   const polls = hasCapability(access, MCP_POLLS_SCOPE), results = hasCapability(access, MCP_POLL_RESULTS_SCOPE);
   if (!polls && !results) return;
   const read = <S extends z.ZodObject>(name: string, description: string, inputSchema: S, run: (ctx: ScreenContext, input: z.output<S>) => Promise<Record<string, unknown>>) =>
-    server.registerTool(name, { description, inputSchema: inputSchema as z.ZodObject, annotations: readAnnotations }, (input) => result((ctx) => run(ctx, input as z.output<S>)));
+    discoverable(name, access) && server.registerTool(name, { description, inputSchema: inputSchema as z.ZodObject, annotations: readAnnotations, _meta: pollReadMetadata(name, access) }, (input) => result((ctx) => run(ctx, input as z.output<S>)));
   const write = <S extends z.ZodObject>(name: string, description: string, inputSchema: S, run: (ctx: ScreenContext, input: z.output<S>) => Promise<Record<string, unknown>>, capability: AdvancedScope | AdvancedScope[] = MCP_POLLS_SCOPE) =>
-    server.registerTool(name, { description, inputSchema: inputSchema as z.ZodObject, annotations: writeAnnotations }, (input) => result((ctx) => mutate(ctx, access, name, input as z.output<S> & { requestId: string }, () => run(ctx, input as z.output<S>), capability)));
+    discoverable(name, access) && server.registerTool(name, { description, inputSchema: inputSchema as z.ZodObject, annotations: writeAnnotations, _meta: toolMetadata(true, capability, name) }, (input) => result((ctx) => mutate(ctx, access, name, input as z.output<S> & { requestId: string }, () => run(ctx, input as z.output<S>), capability)));
 
   read("polls_list", "List authorized polls and editorial status, not response counts. Search by title; use poll IDs for subsequent tools.", z.strictObject({ ...paging, search: text(200).default("") }), async (ctx, i) => {
     const overview = await pollsOverview(ctx);
