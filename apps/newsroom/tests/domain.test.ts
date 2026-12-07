@@ -244,7 +244,7 @@ describe("adaptive primary navigation", () => {
     expect(primaryLocationFor("/desk/stories?needs_review=1", admin)).toEqual({ key: "stories" });
     expect(primaryLocationFor("/desk/collections/stories/42/?tab=reporting", admin)).toEqual({ key: "stories", parent: { label: "Stories", path: "/stories" } });
     expect(primaryLocationFor("/desk/calendar#today", admin)).toEqual({ key: "calendar" });
-    expect(primaryLocationFor("/desk/review-workflows", admin)).toEqual({ key: null, parent: { label: "People", path: "/people" } });
+    expect(primaryLocationFor("/desk/review-workflows", admin)).toEqual({ key: null, parent: { label: "People", path: "/site?tab=people" } });
     expect(primaryLocationFor("/desk/media?asset=2", admin)).toEqual({ key: "media", parent: { label: "Home", path: "" } });
     for (const view of ["collections?collection=1", "people?person=2", "front-page", "distribution", "content-health", "profile", "site", "system"]) {
       expect(primaryLocationFor(`/desk/${view}`, admin)).toEqual({ key: null, parent: { label: "Home", path: "" } });
