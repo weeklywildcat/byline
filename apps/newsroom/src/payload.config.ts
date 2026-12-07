@@ -37,6 +37,7 @@ import { ReviewComments, ReviewRuns, ReviewWorkflows } from "./collections/Revie
 import { addPresenceSessionsTable } from "./db/presence-sessions";
 import { addPublicationStateTable } from "./db/publication-state";
 import { Events } from "./collections/Events";
+import { CalendarFeeds, EventPlans } from "./collections/EventPlans";
 import { ReportingFiles, ReportingNotes, ReportingTranscripts, TranscriptSelections } from "./collections/Reporting";
 import { reportingEndpoints } from "./reporting/endpoints";
 import { fieldEndpoints } from "./field/endpoints";
@@ -109,6 +110,8 @@ const collections: CollectionConfig[] = [
   Redirects,
   Pages,
   Events,
+  EventPlans,
+  CalendarFeeds,
   LiveUpdates,
   Tasks,
   Sources,

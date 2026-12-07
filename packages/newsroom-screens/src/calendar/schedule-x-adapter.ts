@@ -22,7 +22,7 @@ import type { CalendarEventType, PlanningCalendarEvent } from "../planning/plann
 import type { CalendarCategoryFilter } from "./calendar-model";
 
 /** Schedule-X "calendars": a small, stable set. Never one per story. */
-export const SCHEDULE_X_CATEGORIES = ["appointment", "story-deadline", "production", "planned-publication", "publication", "task-deadline"] as const;
+export const SCHEDULE_X_CATEGORIES = ["appointment", "story-deadline", "production", "planned-publication", "publication", "task-deadline", "school-event", "coverage", "distribution"] as const;
 export type ScheduleXCategory = (typeof SCHEDULE_X_CATEGORIES)[number];
 
 export const CATEGORY_BY_EVENT_TYPE: Record<CalendarEventType, ScheduleXCategory> = {
@@ -32,7 +32,10 @@ export const CATEGORY_BY_EVENT_TYPE: Record<CalendarEventType, ScheduleXCategory
   task: "task-deadline",
   planned: "planned-publication",
   scheduled: "publication",
-  published: "publication"
+  published: "publication",
+  event: "school-event",
+  coverage: "coverage",
+  distribution: "distribution"
 };
 
 export const CATEGORY_LABELS: Record<ScheduleXCategory, string> = {
@@ -41,7 +44,10 @@ export const CATEGORY_LABELS: Record<ScheduleXCategory, string> = {
   production: "Production",
   "planned-publication": "Planned publication",
   publication: "Publication",
-  "task-deadline": "Task due"
+  "task-deadline": "Task due",
+  "school-event": "School event",
+  coverage: "Coverage plan",
+  distribution: "Distribution"
 };
 
 /** The category each filter toggle shows, so a control can carry its events' colour. */
@@ -51,7 +57,10 @@ export const FILTER_CATEGORY: Record<CalendarCategoryFilter, ScheduleXCategory> 
   production: "production",
   plannedPublication: "planned-publication",
   publication: "publication",
-  tasks: "task-deadline"
+  tasks: "task-deadline",
+  schoolEvents: "school-event",
+  coverage: "coverage",
+  distribution: "distribution"
 };
 
 /** Colour is never the only signal: renderers also show a label and icon. These feed Schedule-X's own per-calendar tokens. */
@@ -65,7 +74,10 @@ export const SCHEDULE_X_CALENDARS: Record<ScheduleXCategory, CalendarType> = {
   production: { ...palette("#6d28d9", "#ede9fe", "#2e1065"), colorName: "production", label: CATEGORY_LABELS.production },
   "planned-publication": { ...palette("#047857", "#d1fae5", "#022c22"), colorName: "planned-publication", label: CATEGORY_LABELS["planned-publication"] },
   publication: { ...palette("#475569", "#e2e8f0", "#0f172a"), colorName: "publication", label: CATEGORY_LABELS.publication },
-  "task-deadline": { ...palette("#52525b", "#f4f4f5", "#18181b"), colorName: "task-deadline", label: CATEGORY_LABELS["task-deadline"] }
+  "task-deadline": { ...palette("#52525b", "#f4f4f5", "#18181b"), colorName: "task-deadline", label: CATEGORY_LABELS["task-deadline"] },
+  "school-event": { ...palette("#0f766e", "#ccfbf1", "#042f2e"), colorName: "school-event", label: CATEGORY_LABELS["school-event"] },
+  coverage: { ...palette("#be123c", "#ffe4e6", "#4c0519"), colorName: "coverage", label: CATEGORY_LABELS.coverage },
+  distribution: { ...palette("#4338ca", "#e0e7ff", "#1e1b4b"), colorName: "distribution", label: CATEGORY_LABELS.distribution }
 };
 
 /** A point in time (a scheduled publication, a planned time) has no duration; give it a short, honest block. */

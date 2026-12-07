@@ -86,6 +86,8 @@ export interface Config {
     redirects: Redirect;
     pages: Page;
     events: Event;
+    'event-plans': EventPlan;
+    'calendar-feeds': CalendarFeed;
     'live-updates': LiveUpdate;
     tasks: Task;
     sources: Source;
@@ -149,6 +151,8 @@ export interface Config {
     redirects: RedirectsSelect<false> | RedirectsSelect<true>;
     pages: PagesSelect<false> | PagesSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
+    'event-plans': EventPlansSelect<false> | EventPlansSelect<true>;
+    'calendar-feeds': CalendarFeedsSelect<false> | CalendarFeedsSelect<true>;
     'live-updates': LiveUpdatesSelect<false> | LiveUpdatesSelect<true>;
     tasks: TasksSelect<false> | TasksSelect<true>;
     sources: SourcesSelect<false> | SourcesSelect<true>;
@@ -1015,6 +1019,49 @@ export interface Event {
   createdAt: string;
   deletedAt?: string | null;
   _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "event-plans".
+ */
+export interface EventPlan {
+  id: number;
+  event?: (number | null) | Event;
+  title?: string | null;
+  startAt?: string | null;
+  endAt?: string | null;
+  allDay?: boolean | null;
+  location?: string | null;
+  decision: 'undecided' | 'cover' | 'skip';
+  lead?: (number | null) | User;
+  section?: (number | null) | Section;
+  collection?: (number | null) | Collection;
+  notes?: string | null;
+  outputs?:
+    | {
+        kind: 'preview' | 'live' | 'photos' | 'video' | 'recap' | 'social' | 'newsletter' | 'other';
+        story?: (number | null) | Story;
+        note?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  seenStartAt?: string | null;
+  seenStatus?: string | null;
+  createdBy?: (number | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "calendar-feeds".
+ */
+export interface CalendarFeed {
+  id: number;
+  user: number | User;
+  tokenHash: string;
+  lastUsedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -2458,6 +2505,47 @@ export interface EventsSelect<T extends boolean = true> {
   createdAt?: T;
   deletedAt?: T;
   _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "event-plans_select".
+ */
+export interface EventPlansSelect<T extends boolean = true> {
+  event?: T;
+  title?: T;
+  startAt?: T;
+  endAt?: T;
+  allDay?: T;
+  location?: T;
+  decision?: T;
+  lead?: T;
+  section?: T;
+  collection?: T;
+  notes?: T;
+  outputs?:
+    | T
+    | {
+        kind?: T;
+        story?: T;
+        note?: T;
+        id?: T;
+      };
+  seenStartAt?: T;
+  seenStatus?: T;
+  createdBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "calendar-feeds_select".
+ */
+export interface CalendarFeedsSelect<T extends boolean = true> {
+  user?: T;
+  tokenHash?: T;
+  lastUsedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

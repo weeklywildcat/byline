@@ -77,6 +77,8 @@ import { moveLifecycle } from "./lifecycle";
 import { previewRouting, removeAssignment, rolesOverview, saveAssignment, saveRole, saveWorkflow, workflowsOverview, type RoleInput, type WorkflowInput } from "./newsroom-roles";
 import { workload } from "./workload";
 import { assignmentsPayload, runAssignmentAction } from "../assignments/server";
+import { acknowledgeChange, createPlan, deletePlan, forwardPlanning, forwardRange, plannedEventDetail, updatePlan } from "../forward-planning/server";
+import { feedResponse, feedStatus, revokeFeed, rotateFeed } from "../forward-planning/feeds";
 import { activateYear, discardYear, planYear, previewRollover, yearsOverview } from "./school-years";
 import type { AssignmentInput } from "../domain/role-admin";
 import { addReviewComment, cancelOpenRun, changeReviewComment, claimReview, decideReview, reviewState, submitForReview, submittedVersion } from "./review";
@@ -620,6 +622,18 @@ export const newsroomEndpoints: Endpoint[] = [
   // Assignments: one read model over every assigned record; actions go through each record's own collection.
   { path: "/byline/assignments", method: "get", handler: handle((ctx) => assignmentsPayload(ctx)) },
   { path: "/byline/assignments/actions", method: "post", handler: handle(async (ctx, req) => runAssignmentAction(ctx, await body(req))) },
+  // Forward planning and private calendar feeds (docs/newsroom-coordination.md#phase-2).
+  { path: "/byline/forward-planning", method: "get", handler: handle((ctx, req) => forwardPlanning(ctx, forwardRange(ctx, req.searchParams.get("days")))) },
+  { path: "/byline/event-plans", method: "post", handler: handle(async (ctx, req) => createPlan(ctx, await body(req))) },
+  { path: "/byline/event-plans/:key", method: "get", handler: handle((ctx, req) => plannedEventDetail(ctx, String(req.routeParams?.key ?? ""))) },
+  { path: "/byline/event-plans/:id", method: "patch", handler: handle(async (ctx, req) => updatePlan(ctx, idParam(req), await body(req))) },
+  { path: "/byline/event-plans/:id", method: "delete", handler: handle((ctx, req) => deletePlan(ctx, idParam(req))) },
+  { path: "/byline/event-plans/:id/acknowledge-change", method: "post", handler: handle((ctx, req) => acknowledgeChange(ctx, idParam(req))) },
+  { path: "/byline/calendar-feed", method: "get", handler: handle((ctx) => feedStatus(ctx)) },
+  { path: "/byline/calendar-feed", method: "post", handler: handle((ctx) => rotateFeed(ctx)) },
+  { path: "/byline/calendar-feed", method: "delete", handler: handle((ctx) => revokeFeed(ctx)) },
+  // No session: the unguessable token is the credential, and the feed is read as its owner.
+  { path: "/byline/ical/:token", method: "get", handler: async (req) => feedResponse(req.payload, String(req.routeParams?.token ?? "").replace(/\.ics$/, "")) },
   { path: "/byline/people", method: "get", handler: handle((ctx, req) => peopleList(ctx, peopleQuery(req.searchParams))) },
   { path: "/byline/people", method: "post", handler: handle(async (ctx, req) => createPerson(ctx, await body<NewPerson>(req))) },
   { path: "/byline/people/:id", method: "get", handler: handle((ctx, req) => personDetail(ctx, idParam(req))) },

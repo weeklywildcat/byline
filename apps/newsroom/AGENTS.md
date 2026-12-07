@@ -82,6 +82,15 @@ The private Byline newsroom uses Payload, Next.js, and PostgreSQL. The public si
   production; `guardAcknowledgments` lets people change only their own
   acknowledgment. Home's newsroom scope and `assignments_list` (MCP) read the
   same model.
+- **Forward planning** (`event-plans`, Calendar `?plan=`,
+  [docs/newsroom-coordination.md](../../docs/newsroom-coordination.md)): a plan
+  points at a published `events` row (one plan per event, nothing copied) or
+  holds a private event's own title and time. Never put a private event in
+  `events`. Moves and cancellations are flagged from `seenStartAt` and
+  `seenStatus`, and appointments are never moved automatically. Editors plan;
+  a plan's lead may edit only notes and outputs. Calendar feeds
+  (`calendar-feeds`) store only token hashes, read as their owner, and carry
+  titles and times only.
 - **Collection shell:** the list keeps the global sidebar; an open Collection
   (`?collection=`, `&tab=`, `&interview=`) gets the rail plus flat project
   switcher at ≥1280px (340px total), otherwise Switch collection opens the same

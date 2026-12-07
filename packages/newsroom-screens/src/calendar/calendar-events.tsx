@@ -3,7 +3,7 @@
  * of Nova type, an icon and a label so colour is never the only signal, and no
  * Card per event. Click opens Story Peek (handled by the calendar, not here).
  */
-import { CalendarClock, Camera, CheckCheck, Clock, Flag, ListTodo, Newspaper, type LucideIcon } from "lucide-react";
+import { CalendarClock, CalendarDays, Camera, CheckCheck, Clock, Flag, ListTodo, Megaphone, Newspaper, Send, type LucideIcon } from "lucide-react";
 import { useRef } from "react";
 import { cn } from "@byline/newsroom-ui/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@byline/newsroom-ui/ui/tooltip";
@@ -13,7 +13,7 @@ import { CalendarLink } from "./calendar-link";
 import { CATEGORY_BY_EVENT_TYPE, CATEGORY_LABELS, type BylineScheduleXEvent, type ScheduleXCategory } from "./schedule-x-adapter";
 import type { CalendarEventType } from "../planning/planning-model";
 
-const ICONS: Record<CalendarEventType, LucideIcon> = { appointment: CalendarClock, deadline: Flag, media: Camera, task: ListTodo, planned: Newspaper, scheduled: Clock, published: CheckCheck };
+const ICONS: Record<CalendarEventType, LucideIcon> = { appointment: CalendarClock, deadline: Flag, media: Camera, task: ListTodo, planned: Newspaper, scheduled: Clock, published: CheckCheck, event: CalendarDays, coverage: Megaphone, distribution: Send };
 
 /** One accent per category, from Tailwind's neutral-adjacent hues; the label and icon carry the meaning. */
 export const CATEGORY_CLASSES: Record<ScheduleXCategory, string> = {
@@ -22,10 +22,14 @@ export const CATEGORY_CLASSES: Record<ScheduleXCategory, string> = {
   production: "border-l-violet-600 bg-violet-50 text-violet-950",
   "planned-publication": "border-l-emerald-600 bg-emerald-50 text-emerald-950",
   publication: "border-l-slate-600 bg-slate-100 text-slate-900",
-  "task-deadline": "border-l-zinc-500 bg-zinc-100 text-zinc-900"
+  "task-deadline": "border-l-zinc-500 bg-zinc-100 text-zinc-900",
+  "school-event": "border-l-teal-700 bg-teal-50 text-teal-950",
+  coverage: "border-l-rose-700 bg-rose-50 text-rose-950",
+  distribution: "border-l-indigo-700 bg-indigo-50 text-indigo-950"
 };
 export const CATEGORY_DOT_CLASSES: Record<ScheduleXCategory, string> = {
-  appointment: "bg-sky-600", "story-deadline": "bg-amber-600", production: "bg-violet-600", "planned-publication": "bg-emerald-600", publication: "bg-slate-600", "task-deadline": "bg-zinc-500"
+  appointment: "bg-sky-600", "story-deadline": "bg-amber-600", production: "bg-violet-600", "planned-publication": "bg-emerald-600", publication: "bg-slate-600", "task-deadline": "bg-zinc-500",
+  "school-event": "bg-teal-700", coverage: "bg-rose-700", distribution: "bg-indigo-700"
 };
 
 /** The event's own words: "Interview Mrs. Hamby", "Canteen due", "Canteen scheduled". */
