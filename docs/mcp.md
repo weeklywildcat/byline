@@ -187,6 +187,7 @@ token-family replay detection are follow-up work before broad rollout.
 | `production_get` | Production assignment, status and current revision |
 | `tasks_list` / `appointments_list` / `production_list` | Paginated authorized work |
 | `assignments_list` | The caller's Assignments view (mine, all, unassigned, overdue, week, blocked, review, completed) from the same read model and access as `/admin/assignments` |
+| `event_plans_list` | Upcoming school and private events with coverage decision, lead, outputs and changes (never plan notes) |
 | `collections_list` / `collection_get` | Coverage collections and membership |
 | `topics_list` | Search topic IDs for draft tagging |
 

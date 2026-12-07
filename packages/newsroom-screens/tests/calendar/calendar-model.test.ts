@@ -156,8 +156,8 @@ describe("filters and My schedule", () => {
   const all = [...planningCalendarEvents([story()], timezone), ...scheduleCalendarEvents(feed, links)];
   const types = (events: ReturnType<typeof filterCalendarEvents>) => events.map((event) => event.type);
 
-  it("defaults to appointments, deadlines, production, planned publication and publication, with tasks off", () => {
-    expect(DEFAULT_CALENDAR_FILTERS).toEqual({ appointments: true, deadlines: true, production: true, plannedPublication: true, publication: true, mine: false, tasks: false });
+  it("defaults to appointments, deadlines, production, publication, school events and coverage, with tasks and distribution off", () => {
+    expect(DEFAULT_CALENDAR_FILTERS).toEqual({ appointments: true, deadlines: true, production: true, plannedPublication: true, publication: true, mine: false, tasks: false, schoolEvents: true, coverage: true, distribution: false });
     const visible = filterCalendarEvents(all, DEFAULT_CALENDAR_FILTERS, 7);
     expect(new Set(types(visible))).toEqual(new Set(["appointment", "deadline", "media", "planned", "scheduled"]));
   });
@@ -251,7 +251,7 @@ describe("links", () => {
 
 describe("host-neutral vocabulary", () => {
   it("names categories for a newsroom, never for a CMS", () => {
-    expect(CALENDAR_CATEGORY_FILTERS.map((item) => item.label)).toEqual(["Appointments", "Story deadlines", "Production", "Planned publication", "Publication", "Task due dates"]);
+    expect(CALENDAR_CATEGORY_FILTERS.map((item) => item.label)).toEqual(["Appointments", "Story deadlines", "Production", "Planned publication", "Publication", "Task due dates", "School events", "Coverage plans", "Distribution"]);
     const labels = planningCalendarEvents([story({ publicationState: { id: "published", label: "Published", isPublished: true, isScheduled: false, scheduledAt: "2026-11-03T15:00:00Z", publishedAt: "2026-11-04T15:00:00Z" } })], timezone).map((event) => event.label);
     expect(labels).toEqual(expect.arrayContaining(["Scheduled publication", "Published"]));
     expect(JSON.stringify([CALENDAR_CATEGORY_FILTERS, labels])).not.toMatch(/wordpress/i);
@@ -274,5 +274,52 @@ describe("reporting summary line", () => {
     expect(reportingSummaryLine({ ...summary, sources: 0, interviewed: 0, needsScheduling: 0 })).toBe("");
     expect(reportingSummaryLine(null)).toBe("");
     expect(reportingSummaryLine(undefined)).toBe("");
+  });
+});
+
+describe("forward planning layers", () => {
+  const types = (events: ReturnType<typeof filterCalendarEvents>) => events.map((event) => event.type);
+  const planned = (over: Partial<NonNullable<ScheduleResponse["plannedEvents"]>[number]> = {}): NonNullable<ScheduleResponse["plannedEvents"]>[number] => ({
+    key: "event-1", eventId: 1, planId: null, title: "Homecoming game", startAt: "2026-11-13T00:00:00.000Z", endAt: "2026-11-13T02:00:00.000Z", allDay: false, cancelled: false, private: false, decision: null, lead: null, changed: false, ...over
+  });
+  const feed = (plannedEvents: NonNullable<ScheduleResponse["plannedEvents"]>, distribution: NonNullable<ScheduleResponse["distribution"]> = []): ScheduleResponse =>
+    ({ timezone, from: "2026-11-01", to: "2026-11-30", appointments: [], needsScheduling: [], mediaDeadlines: [], taskDeadlines: [], plannedEvents, distribution });
+  const withPlans: CalendarLinks = { ...links, plan: (key) => `/admin/calendar?plan=${key}` };
+
+  it("shows an unplanned event as a school event and a planned one as coverage, on the newsroom day", () => {
+    const events = scheduleCalendarEvents(feed([planned(), planned({ key: "plan-4", eventId: 2, planId: 4, title: "Board meeting", decision: "cover", lead: { id: 7, name: "Caroline" } })]), withPlans, timezone);
+    expect(events.map((event) => [event.type, event.title, event.date, event.href])).toEqual([
+      ["event", "Homecoming game", "2026-11-12", "/admin/calendar?plan=event-1"],
+      ["coverage", "Board meeting", "2026-11-12", "/admin/calendar?plan=plan-4"]
+    ]);
+    expect(events[1]!.assigneeIds).toEqual([7]);
+    expect(events[1]!.tooltip).toContain("Covering");
+  });
+
+  it("keeps an all-day event a date and marks cancelled events and skipped coverage closed", () => {
+    const [allDay, cancelled, skipped] = scheduleCalendarEvents(feed([
+      planned({ key: "event-2", allDay: true, startAt: "2026-11-20T05:00:00.000Z", endAt: null }),
+      planned({ key: "event-3", cancelled: true }),
+      planned({ key: "plan-5", planId: 5, decision: "skip" })
+    ]), withPlans, timezone);
+    expect(allDay!.timing).toEqual({ kind: "date", date: "2026-11-20" });
+    expect(cancelled!.completed).toBe(true);
+    expect(cancelled!.title).toBe("Homecoming game (cancelled)");
+    expect(skipped!.completed).toBe(true);
+  });
+
+  it("toggles school events, coverage and distribution separately, and narrows coverage to its lead in My schedule", () => {
+    const events = scheduleCalendarEvents(feed(
+      [planned(), planned({ key: "plan-4", planId: 4, decision: "cover", lead: { id: 7, name: "Caroline" } }), planned({ key: "plan-5", planId: 5, decision: "cover", lead: { id: 8, name: "Jeremy" } })],
+      [{ id: 3, storyId: 9, storyTitle: "Canteen", destination: "Instagram", state: "ready", at: "2026-11-14T15:00:00.000Z", scheduled: true, owner: { id: 7, name: "Caroline" } }]
+    ), withPlans, timezone);
+    expect(new Set(types(filterCalendarEvents(events, DEFAULT_CALENDAR_FILTERS, 7)))).toEqual(new Set(["event", "coverage"]));
+    expect(types(filterCalendarEvents(events, { ...DEFAULT_CALENDAR_FILTERS, schoolEvents: false, coverage: false, distribution: true }, 7))).toEqual(["distribution"]);
+    const mine = filterCalendarEvents(events, { ...DEFAULT_CALENDAR_FILTERS, distribution: true, mine: true }, 7);
+    expect(mine.map((event) => event.id)).toEqual(["event-1", "plan-4", "distribution-3"]);
+  });
+
+  it("reads stored filters from before these layers with their defaults", () => {
+    expect(normalizeCalendarFilters({ tasks: true, mine: true })).toMatchObject({ tasks: true, mine: true, schoolEvents: true, coverage: true, distribution: false });
   });
 });

@@ -15,7 +15,8 @@ import { useCollectionLinks } from "@byline/newsroom-screens/collections/collect
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { CalendarPlus, Rss } from "lucide-react";
 import { useCollectionsWorkspace } from "../collections/CollectionsWorkspaceShell";
 import { createPayloadHomeFetchers } from "../home/payload-fetchers";
 import { atLeast } from "../../access/user";
@@ -27,6 +28,10 @@ import { useNewsroomTimeZone } from "../shell/timezone";
 import { useStoryPreload } from "../story/preload";
 import { createPayloadPlanningFetchers } from "../stories/payload-planning-fetchers";
 import { canReschedule, rescheduleRequest } from "./payload-reschedule";
+import { CalendarFeedDialog } from "./CalendarFeedDialog";
+import { ComingUp } from "./ComingUp";
+import { EventPlanSheet } from "./EventPlanSheet";
+import { forwardPlanningApi, forwardPlanningKey } from "./forward-planning-api";
 
 type Fetchers = ReturnType<typeof createPayloadHomeFetchers> & ReturnType<typeof createPayloadPlanningFetchers>;
 
@@ -94,12 +99,27 @@ function CalendarBody({ fetchers, currentUserId, admin }: { fetchers: Fetchers; 
   const filters = useMemo(() => (collectionId ? { ...EMPTY_PLANNING_FILTERS, collectionId } : EMPTY_PLANNING_FILTERS), [collectionId]);
   const planning = usePlanningStories(fetchers, filters);
 
+  // Forward planning: `?plan=event-12 | plan-4 | new` opens an event and its coverage plan beside the calendar.
+  const planningApi = useMemo(() => forwardPlanningApi(api), [api]);
+  const planKey = params?.get("plan") ?? null;
+  const calendarHref = useCallback((plan?: string) => {
+    const query = new URLSearchParams();
+    if (collectionId) query.set("collectionId", String(collectionId));
+    if (plan) query.set("plan", plan);
+    const text = query.toString();
+    return `${admin}/calendar${text ? `?${text}` : ""}`;
+  }, [admin, collectionId]);
+  const forward = useQuery({ queryKey: forwardPlanningKey, queryFn: () => planningApi.list(), retry: false });
+  const [feedOpen, setFeedOpen] = useState(false);
+  const planStories = useMemo(() => (planning.data?.stories ?? []).map((story) => ({ id: story.id, title: story.title || "Untitled story" })), [planning.data?.stories]);
+
   const links = useMemo<CalendarLinks>(() => ({
+    plan: (key) => calendarHref(key),
     // The Story screen opens Plan at the appointment when `appointment=` is present.
     story: (storyId, appointmentId) => `${admin}/collections/stories/${storyId}${appointmentId ? `?appointment=${encodeURIComponent(appointmentId)}` : ""}`,
     // A shared interview opens in its Collection's Reporting; a Collection task in its Tasks.
     collection: (id, interviewId) => collectionLinks.href?.(id, interviewId ? { interviewId } : { tab: "tasks" }) ?? `${admin}/collections?collection=${id}`
-  }), [admin, collectionLinks]);
+  }), [admin, calendarHref, collectionLinks]);
 
   // The controls live in the contextual pane while it is showing; otherwise the toolbar offers them in a sheet.
   const paneShowing = composition === "calendar-workspace" && state === "expanded" && !isMobile;
@@ -114,6 +134,11 @@ function CalendarBody({ fetchers, currentUserId, admin }: { fetchers: Fetchers; 
           <Button variant="ghost" size="sm" onClick={() => navigate(`${admin}/calendar`)}>Show the whole newsroom</Button>
         </div>
       ) : null}
+      <div className="flex flex-wrap items-center justify-end gap-2" data-calendar-planning-actions="">
+        {forward.data?.canPlan ? <Button variant="outline" onClick={() => navigate(calendarHref("new"))}><CalendarPlus data-icon="inline-start" aria-hidden="true" />Add private event</Button> : null}
+        <Button variant="outline" onClick={() => setFeedOpen(true)}><Rss data-icon="inline-start" aria-hidden="true" />Subscribe</Button>
+      </div>
+      {!collectionId ? <ComingUp query={forward} timeZone={timezone} onOpen={(key) => navigate(calendarHref(key))} /> : null}
       {planning.isError && !planning.data ? <InlineAlert onAction={() => void planning.refetch()}>{describePlanningError(planning.error, "Story dates could not be loaded. Appointments and production are still shown.")}</InlineAlert> : null}
       <NewsroomCalendar
         stories={planning.data?.stories ?? []}
@@ -127,6 +152,17 @@ function CalendarBody({ fetchers, currentUserId, admin }: { fetchers: Fetchers; 
         navigate={navigate}
         reschedule={reschedule}
       />
+      <EventPlanSheet
+        planKey={planKey}
+        api={planningApi}
+        timeZone={timezone}
+        people={forward.data?.people ?? []}
+        stories={planStories}
+        admin={admin}
+        onOpenKey={(key) => navigate(calendarHref(key))}
+        onClose={() => navigate(calendarHref())}
+      />
+      <CalendarFeedDialog api={planningApi} open={feedOpen} onOpenChange={setFeedOpen} />
     </>
   );
 }

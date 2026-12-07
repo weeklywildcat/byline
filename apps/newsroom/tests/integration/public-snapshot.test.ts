@@ -278,6 +278,8 @@ describe("public revision", () => {
     await payload.create({ collection: "production-assignments", data: { story, type: "photo", title: "Portrait", notes: "SENTINEL-PRODUCTION-NOTES" } as never, overrideAccess: true, context: { bylineSystem: true } });
     await payload.create({ collection: "collection-interviews", data: { collection: ids.collection, interviewee: "A principal", privateContact: "SENTINEL-INTERVIEW-CONTACT 555-0100" } as never, overrideAccess: true, context: { bylineSystem: true } });
     await payload.create({ collection: "collection-resources", data: { label: "SENTINEL-RESOURCE", url: "https://drive.example/sentinel-resource", collections: [ids.collection] } as never, overrideAccess: true, context: { bylineSystem: true } });
+    // Forward planning: a private event and its plan are newsroom-only (docs/newsroom-coordination.md#phase-2).
+    await payload.create({ collection: "event-plans", data: { title: "SENTINEL-PRIVATE-EVENT", startAt: new Date().toISOString(), decision: "cover", notes: "SENTINEL-PLAN-NOTES" } as never, overrideAccess: true, context: { bylineSystem: true } });
     await payload.update({ collection: "media", id: ids.unreferenced, data: { folder: null } });
     expect(await rev()).toBe(before);
     expect(await snapshotJobs()).toHaveLength(0);
@@ -408,7 +410,7 @@ describe("the projection", () => {
 
   it("contains no private newsroom data", () => {
     const json = JSON.stringify(snap);
-    for (const sentinel of ["SENTINEL-STORY-BRIEF", "SENTINEL-SOURCE-NOTES", "SENTINEL-TASK-TITLE", "SENTINEL-APPOINTMENT-NOTES", "SENTINEL-PRODUCTION-NOTES", "SENTINEL-COLLECTION-BRIEF", "SENTINEL-INTERVIEW-CONTACT", "SENTINEL-RESOURCE", "sentinel-resource", "snapshot-editor@example.test", "SENTINEL-GOOGLE-SUBJECT", TOKEN, "/api/media/file/", process.env.BYLINE_MEDIA_LOCAL_DIR!, process.env.BYLINE_PUBLICATION_MEDIA_DIR!, "-640x", "sourceHash", "uploadedBy", "createdBy", "publicationAssets", "legacySource"]) {
+    for (const sentinel of ["SENTINEL-PRIVATE-EVENT", "SENTINEL-PLAN-NOTES", "SENTINEL-STORY-BRIEF", "SENTINEL-SOURCE-NOTES", "SENTINEL-TASK-TITLE", "SENTINEL-APPOINTMENT-NOTES", "SENTINEL-PRODUCTION-NOTES", "SENTINEL-COLLECTION-BRIEF", "SENTINEL-INTERVIEW-CONTACT", "SENTINEL-RESOURCE", "sentinel-resource", "snapshot-editor@example.test", "SENTINEL-GOOGLE-SUBJECT", TOKEN, "/api/media/file/", process.env.BYLINE_MEDIA_LOCAL_DIR!, process.env.BYLINE_PUBLICATION_MEDIA_DIR!, "-640x", "sourceHash", "uploadedBy", "createdBy", "publicationAssets", "legacySource"]) {
       expect(json, sentinel).not.toContain(sentinel);
     }
     const keys = new Set<string>();

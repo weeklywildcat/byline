@@ -48,6 +48,8 @@ simpler.
 | Channel work (Instagram, newsletter, TVs…) | `distribution-items` | Created by policy on first publication, or added by hand. |
 | A project or ongoing coverage | `collections` | Newsroom name becomes **Projects**; slug, URLs and public coverage stay. |
 | A real-world school event | `events` (public dataset) | Public: anything stored here can reach readers. |
+| The newsroom's decision about an event | `event-plans` (private) | Cover or not, lead, outputs. Points at an `events` row, or holds a private event's own title and time. |
+| A person's calendar subscription | `calendar-feeds` (private) | One hashed, revocable token per account. |
 | Operational role ("Sports Editor") | `newsroom-roles` + `role-assignments` | Grants no permission. Security role stays `users.role`. |
 | Reader-side preferences | Payload Preferences | Saved views, scope choices. Never a collection. |
 
@@ -157,36 +159,84 @@ Each phase is one or more reviewable pull requests. Later phases depend on the
 records introduced earlier; nothing here requires a second calendar, a second
 task engine or a public table.
 
-### Phase 1 — Assignments and newsroom tasks (this PR)
+### Phase 1 — Assignments and newsroom tasks
 
 Assignments read model, screen and navigation; standalone tasks;
 acknowledgment and blocked state; task assignment notifications; Home newsroom
-block and attention consolidation; MCP `assignments_list`.
+block and attention consolidation; MCP `assignments_list`. (Built.)
 
 ### Phase 2 — Forward planning, coverage and Calendar
 
-- **Coverage plans** (`coverage-plans`, private): the newsroom's decision about a
-  real-world event. Fields: event reference (public `events` row) *or* a private
-  title/time for things that are not public (a closed meeting, a scrimmage);
-  decision (`undecided`, `cover`, `skip`); lead; and a list of **outputs**
-  (preview, live, photos, recap, newsletter item, video) each optionally linked to
-  the Story, production assignment or distribution item that fulfils it. Outputs
-  point at records; they never copy them.
-- Private newsroom events live on the coverage plan, never in `events`, so the
-  public snapshot cannot carry them. The public projection keeps its allowlist.
-- Cancellation and rescheduling: when an event is cancelled or moved, its
-  coverage plan is flagged and linked appointments are listed for the editor to
-  move or cancel (never automatically).
-- Calendar gains layers for school events, coverage plans, distribution plans
-  and project milestones, with Mine/Newsroom and an agenda view.
-- **Google Workspace calendars**: read-only sync into a private
-  `calendar-sources` + `external-events` pair keyed by `(source, iCalUID,
-  recurrenceId)`; explicit sync status and last error; cancellations become
-  `cancelled`, never deletions; recurring instances expanded for a bounded
-  window. Credentials follow the Analytics pattern (encrypted integration
-  Global, separate grant).
-- **Private iCalendar feeds** for each staff member's commitments, behind a
-  revocable per-user token, containing titles and times only.
+Phase 2a (built) covers event plans, Calendar layers, Coming up and private
+feeds. Phase 2b covers Google Workspace calendar sync.
+
+**Event plans** (`event-plans`, private) record the newsroom's decision about a
+real-world event. The slug is not `coverage-plans`, so it is never confused
+with the public coverage pages that Collections own (`collections.publicPresentation`).
+
+- **One authority per fact.** A plan either points at a published school
+  event (`events`, one plan per event) or carries its own title and time for a
+  private event (a closed scrimmage, a board work session). A linked plan
+  copies nothing from its event: title, time, place and status are read from
+  the event every time. Private events never enter `events`, so no public
+  projection can carry them; the public snapshot test seeds a private plan as
+  a sentinel.
+- **Decision** is `undecided`, `cover` or `skip`, with a **lead** (an account).
+- **Outputs** are an array of preview, live, photos, video, recap, social,
+  newsletter or other. Each may point at the Story that fulfils it. Production
+  and distribution work is reached through that Story, never copied.
+- **Who may do what.** Everyone in the newsroom reads plans. Editors create,
+  decide, assign and delete. A plan's lead may change its notes and outputs.
+  Writes go through `/api/byline/event-plans/*` under a row lock with
+  `expectedUpdatedAt` (409 when stale).
+- **Moves and cancellations.** A plan remembers the event's start and status
+  when it was linked (`seenStartAt`, `seenStatus`). When the event moves or is
+  cancelled, the plan is flagged until an editor acknowledges it ("Got it").
+  The sheet lists exact appointments on the plan's output stories that fall
+  on the old day, so an editor can move or cancel them. Nothing is changed
+  automatically.
+
+**Calendar layers.** The schedule feed (`/api/byline/schedule`) adds
+`plannedEvents` and `distribution`. The shared Calendar adds three toggles:
+
+- *School events*: published events with no plan.
+- *Coverage plans*: any event with a plan, titled by decision; cancelled
+  events and decided skips read as closed.
+- *Distribution*: scheduled, or else planned, destination work on stories the
+  reader can open.
+
+"My schedule" narrows coverage to its lead and distribution to its owner.
+Clicking a school event or plan opens it at `?plan=event-<id>|plan-<id>|new`
+in a sheet. Story dates keep opening Story Peek.
+
+**Coming up.** Above the Calendar, a panel lists the next 21 days of events:
+changed plans first, then events needing a decision, then the rest, with
+counts. Editors also get **Add private event**.
+
+**Private calendar feeds.** **Subscribe** makes a revocable per-person
+iCalendar address (`/api/byline/ical/<token>`).
+
+- Only a SHA-256 of the token is stored, and the address is shown once.
+- Making a new address stops the old one at once. Turning it off stops all of
+  them.
+- The feed is read as its owner, so it only holds what they could see in
+  Byline, and only while their account is enabled.
+- It covers exact appointments and interviews, open task and media due dates,
+  deadlines of stories they write or edit, and events they lead coverage of.
+  The window is 30 days back to 180 ahead.
+- It holds titles and times only: no notes, locations, people or links.
+
+**Phase 2b — Google Workspace calendars** (next): read-only sync into a
+private `calendar-sources` + `external-events` pair keyed by `(source,
+iCalUID, recurrenceId)`.
+
+- Each source shows its sync status and last error.
+- Cancellations become `cancelled`, never deletions.
+- Recurring instances are expanded for a bounded window.
+- Credentials follow the Analytics pattern: an encrypted integration Global
+  and a separate grant.
+- Synced events appear as their own Calendar layer and can be planned like a
+  private event.
 
 ### Phase 3 — Projects and editorial meetings
 
@@ -246,6 +296,8 @@ handbook or equipment: they live in Calendar, Projects and Home.
 ## Privacy rules for everything above
 
 - None of these records enters a public projection or `public/tracking.ts`.
+- Calendar feed tokens are stored only as hashes; a feed is read as its owner
+  and carries titles and times only.
 - Private event details, meeting notes, availability, acknowledgment and
   blocked reasons are newsroom-only and are not sent to MCP clients beyond
   what the same user could read in the newsroom.

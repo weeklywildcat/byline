@@ -1,6 +1,6 @@
 /**
- * Throwaway local fixture for browser-testing Assignments and Home's newsroom
- * block (docs/newsroom-coordination.md). Refuses any database not named
+ * Throwaway local fixture for browser-testing Assignments, Home's newsroom
+ * block, and forward planning on the Calendar (docs/newsroom-coordination.md). Refuses any database not named
  * byline_newsroom_test_assignments_browser*.
  *
  *   DATABASE_URL=postgres://localhost:5432/byline_newsroom_test_assignments_browser npx tsx scripts/seed-assignments-browser.ts
@@ -73,6 +73,24 @@ try {
   await payload.create({ collection: "tasks", data: { title: "Update the staff contact sheet", due: at(100), createdBy: editor.id }, ...system } as never);
   await payload.create({ collection: "tasks", data: { title: "Return the borrowed tripod", assignees: [addyson.id], acknowledgedBy: [addyson.id], due: at(-5), createdBy: addyson.id }, ...system } as never);
   await payload.create({ collection: "tasks", data: { title: "Clean the darkroom", assignees: [caroline.id], state: "completed", createdBy: editor.id }, ...system } as never);
+  // Forward planning: school events in every state a plan can be in.
+  const localAt = (days: number, hour: number) => { const at = new Date(Date.now() + days * 86_400_000); at.setHours(hour, 0, 0, 0); return at.toISOString(); };
+  const event = async (title: string, days: number, hour: number, extra: Record<string, unknown> = {}) =>
+    (await payload.create({ collection: "events", data: { title, slug: title.toLowerCase().replace(/[^a-z0-9]+/g, "-"), eventType: "School event", startAt: localAt(days, hour), endAt: localAt(days, hour + 2), location: "Main campus", eventStatus: "scheduled", _status: "published", ...extra }, ...system } as never)).id;
+  const homecoming = await event("Homecoming game", 4, 19, { eventType: "Football" });
+  await payload.create({ collection: "event-plans", data: { event: homecoming, decision: "cover", lead: jeremy.id, outputs: [{ kind: "preview", story: rivalry }, { kind: "photos", note: "Sideline pass from the AD" }, { kind: "recap" }], notes: "Press box opens at 6." }, ...system } as never);
+  const pepRally = await event("Pep rally", 2, 14);
+  await payload.create({ collection: "event-plans", data: { event: pepRally, decision: "undecided" }, ...system } as never);
+  await event("Winter band concert", 6, 18, { eventType: "Arts" });
+  const board = await event("School board meeting", 3, 18, { eventType: "Government" });
+  await payload.create({ collection: "event-plans", data: { event: board, decision: "cover", lead: caroline.id, outputs: [{ kind: "recap", story: canteen }] }, ...system } as never);
+  await payload.create({ collection: "appointments", data: { story: canteen, title: "Cover the board vote", kind: "event", status: "confirmed", scheduleMode: "exact", startAt: localAt(3, 18), endAt: localAt(3, 20), assignees: [caroline.id] }, ...system } as never);
+  // The board moved its meeting after the plan was made.
+  await payload.update({ collection: "events", id: board, data: { startAt: localAt(5, 18), endAt: localAt(5, 20) }, ...system } as never);
+  const fair = await event("Science fair", 9, 9);
+  await payload.create({ collection: "event-plans", data: { event: fair, decision: "cover", lead: addyson.id, outputs: [{ kind: "photos" }] }, ...system } as never);
+  await payload.update({ collection: "events", id: fair, data: { eventStatus: "canceled" }, ...system } as never);
+  await payload.create({ collection: "event-plans", data: { title: "Closed scrimmage vs. Abbeville", startAt: localAt(8, 16), endAt: localAt(8, 18), location: "Practice field", decision: "cover", lead: jeremy.id, outputs: [{ kind: "photos" }] }, ...system } as never);
   console.log(JSON.stringify({ canteen, rivalry, accounts: ["editor", "caroline", "jeremy", "addyson"].map((key) => `${key}@example.test`) }));
 } finally {
   await payload.db.destroy?.();

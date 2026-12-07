@@ -1,10 +1,13 @@
-import type { ScheduleAppointment, ScheduleMediaDeadline, ScheduleResponse, ScheduleTaskDeadline } from "@byline/newsroom-screens/workspace/workspace-types";
+import type { ScheduleAppointment, ScheduleDistribution, ScheduleMediaDeadline, SchedulePlannedEvent, ScheduleResponse, ScheduleTaskDeadline } from "@byline/newsroom-screens/workspace/workspace-types";
 import { APIError, type Where } from "payload";
 import { inIds } from "../access/story-context";
 import { relationId, relationIds } from "../access/user";
 import { addDays, localToInstant } from "../domain/dates";
 import { dateOnly, TimingError } from "../domain/schedule";
-import type { Appointment, CollectionInterview, ProductionAssignment, Task } from "../payload-types";
+import type { Appointment, CollectionInterview, DistributionItem, ProductionAssignment, Task } from "../payload-types";
+import { DESTINATIONS, type DestinationKind } from "../distribution/destinations";
+import { plannedEvents } from "../forward-planning/server";
+import type { PlannedEvent } from "../forward-planning/model";
 import { collectionNames } from "./collections";
 import { collectionStoryIds } from "./planning";
 import { assigneeList, loadPeople, localToday, readableStories, userPerson, type People, type ScreenContext } from "./screen-models";
@@ -166,7 +169,7 @@ export async function scheduleResponse(ctx: ScreenContext, query: ScheduleQuery)
   const taskScope: Where[] = collectionId ? [{ or: [...scope, { collection: { equals: collectionId } }] }] : [];
   const interviewScope: Where[] = collectionId ? [{ collection: { equals: collectionId } }] : [];
 
-  const [people, exact, waiting, production, tasks, interviews, waitingInterviews] = await Promise.all([
+  const [people, exact, waiting, production, tasks, interviews, waitingInterviews, planned, distribution] = await Promise.all([
     loadPeople(ctx),
     ctx.req.payload.find({
       collection: "appointments",
@@ -215,11 +218,20 @@ export async function scheduleResponse(ctx: ScreenContext, query: ScheduleQuery)
       where: { and: [...interviewScope, { scheduleMode: { in: ["window", "unscheduled"] } }, { status: { not_in: ["completed", "follow-up", "cancelled"] } }] },
       select: INTERVIEW_FIELDS,
       ...asUser(ctx)
+    }),
+    // School events and coverage plans; scoped to a Collection, only that project's plans.
+    plannedEvents(ctx, { from, to }).then((items) => (collectionId ? items.filter((item) => item.projectId === collectionId) : items)),
+    ctx.req.payload.find({
+      collection: "distribution-items",
+      where: where({ state: { not_equals: "skipped" } }, { or: [{ and: [{ scheduledFor: { greater_than_equal: start } }, { scheduledFor: { less_than: end } }] }, { and: [{ scheduledFor: { exists: false } }, { plannedFor: { greater_than_equal: start } }, { plannedFor: { less_than: end } }] }] }),
+      select: { story: true, destination: true, state: true, owner: true, plannedFor: true, scheduledFor: true },
+      ...asUser(ctx),
+      pagination: false
     })
   ]);
 
   const appointments = [...exact.docs, ...waiting.docs] as Appointment[];
-  const storyIds = [...new Set([...appointments, ...production.docs, ...tasks.docs].map((row) => Number(relationId((row as { story?: unknown }).story))).filter((id) => Number.isSafeInteger(id) && id > 0))];
+  const storyIds = [...new Set([...appointments, ...production.docs, ...tasks.docs, ...distribution.docs].map((row) => Number(relationId((row as { story?: unknown }).story))).filter((id) => Number.isSafeInteger(id) && id > 0))];
   const sourceIds = [...new Set(appointments.map((row) => relationId(row.source)).filter((id): id is number | string => id !== null))];
   const [stories, sources] = await Promise.all([
     readableStories(ctx, storyIds, { headline: true }),
@@ -245,8 +257,22 @@ export async function scheduleResponse(ctx: ScreenContext, query: ScheduleQuery)
       ...(waitingInterviews.docs as CollectionInterview[]).map((row) => interviewAppointment(people, row, collections))
     ].sort(byThenId((item) => item.windowStart ?? "9999")),
     mediaDeadlines: (production.docs as ProductionAssignment[]).map((row) => mediaDeadline(people, row, titles)).sort(byThenId((item) => item.dueAt)),
-    taskDeadlines: (tasks.docs as Task[]).map((row) => taskDeadline(people, row, titles, collections)).sort(byThenId((item) => item.dueAt))
+    taskDeadlines: (tasks.docs as Task[]).map((row) => taskDeadline(people, row, titles, collections)).sort(byThenId((item) => item.dueAt)),
+    plannedEvents: planned.map(schedulePlanned),
+    distribution: (distribution.docs as DistributionItem[]).flatMap((row) => scheduleDistribution(people, row, titles))
   };
+}
+
+function schedulePlanned(item: PlannedEvent): SchedulePlannedEvent {
+  return { key: item.key, eventId: item.eventId, planId: item.planId, title: item.title, startAt: item.startAt, endAt: item.endAt, allDay: item.allDay, cancelled: item.cancelled, private: item.private, decision: item.decision, lead: item.lead, changed: item.change !== null };
+}
+
+function scheduleDistribution(people: People, row: DistributionItem, titles: Map<number, string>): ScheduleDistribution[] {
+  const storyId = Number(relationId(row.story));
+  const at = row.scheduledFor ?? row.plannedFor;
+  // Only work on stories this reader can open.
+  if (!at || !titles.has(storyId)) return [];
+  return [{ id: row.id, storyId, storyTitle: titles.get(storyId)!, destination: DESTINATIONS[row.destination as DestinationKind]?.label ?? row.destination, state: row.state, at, scheduled: Boolean(row.scheduledFor), owner: row.owner ? userPerson(people, row.owner) : null }];
 }
 
 /** Today in the newsroom, for the default range. */
