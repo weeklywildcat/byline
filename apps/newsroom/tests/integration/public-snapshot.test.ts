@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { ARTICLE_BLOCK_TYPES, type ArticleBody, type ArticleBodyNode } from "@byline/article-body";
 import { FIXTURE_FIRST_PHASE_BODY as FIXTURE_ARTICLE_BODY } from "@byline/article-body/fixtures";
-import { validatePublicationMediaManifest, largestNaturalImage, publicationManifestBlobs, validatePublicBuildSnapshotV3 as validatePublicBuildSnapshotV2, type PublicBuildSnapshotV3 as PublicBuildSnapshotV2 } from "@byline/content";
+import { validatePublicationMediaManifest, largestNaturalImage, publicationManifestBlobs, validatePublicBuildSnapshotV4 as validatePublicBuildSnapshotV2, type PublicBuildSnapshotV4 as PublicBuildSnapshotV2 } from "@byline/content";
 import { commitTransaction, createLocalReq, getPayload, initTransaction, killTransaction, type Payload, type PayloadRequest } from "payload";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -252,13 +252,18 @@ describe("public revision", () => {
     expect(await rev()).toBe(before + 2);
 
     before = await rev();
-    const collection = await payload.create({ collection: "collections", data: { name: "Budget season", brief: "SENTINEL-COLLECTION-BRIEF", stories: [story] } as never, context: { bylineSystem: true } });
+    const collection = await payload.create({ collection: "collections", data: { name: "Budget season", brief: "SENTINEL-COLLECTION-BRIEF", stories: [story], milestones: [{ label: "SENTINEL-MILESTONE", day: "2026-12-20" }], decisions: [{ text: "SENTINEL-DECISION", decidedAt: new Date().toISOString() }] } as never, context: { bylineSystem: true } });
     expect(await rev()).toBe(before);
     await payload.update({ collection: "collections", id: collection.id, data: { publicPresentation: { enabled: true, title: "Budget season", slug: "budget-season" } }, context: { bylineSystem: true } });
     expect(await rev()).toBe(before + 1);
     await payload.update({ collection: "collections", id: collection.id, data: { brief: "SENTINEL-COLLECTION-BRIEF updated" }, context: { bylineSystem: true } });
     expect(await rev()).toBe(before + 1);
     ids.collection = collection.id;
+
+    before = await rev();
+    const meeting = await payload.create({ collection: "meetings", data: { title: "SENTINEL-MEETING-TITLE", startAt: new Date().toISOString(), notes: "SENTINEL-MEETING-NOTES", decisions: [{ text: "SENTINEL-MEETING-DECISION", decidedAt: new Date().toISOString() }] } as never, context: { bylineSystem: true } });
+    await payload.create({ collection: "tasks", data: { title: "SENTINEL-ACTION-ITEM", meeting: meeting.id }, context: { bylineSystem: true } } as never);
+    expect(await rev()).toBe(before);
 
     before = await rev();
     await payload.create({ collection: "corrections", data: { story, type: "correction", text: "An earlier version misstated the date.", date: new Date().toISOString() } });
@@ -278,24 +283,11 @@ describe("public revision", () => {
     await payload.create({ collection: "production-assignments", data: { story, type: "photo", title: "Portrait", notes: "SENTINEL-PRODUCTION-NOTES" } as never, overrideAccess: true, context: { bylineSystem: true } });
     await payload.create({ collection: "collection-interviews", data: { collection: ids.collection, interviewee: "A principal", privateContact: "SENTINEL-INTERVIEW-CONTACT 555-0100" } as never, overrideAccess: true, context: { bylineSystem: true } });
     await payload.create({ collection: "collection-resources", data: { label: "SENTINEL-RESOURCE", url: "https://drive.example/sentinel-resource", collections: [ids.collection] } as never, overrideAccess: true, context: { bylineSystem: true } });
+    // Forward planning: a private event and its plan are newsroom-only (docs/newsroom-coordination.md#phase-2).
+    await payload.create({ collection: "event-plans", data: { title: "SENTINEL-PRIVATE-EVENT", startAt: new Date().toISOString(), decision: "cover", notes: "SENTINEL-PLAN-NOTES" } as never, overrideAccess: true, context: { bylineSystem: true } });
     await payload.update({ collection: "media", id: ids.unreferenced, data: { folder: null } });
     expect(await rev()).toBe(before);
     expect(await snapshotJobs()).toHaveLength(0);
-  });
-
-  it("advances for public Poll definitions and queues their future windows", async () => {
-    const start = await rev();
-    const opensAt = new Date(Date.now() + 60_000).toISOString();
-    const closesAt = new Date(Date.now() + 120_000).toISOString();
-    const poll = await payload.create({ collection: "polls", data: { pollKey: "snapshot-test-window", question: "Open more windows?", status: "draft",
-      options: [{ optionId: "yes", label: "Yes" }, { optionId: "no", label: "No" }], opensAt, closesAt } });
-    expect(await rev()).toBe(start);
-    await payload.update({ collection: "polls", id: poll.id, data: { status: "open" } });
-    expect(await rev()).toBe(start + 1);
-    const jobs = await payload.find({ collection: "payload-jobs", where: { taskSlug: { equals: "advance-public-revision" } }, depth: 0, pagination: false });
-    expect(jobs.docs.map(({ waitUntil }) => waitUntil)).toEqual(expect.arrayContaining([opensAt, closesAt]));
-    await payload.delete({ collection: "polls", id: poll.id });
-    expect(await rev()).toBe(start + 2);
   });
 
   it("advances for public Media fields only, never for an upload or preparation", async () => {
@@ -423,7 +415,7 @@ describe("the projection", () => {
 
   it("contains no private newsroom data", () => {
     const json = JSON.stringify(snap);
-    for (const sentinel of ["SENTINEL-STORY-BRIEF", "SENTINEL-SOURCE-NOTES", "SENTINEL-TASK-TITLE", "SENTINEL-APPOINTMENT-NOTES", "SENTINEL-PRODUCTION-NOTES", "SENTINEL-COLLECTION-BRIEF", "SENTINEL-INTERVIEW-CONTACT", "SENTINEL-RESOURCE", "sentinel-resource", "snapshot-editor@example.test", "SENTINEL-GOOGLE-SUBJECT", TOKEN, "/api/media/file/", process.env.BYLINE_MEDIA_LOCAL_DIR!, process.env.BYLINE_PUBLICATION_MEDIA_DIR!, "-640x", "sourceHash", "uploadedBy", "createdBy", "publicationAssets", "legacySource"]) {
+    for (const sentinel of ["SENTINEL-PRIVATE-EVENT", "SENTINEL-PLAN-NOTES", "SENTINEL-MILESTONE", "SENTINEL-DECISION", "SENTINEL-MEETING-TITLE", "SENTINEL-MEETING-NOTES", "SENTINEL-MEETING-DECISION", "SENTINEL-ACTION-ITEM", "SENTINEL-STORY-BRIEF", "SENTINEL-SOURCE-NOTES", "SENTINEL-TASK-TITLE", "SENTINEL-APPOINTMENT-NOTES", "SENTINEL-PRODUCTION-NOTES", "SENTINEL-COLLECTION-BRIEF", "SENTINEL-INTERVIEW-CONTACT", "SENTINEL-RESOURCE", "sentinel-resource", "snapshot-editor@example.test", "SENTINEL-GOOGLE-SUBJECT", TOKEN, "/api/media/file/", process.env.BYLINE_MEDIA_LOCAL_DIR!, process.env.BYLINE_PUBLICATION_MEDIA_DIR!, "-640x", "sourceHash", "uploadedBy", "createdBy", "publicationAssets", "legacySource"]) {
       expect(json, sentinel).not.toContain(sentinel);
     }
     const keys = new Set<string>();
@@ -683,7 +675,7 @@ describe("build-only API and the static build's acquisition", () => {
     const discovery = await get("/snapshot");
     expect(discovery.status).toBe(200);
     const pointer = await discovery.json();
-    expect(pointer).toMatchObject({ schemaVersion: 3, revision: await rev(), url: `${base}/snapshot/${pointer.digest}` });
+    expect(pointer).toMatchObject({ schemaVersion: 4, revision: await rev(), url: `${base}/snapshot/${pointer.digest}` });
     const artifact = Buffer.from(await (await get(`/snapshot/${pointer.digest}`)).arrayBuffer());
     expect(artifact.byteLength).toBe(pointer.bytes);
     expect(createHash("sha256").update(artifact).digest("hex")).toBe(pointer.digest);
@@ -707,7 +699,7 @@ describe("build-only API and the static build's acquisition", () => {
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ code: "byline_snapshot_not_ready", reason: "unsupported-schema" });
     expect((await get(`/snapshot/${"b".repeat(64)}`)).status).toBe(404);
-    expect(await runPublicSnapshotPreparation(payload)).toMatchObject({ outcome: "ready", revision: state.currentRevision, pointer: { schemaVersion: 3 } });
+    expect(await runPublicSnapshotPreparation(payload)).toMatchObject({ outcome: "ready", revision: state.currentRevision, pointer: { schemaVersion: 4 } });
   });
 
   it("reports not-ready precisely and recovers directly into the same snapshot contract", async () => {

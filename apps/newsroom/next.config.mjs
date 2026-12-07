@@ -45,6 +45,40 @@ const nextConfig = {
     // Nothing on this host is meant for search engines.
     return [
       { source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      // Wildcat Polls' respondent routes (/poll, /poll/<key>, /polls/*): never cached, never framed, never leaking a referrer.
+      ...["/poll", "/poll/:path*", "/polls/:path*"].map((source) => ({
+        source,
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" }
+        ]
+      })),
+      // OAuth consent contains a client redirect and state. Never frame, cache or
+      // leak those query parameters. Native same-origin POST forms must still
+      // send Origin: no-referrer makes browsers serialize it as null.
+      {
+        source: "/admin/connected-apps",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Referrer-Policy", value: "strict-origin" }
+        ]
+      },
+      {
+        source: "/mcp/:path*",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Referrer-Policy", value: "no-referrer" }
+        ]
+      },
+      {
+        // Poll Studio shows results: a kiosk's Back button must never bring a cached copy back.
+        source: "/admin/polls",
+        headers: [{ key: "Cache-Control", value: "private, no-store" }]
+      },
       {
         // Live Preview's page shows unpublished stories: never cached, never indexed,
         // and framed only by this origin (Payload's own preview iframe or pop-out).

@@ -123,8 +123,8 @@ export function CollectionsWorkspaceShell({ children }: { children: ReactNode })
               <CollectionsWorkspaceContext value={value}>
                 <CollectionSwitcherContent
                   variant="sheet"
-                  title={<SheetTitle className="text-base font-medium text-foreground">Collections</SheetTitle>}
-                  description={<SheetDescription className="sr-only">Switch to another Collection.</SheetDescription>}
+                  title={<SheetTitle className="text-base font-medium text-foreground">Projects</SheetTitle>}
+                  description={<SheetDescription className="sr-only">Switch to another Project.</SheetDescription>}
                   onNavigate={() => setSheetOpen(false)}
                 />
               </CollectionsWorkspaceContext>

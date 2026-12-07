@@ -1,5 +1,9 @@
 # Collections workspace
 
+The newsroom calls Collections **Projects** (navigation, Create, copy). The
+`collections` slug, `/admin/collections`, the API paths, public Coverage and
+`/coverage/` stay as they are.
+
 A **Collection** is the canonical private newsroom reporting/project workspace.
 It coordinates stories, a team, shared reporting and work. **Coverage** and
 **Series** are optional public presentations of that Collection, never separate
@@ -20,12 +24,12 @@ with `overrideAccess: false`.
 
 | Record | Stored data and relationships |
 | --- | --- |
-| `collections` | Required `name`, `type`, `status`; private `brief`; `lead` and `members` referencing newsroom users; `startDate` / `endDate`; ordered `stories` membership; nested `publicPresentation`; `createdBy`, historical import ID and Payload timestamps. |
+| `collections` | Required `name`, `type`, `status`; private `brief`; `lead` and `members` referencing newsroom users; `startDate` / `endDate`; ordered `stories` membership; `milestones` (label, calendar `day`, `done`, server-set `doneAt` / `doneBy`); an append-only `decisions` log (text, server-set `decidedBy` / `decidedAt`); nested `publicPresentation`; `createdBy`, historical import ID and Payload timestamps. |
 | `collection-interviews` | Required parent `collection` and `interviewee`; status and timing; location; interviewer users; linked member stories; notes, follow-ups, protected `privateContact`; linked resources; completion/creator metadata. |
 | `collection-resources` | Required label and kind; web URL and/or Media reference; links to multiple Collections and stories; creator metadata. |
 | `tasks` | The existing task engine gains optional `collection`; `story` becomes optional, with at least one context required. No separate Collection task engine. |
 
-Types are `event`, `ongoing`, `series`, `project`, `other`; statuses are `planning`,
+Types are `event`, `ongoing`, `series`, `project`, `operations` (non-editorial work such as recruitment or equipment), `other`; statuses are `planning`,
 `active`, `wrapping-up`, `archived`. Dates are calendar-day text (`YYYY-MM-DD`),
 never instants. The end date cannot precede the start date. Membership is unique
 and ordered on the Collection; a story's Collections are derived from it. Adding
@@ -57,7 +61,19 @@ shell navigation and history traversal. Reload/close uses the browser prompt.
 | Resources | URL/file resources, reuse, story links and unlinking. |
 | Public | Optional Coverage/Series settings and full public reading order, saved explicitly. Shown to editors, or read-only when already public. |
 
-Payload advertises `activity: false`, so no Activity tab is shown. Editors can
+Overview also shows **Milestones** (anyone on the Project ticks one off; Byline
+records who and when, and an open milestone on a past day is Overdue, as in
+Story Attention) and **Decisions** (newest first; recording one is permanent,
+and a change of course is a new decision). Both lists live on the Collection
+row: every change goes through `/byline/collections/:id/milestones` or
+`/decisions`, locks the row and rewrites the list from what is stored, so two
+people's changes both land. The `beforeChange` hook refuses any write that
+edits, removes or reorders an earlier decision, even through Payload's own
+screens.
+
+The **Activity** tab is derived each time, never a second log: the Project's own
+tasks, milestones reached and decisions, plus Story activity for member stories
+the reader may see (through Story activity's own access). Editors can
 duplicate a Planning shell with brief, type, lead and dates, without copying
 stories, team assignments, reporting, tasks, resources or public settings.
 Global Create and New collection use
@@ -90,7 +106,10 @@ controls have touch targets; controls remain available without hover.
 
 ## Tasks, reporting and resources
 
-A task belongs to a story, a Collection, or a member story within a Collection.
+A task belongs to a story, a Collection, or a member story within a Collection,
+or to neither: a newsroom task ([docs/newsroom-coordination.md](newsroom-coordination.md)).
+A newsroom task is visible to its creator, its assignees and editors; staff may
+only assign their own. A task never leaves the story or Collection it began in.
 Creation with both contexts requires both management permissions. Context cannot
 be moved by an ordinary update. Story managers and Collection coordinators
 manage applicable work; other assignees can update their assigned work under

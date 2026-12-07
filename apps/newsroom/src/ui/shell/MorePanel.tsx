@@ -6,7 +6,7 @@ import { Button } from "@byline/newsroom-ui/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@byline/newsroom-ui/ui/item";
 import { Kbd } from "@byline/newsroom-ui/ui/kbd";
 import { Separator } from "@byline/newsroom-ui/ui/separator";
-import { BookmarkCheck, ChevronRight, Compass, Keyboard, LogOut, NotebookPen, Settings, UserRound, Wrench, type LucideIcon } from "lucide-react";
+import { BookmarkCheck, ChevronRight, Compass, Keyboard, LogOut, NotebookPen, Plug, Settings, UserRound, Wrench, type LucideIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { canAdministerSystem, navigationFor, STORIES_PATH, SYSTEM_ADMINISTRATION_PATH, type NavItem } from "../../domain/navigation";
 import type { MoreAccount } from "./MoreNavigation";
@@ -57,7 +57,7 @@ export function MorePanel({ admin, role, hasProfile, loginHref, logoutUrl, after
     <div className="grid gap-4 px-2 pb-2">
       <MoreGroup title="Workspaces">
         <MoreLink href={`${admin}/field`} label="Field Mode" icon={NotebookPen} follow={follow} />
-        {items.filter((item) => item.key === "media" || item.key === "collections" || item.key === "data").map(link)}
+        {items.filter((item) => item.key === "media" || item.key === "collections" || item.key === "data" || item.key === "polls").map(link)}
       </MoreGroup>
       {team && (
         <MoreGroup title="Team">
@@ -73,6 +73,7 @@ export function MorePanel({ admin, role, hasProfile, loginHref, logoutUrl, after
       )}
       <MoreGroup title="Account and tools">
         {hasProfile && <MoreLink href={`${admin}/profile`} label="My profile" icon={UserRound} follow={follow} />}
+        <MoreLink href={`${admin}/connected-apps`} label="Connected apps" icon={Plug} follow={follow} />
         <Button type="button" variant="ghost" className="h-11 w-full justify-start gap-2.5 px-3" aria-keyshortcuts="?" onClick={() => afterClose(openHelp)}>
           <Keyboard aria-hidden="true" />Keyboard shortcuts <Kbd className="ml-auto" aria-hidden="true">?</Kbd>
         </Button>

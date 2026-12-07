@@ -1,14 +1,14 @@
 import { isBlockingIssue, type MediaId } from "@byline/article-body";
 import {
   FIXED_PUBLIC_CONTENT_ROUTES, collapseRedirects, PUBLIC_SNAPSHOT_SCHEMA_VERSION, publicSnapshotContributor, publicStoryPath, snapshotStoryReference,
-  snapshotEventReference, validatePublicBuildSnapshotV3, type PublicBuildSnapshotV3, type PublicStorySnapshot
+  snapshotEventReference, validatePublicBuildSnapshotV4, type PublicBuildSnapshotV4, type PublicStorySnapshot
 } from "@byline/content";
 import { collectDataSection } from "../../data/snapshot";
 import { dataPresentationDescriptor } from "../../data/registry";
 import { escapeHtml, type PublicTerm } from "@byline/content/story";
 import type { BylinePublicationConfig } from "@byline/core";
 import { formatVideoDuration, normalizePrimaryVideo, parseYouTubeVideoId, youTubeEmbedUrl, type PrimaryVideo } from "@byline/core";
-import { collectMediaIds, collectReferenceIds, normalizePayloadStoryBody, type NormalizeIssue } from "@byline/editor/normalize";
+import { collectMediaIds, normalizePayloadStoryBody, type NormalizeIssue } from "@byline/editor/normalize";
 import type { Payload } from "payload";
 import { relationIds } from "../../access/user";
 import { videoFactsFor } from "../../newsroom/video-facts";
@@ -20,10 +20,9 @@ import { PublicSnapshotError } from "./errors";
 import { PreparedMediaCatalog } from "./media";
 import { hasLiveCoverage } from "../../domain/live-coverage";
 import { collectLiveCoverage, liveUpdatePeople, readLivePlans, readLiveUpdates, type LiveBylinePerson } from "./live";
-import { collectPolls } from "./polls";
 import { activePlacements } from "../../front-page/server";
 
-type Datasets = PublicBuildSnapshotV3["datasets"];
+type Datasets = PublicBuildSnapshotV4["datasets"];
 type StoryFacts = Omit<PublicStorySnapshot, "body">;
 const ids = (value: unknown) => [...new Set(relationIds(value).map(Number))];
 const term = (row: Datasets["sections"][number], prefix: string): PublicTerm => ({ key: `${prefix}-${row.id}`, name: row.name, href: row.href });
@@ -82,7 +81,7 @@ function contentLosingIssues(issues: NormalizeIssue[]): string[] {
   });
 }
 
-export async function collectPublicSnapshot(payload: Payload, options: { revision: number; now?: () => Date; asOf?: Date; afterRead?: () => Promise<void> }): Promise<PublicBuildSnapshotV3> {
+export async function collectPublicSnapshot(payload: Payload, options: { revision: number; now?: () => Date; asOf?: Date; afterRead?: () => Promise<void> }): Promise<PublicBuildSnapshotV4> {
   const { revision } = options;
   const now = options.now?.() ?? new Date();
   const [publicationRow, sectionRows, topicRows, storyRows, pages, events, redirectRows] = await Promise.all([
@@ -99,16 +98,14 @@ export async function collectPublicSnapshot(payload: Payload, options: { revisio
   const hiddenSections = new Set(sectionRows.docs.filter((row) => row.hidden).map((row) => row.id));
   const rows = storyRows.filter((row) => !hiddenSections.has(id(row.section) ?? -1));
   const storyIds = rows.map((row) => row.id);
-  const pollIds = [...new Set(rows.flatMap((row) => row.contentFormat === "legacy-html" ? [] : collectReferenceIds(row.body).polls.map(Number)))];
   const liveSettings = await readLivePlans(payload, storyIds);
   const liveUpdates = await readLiveUpdates(payload, rows.filter((row) => hasLiveCoverage(liveSettings.get(row.id))).map(({ id }) => id));
   // A live update's byline is its author's linked Person: credited like an article contributor, so they are projected.
   const liveCredits = await liveUpdatePeople(payload, liveUpdates);
-  const [people, corrections, collections, polls, videoFacts] = await Promise.all([
+  const [people, corrections, collections, videoFacts] = await Promise.all([
     collectPeople(payload, new Set([...rows.flatMap((row) => ids(row.contributors)), ...liveCredits.values()])),
     collectCorrections(payload, storyIds, options.asOf ?? now),
     collectCollections(payload, new Set(storyIds)),
-    collectPolls(payload, pollIds, options.asOf ?? now),
     videoFactsFor(payload, rows.flatMap((row) => { const videoId = row.format === "video" ? parseYouTubeVideoId(row.video?.url) : null; return videoId ? [videoId] : []; }))
   ]);
   await options.afterRead?.();
@@ -135,7 +132,7 @@ export async function collectPublicSnapshot(payload: Payload, options: { revisio
     if (row.contentFormat !== "legacy-html") for (const mediaId of collectMediaIds(row.body)) mediaRef(Number(mediaId), `the body of Story ${row.id}`, "any");
   }
   for (const person of people) mediaRef(person.portrait, `the portrait of Person ${person.id}`, "image");
-  for (const collection of collections) mediaRef(collection.artwork, `the artwork of Collection ${collection.id}`, "image");
+  for (const collection of collections) mediaRef(collection.artwork, `the artwork of Project ${collection.id}`, "image");
   const updatesByStory = new Map<number, typeof liveUpdates>();
   for (const row of liveUpdates) {
     const storyId = id(row.story);
@@ -165,7 +162,6 @@ export async function collectPublicSnapshot(payload: Payload, options: { revisio
           const story = facts.get(Number(id));
           return story && story.id !== row.id ? snapshotStoryReference(story) : null;
         },
-        poll: (id) => polls.get(Number(id)),
         event: (id) => eventById.get(Number(id)) ?? null,
         // Absent from the section (never published, draft-only, deleted, invalid) resolves to null: a blocking issue.
         dataProject: (id) => (dataProjectIds.has(Number(id)) ? { id } : null),
@@ -187,7 +183,7 @@ export async function collectPublicSnapshot(payload: Payload, options: { revisio
   // Retain historical redirects while a target is offline (unpublish, trash), but
   // don't deploy a rule that would send readers to a missing public document.
   const redirects = collapseRedirects(redirectRows.docs).filter((row) => paths.has(row.to)).map(({ id, from, to }) => ({ id, from, to, status: 301 as const }));
-  const datasets: Datasets = { stories, people, sections, topics, pages, corrections, collections, events, polls: [...polls.values()], media: catalog.records(), redirects };
+  const datasets: Datasets = { stories, people, sections, topics, pages, corrections, collections, events, media: catalog.records(), redirects };
   // The active Front Page placements only (never drafts or schedules). A pinned Story that is no longer
   // published is left out, so its slot falls back to automatic instead of failing the public build.
   const active = await activePlacements(payload);
@@ -197,7 +193,7 @@ export async function collectPublicSnapshot(payload: Payload, options: { revisio
     counts: Object.fromEntries(Object.entries(datasets).map(([key, rows]) => [key, rows.length])),
     ...(active && Object.keys(placements).length ? { frontPage: { placements, activatedAt: active.activatedAt } } : {}), data };
   try {
-    return validatePublicBuildSnapshotV3(snapshot, { interactive, tracker, dataPresentation: dataPresentationDescriptor });
+    return validatePublicBuildSnapshotV4(snapshot, { interactive, tracker, dataPresentation: dataPresentationDescriptor });
   } catch (error) {
     throw new PublicSnapshotError("invalid-projection", (error as Error).message);
   }

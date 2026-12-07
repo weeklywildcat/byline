@@ -21,7 +21,7 @@ import { StoryContextMenu } from "../../planning/StoryActionsMenu";
 import { StoryHoverCard } from "../../story/StoryHoverCard";
 import { productionSignal, StoryTitleButton, WorkflowBadge, workflowBadgeSpec } from "../../story/story-parts";
 import { publishDate, type DeskStage } from "../desk-model";
-import { dayDistance, exactDate, shortDateTime, type AgendaCategory, type AgendaEvent, type WeekAgenda } from "../newsroom-model";
+import { dayDistance, exactDate, shortDateTime, type AgendaCategory, type AgendaEvent, type HomeNewsroomDesk, type WeekAgenda } from "../newsroom-model";
 
 /* ------------------------------------------------------------- card frame */
 
@@ -163,6 +163,42 @@ export function DeskStages({ stages, stageHref }: { stages: DeskStage[]; stageHr
         })}
       </TableBody>
     </Table>
+  </div>;
+}
+
+/* ------------------------------------------------------- newsroom block */
+
+const NEWSROOM_LISTS = [
+  { key: "overdue", label: "Overdue", empty: "Nothing is overdue." },
+  { key: "unassigned", label: "Unassigned", empty: "Everything open has someone on it." },
+  { key: "blocked", label: "Blocked", empty: "Nothing is blocked." },
+  { key: "review", label: "Awaiting review", empty: "Nothing is waiting on a decision." }
+] as const satisfies ReadonlyArray<{ key: keyof HomeNewsroomDesk["lists"]; label: string; empty: string }>;
+
+/**
+ * The editor's view across the newsroom: overdue, unassigned, blocked and
+ * waiting work, the few most urgent of each, every row and heading a link
+ * into the host's Assignments. Facts, not scores: no totals beyond each
+ * list's own count.
+ */
+export function NewsroomAttention({ desk, timezone }: { desk: HomeNewsroomDesk; timezone: string }) {
+  return <div className="grid grid-cols-1 @min-[640px]/home:grid-cols-2 @min-[1100px]/home:grid-cols-4">
+    {NEWSROOM_LISTS.map((list) => {
+      const entry = desk.lists[list.key];
+      return <section key={list.key} aria-label={list.label} data-home-newsroom={list.key} className="min-w-0 border-border/50 border-b @min-[640px]/home:odd:border-r @min-[1100px]/home:border-r @min-[1100px]/home:last:border-r-0 @min-[1100px]/home:border-b-0">
+        <h3 className="flex items-center gap-2 px-4.5 pt-3.5 pb-1.5 text-xs font-semibold text-foreground/80">
+          <a href={entry.href} className="hover:underline">{list.label}</a>
+          <Badge variant={entry.count && list.key !== "review" ? "outline" : "secondary"} className={cn("h-4 min-w-4 px-1.5 text-[11px] tabular-nums", entry.count && list.key !== "review" && "border-warning/30 bg-warning/10 text-warning")}>{entry.count}</Badge>
+        </h3>
+        {entry.items.length ? <ul className="flex flex-col pb-2">
+          {entry.items.map((item) => <li key={item.id}><a href={item.href} className="flex min-w-0 flex-col gap-0.5 px-4.5 py-1.5 hover:bg-muted/50 any-pointer-coarse:min-h-11">
+            <span className="truncate text-sm font-medium">{item.title}</span>
+            <span className="flex min-w-0 gap-2 text-xs text-muted-foreground"><span className="truncate">{item.detail}</span>{item.due ? <span className={cn("shrink-0 tabular-nums", item.urgent && "text-destructive")}>{shortDateTime(item.due, timezone)}</span> : null}</span>
+          </a></li>)}
+          {entry.count > entry.items.length ? <li><a href={entry.href} className="block px-4.5 py-1.5 text-xs font-medium text-primary hover:underline">{entry.count - entry.items.length} more</a></li> : null}
+        </ul> : <Quiet>{list.empty}</Quiet>}
+      </section>;
+    })}
   </div>;
 }
 

@@ -45,6 +45,10 @@ export function createPayloadCollectionApi(api: string): CollectionApi {
     reuseResource: (id, resourceId) => request(`${base}/${id}/resources`, "POST", { resourceId }),
     unlinkResource: (id, resourceId) => request(`${base}/${id}/resources/${resourceId}`, "DELETE"),
     setResourceStories: (id, resource, storyIds) => request(`${base}/${id}/resources/${resource.id}/stories`, "PUT", { storyIds }),
+    saveMilestone: (id, input, milestoneId) =>
+      milestoneId ? request<CollectionDetail>(`${base}/${id}/milestones/${milestoneId}`, "PATCH", input) : request<CollectionDetail>(`${base}/${id}/milestones`, "POST", input),
+    removeMilestone: (id, milestoneId) => request<CollectionDetail>(`${base}/${id}/milestones/${milestoneId}`, "DELETE"),
+    addDecision: (id, text) => request<CollectionDetail>(`${base}/${id}/decisions`, "POST", { text }),
     story: (storyId) => request<StoryCollections>(`/stories/${storyId}/collections`)
   };
 }

@@ -11,7 +11,7 @@ import type { BylinePublicationConfig } from "@byline/core";
  * configuration; it is never an editorial field.
  */
 export const WEEKLY_WILDCAT_PUBLICATION: BylinePublicationConfig = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   revision: 0,
   identity: {
     name: "Weekly Wildcat",
@@ -59,7 +59,6 @@ export const WEEKLY_WILDCAT_PUBLICATION: BylinePublicationConfig = {
     { label: "Sports", url: "/category/sports/", locations: ["header"], feature: "sports" },
     { label: "Opinion", url: "/category/opinion/", locations: ["header"] },
     { label: "Features", url: "/category/features/", locations: ["header"] },
-    { label: "The Prowler", url: "/the-prowler/", locations: ["header"] },
     { label: "News", url: "/category/news/", locations: ["footer"], group: "Columns" },
     { label: "Features", url: "/category/features/", locations: ["footer"], group: "Columns" },
     { label: "Opinion", url: "/category/opinion/", locations: ["footer"], group: "Columns" },
@@ -80,7 +79,7 @@ export const WEEKLY_WILDCAT_PUBLICATION: BylinePublicationConfig = {
     { service: "instagram", label: "Instagram", url: "https://www.instagram.com/theweeklywildcat" },
     { service: "tiktok", label: "TikTok", url: "https://www.tiktok.com/@weeklywildcat" }
   ],
-  features: { sports: true, events: true, polls: true, newsletter: true, discord: true },
+  features: { sports: true, events: true, newsletter: true, discord: true },
   licensing: {
     copyrightNotice: "© Weekly Wildcat",
     imageLicenseUrl: "/image-license/",
@@ -90,5 +89,7 @@ export const WEEKLY_WILDCAT_PUBLICATION: BylinePublicationConfig = {
     defaultTitle: "Weekly Wildcat",
     defaultDescription: "Student journalism from the Weekly Wildcat newsroom in Ninety Six, South Carolina.",
     organizationType: "NewsMediaOrganization"
-  }
+  },
+  // Measurement is a newsroom decision (Site → Analytics); nothing is installed until one is published.
+  analytics: null
 };

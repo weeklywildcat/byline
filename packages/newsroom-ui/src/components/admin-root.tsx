@@ -1,3 +1,5 @@
+"use client";
+
 import { useState, type ReactNode } from "react";
 import { Toaster } from "sonner";
 import { AdminPortalContext } from "../lib/portal";
