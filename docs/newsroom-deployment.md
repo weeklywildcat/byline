@@ -12,16 +12,20 @@ Verify the root redirects to the newsroom login and staff can reach Byline Home 
 
 ## Immutable production image
 
-Every successful push to `main` builds the production newsroom once in GitHub Actions and publishes the resulting image to GitHub Container Registry:
+Every push to `main` builds the production newsroom once in GitHub Actions. The image build runs concurrently with unit tests, three isolated PostgreSQL integration shards, migration/snapshot parity, and public-site validation. The build job smoke-tests the actual runtime image (migrations, publication status, and HTTP startup), then uploads a run-specific candidate tag. Only after all validation jobs succeed does the final newsroom gate promote that exact image digest to the deployable commit tag in GitHub Container Registry:
 
 ```text
 ghcr.io/weeklywildcat/byline-newsroom:<full-git-sha>
 ghcr.io/weeklywildcat/byline-newsroom:main
 ```
 
-Deployments always pull the full commit SHA. The `main` tag is only a convenient pointer for humans.
+Deployments always pull the full commit SHA. The `main` tag is only a convenient pointer for humans. Candidate tags are never used for production; a failed, cancelled or superseded validation cannot promote its candidate. Pull requests build and test locally on the runner, without registry writes.
 
-The image is built from `apps/newsroom/Dockerfile`. It installs the monorepo dependencies, compiles the Next/Payload production server against CI's throwaway PostgreSQL service, and stores the finished build in:
+The final newsroom check remains named **Newsroom (Payload + PostgreSQL)** for branch protection. Individual integration files still run serially within each shard, using the existing test databases and temporary media directories, while matrix runners operate independently. The production Next build is the mandatory newsroom TypeScript check, including generated route types. Snapshot parity and public browser tests use the version-matched Playwright container to avoid reinstalling OS dependencies on every run; update its two image tags when updating the locked Playwright version.
+
+The image is built from `apps/newsroom/Dockerfile`. The builder installs the monorepo dependencies and compiles the Next/Payload production server against CI's throwaway PostgreSQL service. The runtime stage installs only the newsroom production dependency tree, retains the Payload source and operational scripts, and copies in the finished build. Next.js standalone output is not used because the same image serves the Payload CLI and all workers.
+
+Docker layer caching preserves dependency installs. Turbopack's build cache is restored separately into a BuildKit cache mount keyed by dependency lockfile and Dockerfile, and is not included in the runtime image. Cache misses remain valid cold builds. Compiled output lives in:
 
 ```text
 /app/apps/newsroom/.byline-prebuilt-next
@@ -127,6 +131,8 @@ Run it from a clean `main` checkout on the production host. The command:
 9. recreates the web process and workers;
 10. performs an HTTP health check against `/admin`; and
 11. verifies the publication worker still has a configured public deploy hook and can report snapshot status.
+
+The script prints elapsed seconds for the checkout update, preflight, image pull/verification, migrations, service recreation and health/publication checks. Use these timings to separate CI image availability from host deployment latency. If the image for a new commit is not yet available, wait for the final newsroom gate to succeed and retry.
 
 The production host does **not** run `npm ci`, `docker build`, or `next build` during a normal deployment.
 

@@ -8,6 +8,18 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
+# A newer push supersedes an in-flight release; do not promote stale candidates.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEWSROOM_IMAGE: ghcr.io/weeklywildcat/byline-newsroom
+
 jobs:
   cloudflare-scoped-build:
     name: Cloudflare scoped install and Astro build
@@ -44,15 +56,29 @@ jobs:
           test ! -d node_modules/payload
           test -s apps/web/out/_byline/manifest.json
 
-  newsroom:
-    name: Newsroom (Payload + PostgreSQL)
+  newsroom-unit:
+    name: Newsroom unit tests
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    concurrency:
-      group: newsroom-${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: true
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      # The production Next build checks the complete newsroom tsconfig,
+      # including generated route types and tests. Do not typecheck twice.
+      - run: npm run test:newsroom
+
+  newsroom-integration:
+    name: Newsroom PostgreSQL integration (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       postgres:
         image: postgres:17-alpine
@@ -68,41 +94,114 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Access-control and storage integration tests
+        env:
+          BYLINE_TEST_DATABASE_URL: postgres://byline:byline@localhost:5432/byline_newsroom_test
+        # Each matrix runner gets its own PostgreSQL service and temporary
+        # media directories. Keep fileParallelism disabled within each shard.
+        run: npm run test:integration --workspace @byline/newsroom -- --shard=${{ matrix.shard }}/3
+
+  newsroom-parity:
+    name: Newsroom migrations and snapshot parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Match the @playwright/test version in package-lock.json. Browsers and
+    # system packages are already installed, avoiding apt mirror delays.
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      options: --ipc=host
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: byline
+          POSTGRES_PASSWORD: byline
+          POSTGRES_DB: byline_newsroom_migrations
+        options: >-
+          --health-cmd "pg_isready -U byline -d byline_newsroom_migrations"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Committed migrations apply to an empty database and match the config
+        env:
+          DATABASE_URL: postgres://byline:byline@postgres:5432/byline_newsroom_migrations
+          PAYLOAD_SECRET: ci-migration-check-secret-0123456789abcdef
+        run: npm run migrate:check --workspace @byline/newsroom
+      - name: Verify Payload snapshot acquisition, media, and static export
+        env:
+          DATABASE_URL: postgres://byline:byline@postgres:5432/byline_newsroom_migrations
+          PAYLOAD_SECRET: ci-snapshot-parity-secret-0123456789abcdef
+          BYLINE_DB_PUSH: "0"
+          BYLINE_MEDIA_LOCAL_DIR: ${{ runner.temp }}/parity-originals
+          BYLINE_PUBLICATION_MEDIA_DIR: ${{ runner.temp }}/parity-publication
+        run: npm run payload --workspace @byline/newsroom -- run scripts/payload-snapshot-parity.ts "${{ runner.temp }}/parity"
+
+  newsroom-image:
+    name: Build and smoke-test newsroom image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.candidate.outputs.digest }}
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: byline
+          POSTGRES_PASSWORD: byline
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U byline"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        id: buildx
+        uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-flags: --allow-insecure-entitlement network.host
 
       - name: Validate production newsroom Dockerfile
         run: docker build --check -f apps/newsroom/Dockerfile .
 
-      - name: Install workspace dependencies
-        run: npm ci
-
-      - name: Typecheck and unit-test the newsroom
-        run: npm run typecheck:newsroom && npm run test:newsroom
-
-      - name: Access-control and storage integration tests against PostgreSQL
-        env:
-          BYLINE_TEST_DATABASE_URL: postgres://byline:byline@localhost:5432/byline_newsroom_test
-        run: npm run test:newsroom:integration
-
-      - name: Committed migrations apply to an empty database and match the config
-        env:
-          DATABASE_URL: postgres://byline:byline@localhost:5432/byline_newsroom_migrations
-          PAYLOAD_SECRET: ci-migration-check-secret-0123456789abcdef
-        run: |
-          PGPASSWORD=byline psql -h localhost -U byline -d postgres -c "CREATE DATABASE byline_newsroom_migrations"
-          npm run migrate:check --workspace @byline/newsroom
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+      - name: Restore Turbopack compiler cache
+        id: turbopack
+        uses: actions/cache@v4
         with:
-          buildkitd-flags: --allow-insecure-entitlement network.host
+          path: ${{ runner.temp }}/byline-turbopack
+          key: byline-turbopack-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'apps/newsroom/Dockerfile') }}-${{ github.sha }}
+          restore-keys: |
+            byline-turbopack-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'apps/newsroom/Dockerfile') }}-
+
+      # GHA's BuildKit layer cache does not export RUN cache mounts.
+      # Keep the compiler cache outside the Docker build context and image.
+      - name: Restore and save BuildKit compiler cache mount
+        uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          cache-map: |
+            {"${{ runner.temp }}/byline-turbopack": "/app/apps/newsroom/.byline-prebuilt-next/cache/turbopack"}
+          scratch-dir: ${{ runner.temp }}/byline-cache-dance
+          skip-extraction: ${{ steps.turbopack.outputs.cache-hit }}
 
       - name: Build the deployable newsroom image
         env:
@@ -122,27 +221,10 @@ jobs:
             byline_build_database_url=BYLINE_IMAGE_BUILD_DATABASE_URL
             byline_build_payload_secret=BYLINE_IMAGE_BUILD_PAYLOAD_SECRET
           cache-from: type=gha,scope=newsroom-production-image
-          cache-to: type=gha,mode=max,scope=newsroom-production-image
+          cache-to: type=gha,mode=max,scope=newsroom-production-image,ignore-error=true
 
-      - name: Verify the deployable image
-        run: |
-          test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' byline-newsroom:ci)" = "$GITHUB_SHA"
-          docker run --rm --entrypoint sh byline-newsroom:ci -lc '
-            test "$BYLINE_NEXT_DIST_DIR" = ".byline-prebuilt-next"
-            test -s /app/apps/newsroom/.byline-prebuilt-next/BUILD_ID
-          '
-
-      - name: Install Chromium for Payload snapshot parity
-        run: npx playwright install --with-deps chromium
-
-      - name: Verify Payload snapshot acquisition, media, and static export
-        env:
-          DATABASE_URL: postgres://byline:byline@localhost:5432/byline_newsroom_migrations
-          PAYLOAD_SECRET: ci-snapshot-parity-secret-0123456789abcdef
-          BYLINE_DB_PUSH: "0"
-          BYLINE_MEDIA_LOCAL_DIR: ${{ runner.temp }}/parity-originals
-          BYLINE_PUBLICATION_MEDIA_DIR: ${{ runner.temp }}/parity-publication
-        run: npm run payload --workspace @byline/newsroom -- run scripts/payload-snapshot-parity.ts "${{ runner.temp }}/parity"
+      - name: Verify the production runtime
+        run: bash scripts/verify-newsroom-image.sh byline-newsroom:ci "$GITHUB_SHA"
 
       - name: Log in to GitHub Container Registry
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -152,20 +234,64 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish immutable newsroom image
+      - name: Push verified candidate (not deployable yet)
+        id: candidate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          candidate="$NEWSROOM_IMAGE:candidate-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker tag byline-newsroom:ci "$candidate"
+          docker push "$candidate"
+          digest="$(docker buildx imagetools inspect "$candidate" --format '{{.Manifest.Digest}}')"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  # Preserve the existing required newsroom check name. No candidate has the
+  # commit SHA tag that deploy-newsroom.sh expects until all gates succeed.
+  newsroom:
+    name: Newsroom (Payload + PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [newsroom-unit, newsroom-integration, newsroom-parity, newsroom-image, validate, cloudflare-scoped-build]
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Require every validation job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote the tested image digest
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
-          IMAGE: ghcr.io/weeklywildcat/byline-newsroom
+          DIGEST: ${{ needs.newsroom-image.outputs.digest }}
         run: |
-          docker tag byline-newsroom:ci "$IMAGE:$GITHUB_SHA"
-          docker tag byline-newsroom:ci "$IMAGE:main"
-          docker push "$IMAGE:$GITHUB_SHA"
-          docker push "$IMAGE:main"
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          # Never rebuild or transfer layers here. Preserve the exact manifest.
+          docker buildx imagetools create --prefer-index=false \
+            --tag "$NEWSROOM_IMAGE:$GITHUB_SHA" "$NEWSROOM_IMAGE@$DIGEST"
+          test "$(docker buildx imagetools inspect "$NEWSROOM_IMAGE:$GITHUB_SHA" --format '{{.Manifest.Digest}}')" = "$DIGEST"
+          # main is just a convenience pointer; don't move it backwards.
+          head="$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)"
+          if [[ "$head" == "$GITHUB_SHA" ]]; then
+            docker buildx imagetools create --prefer-index=false \
+              --tag "$NEWSROOM_IMAGE:main" "$NEWSROOM_IMAGE@$DIGEST"
+          fi
 
   validate:
     name: Shared contracts and public site
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      options: --ipc=host
 
     steps:
       - name: Check out repository
@@ -178,7 +304,7 @@ jobs:
           cache: npm
 
       - name: Install workspace dependencies
-        run: npm ci
+        run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Typecheck public and shared packages
         run: npm run typecheck:packages && npm run typecheck:frontend
@@ -193,9 +319,6 @@ jobs:
           BYLINE_BUILD_TOKEN: BYLINE_TEST_SECRET_DO_NOT_EXPORT
           BYLINE_DEPLOY_HOOK_URL: BYLINE_TEST_SECRET_DO_NOT_EXPORT
         run: npm run build:frontend
-
-      - name: Install Chromium for public Astro browser tests
-        run: npx playwright install --with-deps chromium
 
       - name: Run public Astro browser tests
         env:
