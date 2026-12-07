@@ -35,7 +35,7 @@ export const NOTIFICATION_LABELS: Record<NotificationKind, { label: string; desc
   frontPageFailures: { label: "Front Page failures", description: "Editors only: a scheduled homepage change could not be activated." },
   reviewComplete: { label: "Review complete", description: "A story you wrote finished review and is ready." },
   reviewRouting: { label: "Review routing problems", description: "Editors only: a story could not be sent for review because no reviewer was found." },
-  taskAssignments: { label: "Task assignments", description: "Someone else assigns you a task, on a story, a Collection or the newsroom." }
+  taskAssignments: { label: "Task assignments", description: "Someone else assigns you a task, on a story, a Project or the newsroom." }
 };
 
 export type NotificationChannel = "inApp" | "email";

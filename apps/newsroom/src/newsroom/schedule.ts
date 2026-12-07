@@ -120,7 +120,7 @@ function taskDeadline(people: People, row: Task, titles: Map<number, string>, co
     id: row.id,
     collectionId,
     storyId: Number.isSafeInteger(storyId) && storyId > 0 ? storyId : null,
-    storyTitle: titles.get(storyId) ?? (collectionId ? (collections.get(collectionId) ?? "Collection") : ""),
+    storyTitle: titles.get(storyId) ?? (collectionId ? (collections.get(collectionId) ?? "Project") : ""),
     title: row.title,
     dueAt: row.due!,
     assignee: assignee === undefined ? null : userPerson(people, assignee)

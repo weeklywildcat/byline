@@ -79,6 +79,14 @@ import { workload } from "./workload";
 import { assignmentsPayload, runAssignmentAction } from "../assignments/server";
 import { acknowledgeChange, createPlan, deletePlan, forwardPlanning, forwardRange, plannedEventDetail, updatePlan } from "../forward-planning/server";
 import { feedResponse, feedStatus, revokeFeed, rotateFeed } from "../forward-planning/feeds";
+import { addDecision, removeMilestone, saveMilestone, type MilestoneInput } from "../projects/records";
+
+/** A Payload array row id (24 hex characters), never anything else. */
+function milestoneParam(req: PayloadRequest): string {
+  const value = String(req.routeParams?.milestoneId ?? "");
+  if (!/^[a-f0-9]{24}$/.test(value)) throw new APIError("That milestone doesn't exist.", 404);
+  return value;
+}
 import { activateYear, discardYear, planYear, previewRollover, yearsOverview } from "./school-years";
 import type { AssignmentInput } from "../domain/role-admin";
 import { addReviewComment, cancelOpenRun, changeReviewComment, claimReview, decideReview, reviewState, submitForReview, submittedVersion } from "./review";
@@ -509,7 +517,7 @@ async function createCollectionStory(ctx: ScreenContext, req: PayloadRequest) {
   try {
     await addStory(ctx, id, created.story.id);
   } catch {
-    return { ...created, template: { ...created.template, errors: [...created.template.errors, "The story was created but couldn't be added to the Collection. Add it from the Collection's Stories."] } };
+    return { ...created, template: { ...created.template, errors: [...created.template.errors, "The story was created but couldn't be added to the Project. Add it from the Project's Stories."] } };
   }
   return created;
 }
@@ -528,6 +536,11 @@ const collectionEndpoints: Endpoint[] = [
   { path: "/byline/collections/:id/stories/:storyId", method: "delete", handler: handle((ctx, req) => removeStory(ctx, idParam(req), idParam(req, "storyId"))) },
   { path: "/byline/collections/:id/members", method: "post", handler: handle(async (ctx, req) => setMember(ctx, idParam(req), Number((await body<{ userId?: number }>(req)).userId), true)) },
   { path: "/byline/collections/:id/members/:userId", method: "delete", handler: handle((ctx, req) => setMember(ctx, idParam(req), idParam(req, "userId"), false)) },
+  // Project milestones and decisions (docs/newsroom-coordination.md#phase-3).
+  { path: "/byline/collections/:id/milestones", method: "post", handler: handle(async (ctx, req) => { await saveMilestone(ctx, idParam(req), null, await body<MilestoneInput>(req)); return collectionDetail(ctx, idParam(req)); }) },
+  { path: "/byline/collections/:id/milestones/:milestoneId", method: "patch", handler: handle(async (ctx, req) => { await saveMilestone(ctx, idParam(req), milestoneParam(req), await body<MilestoneInput>(req)); return collectionDetail(ctx, idParam(req)); }) },
+  { path: "/byline/collections/:id/milestones/:milestoneId", method: "delete", handler: handle(async (ctx, req) => { await removeMilestone(ctx, idParam(req), milestoneParam(req)); return collectionDetail(ctx, idParam(req)); }) },
+  { path: "/byline/collections/:id/decisions", method: "post", handler: handle(async (ctx, req) => { await addDecision(ctx, idParam(req), (await body<{ text?: unknown }>(req)).text); return collectionDetail(ctx, idParam(req)); }) },
   { path: "/byline/collections/:id/interviews", method: "post", handler: handle(async (ctx, req) => saveInterview(ctx, idParam(req), await body<InterviewInput>(req), null)) },
   { path: "/byline/collections/:id/interviews/:interviewId", method: "patch", handler: handle(async (ctx, req) => saveInterview(ctx, idParam(req), await body<InterviewInput>(req), idParam(req, "interviewId"))) },
   { path: "/byline/collections/:id/resources", method: "post", handler: handle(async (ctx, req) => {

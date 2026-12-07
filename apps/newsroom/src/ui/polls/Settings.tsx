@@ -80,10 +80,10 @@ export function PollSettings({ data }: { data: SurveyDetail }) {
         </FieldGroup>
       </Section>
 
-      <Section title="Linked coverage" description="The Story or Collection this poll is for. It shows there for people who can see the poll; results are never published automatically.">
+      <Section title="Linked coverage" description="The Story or Project this poll is for. It shows there for people who can see the poll; results are never published automatically.">
         <FieldGroup>
           <LinkPicker kind="stories" label="Story" chosen={survey.linkedStory} onChange={(id) => save.mutate({ linkedStory: id })} />
-          <LinkPicker kind="collections" label="Collection" chosen={survey.linkedCollection} onChange={(id) => save.mutate({ linkedCollection: id })} />
+          <LinkPicker kind="collections" label="Project" chosen={survey.linkedCollection} onChange={(id) => save.mutate({ linkedCollection: id })} />
         </FieldGroup>
       </Section>
 

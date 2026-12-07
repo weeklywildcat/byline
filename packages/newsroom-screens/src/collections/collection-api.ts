@@ -9,6 +9,7 @@ import type {
   CollectionListQuery,
   Interview,
   InterviewInput,
+  MilestoneInput,
   ResourceInput,
   SharedResource,
   StoryCollections,
@@ -56,6 +57,11 @@ export type CollectionApi = {
     resource: SharedResource,
     storyIds: number[],
   ) => Promise<unknown>;
+  /** Adds a milestone (no id) or changes one; answers with the whole detail. Absent: milestones are read-only. */
+  saveMilestone?: (id: number, input: MilestoneInput, milestoneId?: string) => Promise<CollectionDetail>;
+  removeMilestone?: (id: number, milestoneId: string) => Promise<CollectionDetail>;
+  /** Appends to the decision log; earlier decisions never change. */
+  addDecision?: (id: number, text: string) => Promise<CollectionDetail>;
   /** A story's Collections, interviews and resources (Story Peek, the Story workspace). */
   story: (storyId: number) => Promise<StoryCollections>;
 };

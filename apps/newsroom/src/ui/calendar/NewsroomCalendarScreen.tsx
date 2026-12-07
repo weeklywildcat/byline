@@ -129,7 +129,7 @@ function CalendarBody({ fetchers, currentUserId, admin }: { fetchers: Fetchers; 
       {collectionId ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm" data-byline-calendar-scope="">
           <span>
-            Showing <a className="font-medium underline" href={collectionLinks.href?.(collectionId)} onClick={(event) => { if (!collectionLinks.open || event.metaKey || event.ctrlKey) return; event.preventDefault(); collectionLinks.open(collectionId); }}>{scoped.data?.collection.name ?? "one Collection"}</a>: its stories, shared interviews and tasks.
+            Showing <a className="font-medium underline" href={collectionLinks.href?.(collectionId)} onClick={(event) => { if (!collectionLinks.open || event.metaKey || event.ctrlKey) return; event.preventDefault(); collectionLinks.open(collectionId); }}>{scoped.data?.collection.name ?? "one Project"}</a>: its stories, shared interviews and tasks.
           </span>
           <Button variant="ghost" size="sm" onClick={() => navigate(`${admin}/calendar`)}>Show the whole newsroom</Button>
         </div>

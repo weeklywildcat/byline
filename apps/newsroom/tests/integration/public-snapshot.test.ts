@@ -252,7 +252,7 @@ describe("public revision", () => {
     expect(await rev()).toBe(before + 2);
 
     before = await rev();
-    const collection = await payload.create({ collection: "collections", data: { name: "Budget season", brief: "SENTINEL-COLLECTION-BRIEF", stories: [story] } as never, context: { bylineSystem: true } });
+    const collection = await payload.create({ collection: "collections", data: { name: "Budget season", brief: "SENTINEL-COLLECTION-BRIEF", stories: [story], milestones: [{ label: "SENTINEL-MILESTONE", day: "2026-12-20" }], decisions: [{ text: "SENTINEL-DECISION", decidedAt: new Date().toISOString() }] } as never, context: { bylineSystem: true } });
     expect(await rev()).toBe(before);
     await payload.update({ collection: "collections", id: collection.id, data: { publicPresentation: { enabled: true, title: "Budget season", slug: "budget-season" } }, context: { bylineSystem: true } });
     expect(await rev()).toBe(before + 1);
@@ -410,7 +410,7 @@ describe("the projection", () => {
 
   it("contains no private newsroom data", () => {
     const json = JSON.stringify(snap);
-    for (const sentinel of ["SENTINEL-PRIVATE-EVENT", "SENTINEL-PLAN-NOTES", "SENTINEL-STORY-BRIEF", "SENTINEL-SOURCE-NOTES", "SENTINEL-TASK-TITLE", "SENTINEL-APPOINTMENT-NOTES", "SENTINEL-PRODUCTION-NOTES", "SENTINEL-COLLECTION-BRIEF", "SENTINEL-INTERVIEW-CONTACT", "SENTINEL-RESOURCE", "sentinel-resource", "snapshot-editor@example.test", "SENTINEL-GOOGLE-SUBJECT", TOKEN, "/api/media/file/", process.env.BYLINE_MEDIA_LOCAL_DIR!, process.env.BYLINE_PUBLICATION_MEDIA_DIR!, "-640x", "sourceHash", "uploadedBy", "createdBy", "publicationAssets", "legacySource"]) {
+    for (const sentinel of ["SENTINEL-PRIVATE-EVENT", "SENTINEL-PLAN-NOTES", "SENTINEL-MILESTONE", "SENTINEL-DECISION", "SENTINEL-STORY-BRIEF", "SENTINEL-SOURCE-NOTES", "SENTINEL-TASK-TITLE", "SENTINEL-APPOINTMENT-NOTES", "SENTINEL-PRODUCTION-NOTES", "SENTINEL-COLLECTION-BRIEF", "SENTINEL-INTERVIEW-CONTACT", "SENTINEL-RESOURCE", "sentinel-resource", "snapshot-editor@example.test", "SENTINEL-GOOGLE-SUBJECT", TOKEN, "/api/media/file/", process.env.BYLINE_MEDIA_LOCAL_DIR!, process.env.BYLINE_PUBLICATION_MEDIA_DIR!, "-640x", "sourceHash", "uploadedBy", "createdBy", "publicationAssets", "legacySource"]) {
       expect(json, sentinel).not.toContain(sentinel);
     }
     const keys = new Set<string>();

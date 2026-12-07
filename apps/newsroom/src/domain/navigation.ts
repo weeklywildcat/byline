@@ -75,7 +75,7 @@ export const NAVIGATION: readonly NavItem[] = [
   { key: "assignments", label: "Assignments", path: ASSIGNMENTS_PATH, minimumRole: "staff", exact: true },
   { key: "calendar", label: "Calendar", path: CALENDAR_PATH, minimumRole: "staff" },
   { key: "media", label: "Media", path: MEDIA_PATH, minimumRole: "staff" },
-  { key: "collections", label: "Collections", path: COLLECTIONS_PATH, minimumRole: "staff", exact: true },
+  { key: "collections", label: "Projects", path: COLLECTIONS_PATH, minimumRole: "staff", exact: true },
   { key: "data", label: "Data", path: DATA_PATH, minimumRole: "staff", exact: true },
   // Staff see the polls granted to them (fieldwork, results); editors manage every poll. The server decides per poll.
   { key: "polls", label: "Polls", path: POLLS_PATH, minimumRole: "staff", exact: true },
@@ -159,7 +159,7 @@ export type CreateAction = {
 export const CREATE_ACTIONS: readonly CreateAction[] = [
   { kind: "story", label: "Story", minimumRole: "staff" },
   { kind: "task", label: "Task", minimumRole: "staff" },
-  { kind: "collection", label: "Collection", minimumRole: "editor" },
+  { kind: "collection", label: "Project", minimumRole: "editor" },
   { kind: "media", label: "Upload media", minimumRole: "staff" },
   { kind: "poll", label: "Poll", minimumRole: "editor" }
 ];
@@ -187,7 +187,7 @@ export const ADMINISTRATION: readonly NavItem[] = [
   { key: "raw-plans", label: "Story plans", path: "/collections/story-plans", minimumRole: "administrator" },
   { key: "raw-people", label: "People", path: "/collections/people", minimumRole: "administrator" },
   { key: "raw-media", label: "Media", path: "/collections/media", minimumRole: "administrator" },
-  { key: "raw-collections", label: "Collections", path: "/collections/collections", minimumRole: "administrator" },
+  { key: "raw-collections", label: "Projects", path: "/collections/collections", minimumRole: "administrator" },
   { key: "raw-corrections", label: "Corrections", path: "/collections/corrections", minimumRole: "administrator" },
   { key: "raw-redirects", label: "Redirects", path: "/collections/redirects", minimumRole: "administrator" },
   { key: "raw-pages", label: "Pages", path: "/collections/pages", minimumRole: "administrator" },

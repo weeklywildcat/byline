@@ -415,7 +415,7 @@ function InspectorBody({ asset, fetchers, navigator, timezone, guardRef, onClose
           <AlertDialogHeader>
             <AlertDialogTitle>{usageCount ? "This file is still in use" : `Delete ${asset.filename}?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              {usageCount ? "Unlink it from every story, assignment, Collection and profile listed under Uses before deleting it." : "The original and its preview are removed from the newsroom. This can't be undone."}
+              {usageCount ? "Unlink it from every story, assignment, Project and profile listed under Uses before deleting it." : "The original and its preview are removed from the newsroom. This can't be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

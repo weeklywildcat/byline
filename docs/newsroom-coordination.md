@@ -240,13 +240,23 @@ iCalUID, recurrenceId)`.
 
 ### Phase 3 — Projects and editorial meetings
 
+Phase 3a (built) covers the Projects label, the `operations` type, milestones,
+decisions and Activity. Phase 3b is meetings.
+
 - Collections are labelled **Projects** in the newsroom (navigation, Create,
-  copy). The `collections` slug, `/admin/collections`, public coverage and
-  `/coverage/` stay. Collection types gain `operations` for non-editorial work
-  (recruitment, equipment, newsletter launch).
+  copy, Payload's admin labels). The `collections` slug, `/admin/collections`,
+  API paths, public coverage and `/coverage/` stay. Collection types gain
+  `operations` (labelled Operations) for non-editorial work (recruitment,
+  equipment, newsletter launch).
 - Projects gain **milestones** (an array on the Collection: label, date-only
-  day, done) and **decisions** (an append-only array: text, decided by, when),
-  plus an Activity tab built from Story activity and task changes.
+  day, done; the server stamps who reached it and when) and **decisions** (an
+  append-only array: text, decided by, when, all server-set). Both change only
+  through locked endpoints that rewrite the list from the stored row; the
+  Collection hook refuses edits, removals or reordering of earlier decisions
+  from any path. The Activity tab is derived from the Project's tasks,
+  milestones and decisions plus readable member stories' Story activity.
+  `milestonesDue` (`src/projects/records.ts`) is the read the meeting agenda
+  and Home use.
 - **Meetings** (`meetings`, private): date, recurring series key, attendees,
   notes, decisions. The agenda is a read model: open pitches, coverage
   decisions for the next two weeks, overdue and blocked assignments, project

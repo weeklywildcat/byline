@@ -111,17 +111,17 @@ const taskContext: CollectionBeforeChangeHook = async ({ data, originalDoc, oper
   if (req.context?.bylineImport === true) return data;
   if (operation === "create") data.createdBy = requestUser(req)?.id ?? data.createdBy ?? null;
   if (operation === "update" && originalDoc && data.collection !== undefined && relationChanged(data.collection, originalDoc.collection) && req.context?.bylineSystem !== true) {
-    throw new APIError("A task cannot move to another Collection.", 400);
+    throw new APIError("A task cannot move to another Project.", 400);
   }
   const story = relationId(data.story !== undefined ? data.story : originalDoc?.story);
   const collection = relationId(data.collection !== undefined ? data.collection : originalDoc?.collection);
   if (req.context?.bylineSystem === true) return data;
   if (operation === "update" && originalDoc && story === null && collection === null && (relationId(originalDoc.story) !== null || relationId(originalDoc.collection) !== null)) {
-    throw new APIError("A task cannot leave its story or Collection.", 400);
+    throw new APIError("A task cannot leave its story or Project.", 400);
   }
   if (operation === "create" && story !== null && collection !== null) {
     const found = await req.payload.find({ collection: "collections", where: { id: { equals: collection } }, depth: 0, limit: 1, select: { stories: true }, overrideAccess: true, req });
-    if (!relationIds(found.docs[0]?.stories).some((id) => sameId(id, story))) throw new APIError("Add this story to the Collection first.", 400);
+    if (!relationIds(found.docs[0]?.stories).some((id) => sameId(id, story))) throw new APIError("Add this story to the Project first.", 400);
   }
   return data;
 };

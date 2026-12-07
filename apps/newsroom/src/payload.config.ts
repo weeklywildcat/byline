@@ -224,7 +224,7 @@ export default buildConfig({
         media: { Component: "/components/BylineMedia#BylineMedia", path: "/media", meta: { title: "Media" } },
         // Byline Collections: reporting projects, served at exactly /admin/collections by app/(payload)/admin/collections/page.tsx
         // (Payload refuses a custom view there); Payload's raw /collections/<slug> screens are untouched.
-        collections: { Component: "/components/BylineCollections#BylineCollections", path: COLLECTIONS_VIEW_PATH, exact: true, meta: { title: "Collections" } },
+        collections: { Component: "/components/BylineCollections#BylineCollections", path: COLLECTIONS_VIEW_PATH, exact: true, meta: { title: "Projects" } },
         people: { Component: "/components/BylinePeople#BylinePeople", path: "/people", exact: true, meta: { title: "People" } },
         // Byline Data: Datasets (the facts) and Projects (what readers see). Raw Data collections stay administrator fallback.
         data: { Component: "/components/BylineData#BylineData", path: DATA_PATH, exact: true, meta: { title: "Data" } },

@@ -836,7 +836,7 @@ export interface DonationWaitlist {
 export interface Collection {
   id: number;
   name: string;
-  type: 'event' | 'ongoing' | 'series' | 'project' | 'other';
+  type: 'event' | 'ongoing' | 'series' | 'project' | 'operations' | 'other';
   status: 'planning' | 'active' | 'wrapping-up' | 'archived';
   /**
    * Private: what we're covering, why it matters, the angles, what's missing.
@@ -847,11 +847,38 @@ export interface Collection {
   startDate?: string | null;
   endDate?: string | null;
   /**
-   * Membership. A story's Collections are derived from here.
+   * Membership. A story's Projects are derived from here.
    */
   stories?: (number | Story)[] | null;
   /**
-   * Optional. A Collection is newsroom-only until an editor presents it as public coverage or a series.
+   * Dated checkpoints (calendar days). Reaching one records who and when.
+   */
+  milestones?:
+    | {
+        label: string;
+        day: string;
+        done?: boolean | null;
+        doneAt?: string | null;
+        doneBy?: (number | null) | User;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Append-only. Earlier decisions can't be edited or removed.
+   */
+  decisions?:
+    | {
+        text: string;
+        decidedBy?: (number | null) | User;
+        /**
+         * Set by the server.
+         */
+        decidedAt?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Optional. A Project is newsroom-only until an editor presents it as public coverage or a series.
    */
   publicPresentation?: {
     enabled?: boolean | null;
@@ -2381,6 +2408,24 @@ export interface CollectionsSelect<T extends boolean = true> {
   startDate?: T;
   endDate?: T;
   stories?: T;
+  milestones?:
+    | T
+    | {
+        label?: T;
+        day?: T;
+        done?: T;
+        doneAt?: T;
+        doneBy?: T;
+        id?: T;
+      };
+  decisions?:
+    | T
+    | {
+        text?: T;
+        decidedBy?: T;
+        decidedAt?: T;
+        id?: T;
+      };
   publicPresentation?:
     | T
     | {
