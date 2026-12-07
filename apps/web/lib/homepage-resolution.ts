@@ -8,12 +8,12 @@ import {
 import {
   resolveHomepageDocument as resolveSharedHomepageDocument,
   type ResolvedHomepageDocument
-} from "@byline/content";
+} from "@byline/ui/homepage";
 import type { BylinePublicationConfig } from "@byline/core";
 import type { SchoolEvent, SportsGame } from "@/lib/headless";
 import { toHomepageCoverageInputs, toHomepagePublicationInput, toHomepageStoryInputs } from "@/lib/homepage-story-input";
 import { toSportsFixtureView, toSportsResultView } from "@/lib/sports-packages";
-import type { WordPressCoverage, WordPressPost } from "@/lib/wordpress";
+import type { ArchiveCoverage, ArchivePost } from "@/lib/public-content";
 
 const BASELINE_RECENT_GAMES = 3;
 const BASELINE_UPCOMING_GAMES = 8;
@@ -64,9 +64,11 @@ export function getHomepageDataRequirements(document: BylineDesignDocumentV2): H
 
 export type HomepageResolutionInput = {
   document: BylineDesignDocumentV2;
-  posts: WordPressPost[];
-  coverages?: WordPressCoverage[];
+  posts: ArchivePost[];
+  coverages?: ArchiveCoverage[];
   publication: BylinePublicationConfig;
+  /** The active Front Page placements from the snapshot (slot id → Story id); absent means automatic. */
+  placements?: Readonly<Record<string, number>>;
   sportsSchedule: {
     recentScores: SportsGame[];
     upcomingGames: SportsGame[];
@@ -81,7 +83,7 @@ export type ResolvedHomepage = ResolvedHomepageDocument;
  *
  * Everything ordering-related -- pin reservation, the one compatibility
  * selection pass, the page-wide used-story set and the package order -- lives
- * in `@byline/content` and is shared byte-for-byte with Studio. This function
+ * in `@byline/ui/homepage` and is shared byte-for-byte with Studio. This function
  * only adapts build-time WordPress records into that resolver's inputs.
  */
 export function resolveHomepageDocument(input: HomepageResolutionInput): ResolvedHomepage {
@@ -90,6 +92,7 @@ export function resolveHomepageDocument(input: HomepageResolutionInput): Resolve
     stories: toHomepageStoryInputs(input.posts),
     coverages: toHomepageCoverageInputs(input.coverages ?? []),
     publication: toHomepagePublicationInput(input.publication),
+    ...(input.placements ? { placements: input.placements } : {}),
     sportsSchedule: {
       recentScores: input.sportsSchedule.recentScores.map((game) => toSportsResultView(game, input.publication)),
       upcomingGames: input.sportsSchedule.upcomingGames.map(toSportsFixtureView)

@@ -12,11 +12,10 @@ import {
   getContributorRole,
   getFeaturedMedia,
   getMediaCredit,
-  getPostCategories,
   getPostHref,
-  type WordPressPage,
-  type WordPressPost
-} from "@/lib/wordpress";
+  type ArchivePage,
+  type ArchivePost
+} from "@/lib/public-content";
 
 export type AboutStory = { title: string; href: string; date: string };
 
@@ -44,19 +43,18 @@ export type AboutStats = {
 export type AboutData = {
   stats: AboutStats;
   editors: AboutEditor[];
-  latestBySection: Record<string, AboutStory | undefined>;
   story: (slug: string) => AboutStory | undefined;
   photo: (slug: string, alt: string, sizes: string) => AboutPhoto | null;
 };
 
-function toStory(post: WordPressPost): AboutStory {
+function toStory(post: ArchivePost): AboutStory {
   return { title: stripHtml(post.title.rendered), href: getPostHref(post), date: post.date };
 }
 
 // The sports archive pages are fixed records, one heading per season and one
 // anchor per game. Counting them here keeps the figures honest without a second
 // copy of the numbers to maintain.
-function getArchiveStats(pages: WordPressPage[]): AboutStats["archive"] {
+function getArchiveStats(pages: ArchivePage[]): AboutStats["archive"] {
   const sportPages = pages.filter((page) => {
     const key = page.bylinePage?.sportsArchive?.key;
     return key && key !== "index";
@@ -83,23 +81,15 @@ function getArchiveStats(pages: WordPressPage[]): AboutStats["archive"] {
   };
 }
 
-export const ABOUT_SECTION_SLUGS = ["news", "sports", "features", "culture", "opinion"] as const;
-
 export async function getAboutData(): Promise<AboutData> {
   const [allPosts, contributors, pages] = await Promise.all([
-    requireBuildData("/wp-json/wp/v2/posts", getAllPosts),
-    requireBuildData("/wp-json/byline/v1/contributors", getAllPublicContributors),
-    optionalBuildData("/wp-json/wp/v2/pages", getAllPages, [] as WordPressPage[])
+    requireBuildData("public snapshot: posts", getAllPosts),
+    requireBuildData("public snapshot: contributors", getAllPublicContributors),
+    optionalBuildData("public snapshot: pages", getAllPages, [] as ArchivePage[])
   ]);
 
   const posts = filterVisibleContentPosts(allPosts).sort((a, b) => b.date.localeCompare(a.date));
   const oldest = posts.at(-1);
-
-  const latestBySection: AboutData["latestBySection"] = {};
-  for (const slug of ABOUT_SECTION_SLUGS) {
-    const post = posts.find((candidate) => getPostCategories(candidate).some((category) => category.slug === slug));
-    if (post) latestBySection[slug] = toStory(post);
-  }
 
   const editors = contributors
     .filter((contributor) => /editor/i.test(getContributorRole(contributor)))
@@ -123,7 +113,6 @@ export async function getAboutData(): Promise<AboutData> {
       archive: getArchiveStats(pages)
     },
     editors,
-    latestBySection,
     // Stories and photos are named by slug. If a story is ever unpublished the
     // page drops the link or the figure instead of breaking.
     story: (slug) => {
@@ -133,7 +122,7 @@ export async function getAboutData(): Promise<AboutData> {
     photo: (slug, alt, sizes) => {
       const post = bySlug.get(slug);
       const media = post ? getFeaturedMedia(post) : null;
-      const image = media ? getResponsiveImageProps(media, { alt, sizes, loading: "lazy" }) : null;
+      const image = media ? getResponsiveImageProps(media, { alt, sizes, loading: "lazy", imageSearchVisibility: "presentation" }) : null;
 
       if (!post || !media || !image) return null;
 

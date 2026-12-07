@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildArticlePresentation } from "@/lib/article-presentation";
-import { getMediaCredit, getPostContributors, type WordPressAuthor, type WordPressPost } from "@/lib/wordpress";
+import { getMediaCredit, getPostContributors, type ArchiveAuthor, type ArchivePost } from "@/lib/public-content";
 import paritySnapshot from "../../../tests/fixtures/article-presentation-parity.json";
 
 const category = (id: number, name: string, slug: string) => ({
@@ -25,7 +25,7 @@ const tag = (id: number, name: string, slug: string) => ({
   taxonomy: "post_tag" as const
 });
 
-const author: WordPressAuthor = {
+const author: ArchiveAuthor = {
   id: 7,
   name: "Alex Rivera",
   slug: "alex-rivera",
@@ -44,7 +44,7 @@ function post(
   title: string,
   categoryValue: ReturnType<typeof category>,
   contributors: unknown[]
-): WordPressPost {
+): ArchivePost {
   return {
     id,
     date,
@@ -90,7 +90,7 @@ const guest = {
   socials: { website: "https://example.test/jordan" }
 };
 
-const parityPosts: WordPressPost[] = [
+const parityPosts: ArchivePost[] = [
   {
     ...post(100, "2026-08-20T09:00:00", "Parity <em>Story</em>", news, [{ type: "user", id: 7 }, guest]),
     modified: "2026-08-22T09:00:00",
@@ -160,14 +160,15 @@ describe("public article presentation parity fixture", () => {
       post: postValue,
       allPosts: parityPosts,
       contributors,
-      author: contributors.find((value): value is WordPressAuthor => !("type" in value)) ?? null
+      author: contributors.find((value): value is ArchiveAuthor => !("type" in value)) ?? null
     });
 
     expect(presentation.id).toBe(expected.id);
     expect(presentation.title).toBe(expected.title);
     expect(presentation.titleHtml).toBe(expected.titleHtml);
     expect(presentation.excerptHtml).toBe(expected.excerptHtml);
-    expect(presentation.contentHtml).toContain(expected.contentIncludes);
+    expect(presentation.body.format).toBe("legacy-html");
+    expect(presentation.body.format === "legacy-html" ? presentation.body.html : "").toContain(expected.contentIncludes);
     expect(presentation.category).toEqual(expected.category);
     const normalizedContributors = presentation.contributors.map((value) => ({
       id: value.id,
@@ -178,7 +179,8 @@ describe("public article presentation parity fixture", () => {
       photo: value.photo ? { path: new URL(value.photo.src, "https://example.test").pathname, alt: value.photo.alt } : null,
       coverage: value.coverage?.map((area) => area.label) ?? []
     }));
-    expect(normalizedContributors).toEqual(expected.contributors);
+    // The public author block deliberately shows no bio (#130), though the WordPress preview model still carries it.
+    expect(normalizedContributors).toEqual(expected.contributors.map((contributor: { bio: string }) => ({ ...contributor, bio: "" })));
     expect(presentation.image).toMatchObject({
       src: expected.featuredImage.path,
       alt: expected.featuredImage.alt,
@@ -190,6 +192,7 @@ describe("public article presentation parity fixture", () => {
     expect(presentation.corrections).toEqual(expected.corrections);
     expect(presentation.update).toBe(expected.update);
     expect(presentation.athleteMeta).toEqual(expected.athleteMeta);
+    expect([presentation.storyPresentation, presentation.immersiveAlignment]).toEqual(["standard", "bottom-left"]);
     expect(presentation.relatedStories.map((value) => value.id)).toEqual(expected.relatedIds);
     expect(presentation.moreByAuthorStories.map((value) => value.id)).toEqual(expected.moreByAuthorIds);
     expect(presentation.publishedLabel).toBe(expected.publishedDateLabel);

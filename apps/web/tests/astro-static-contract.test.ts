@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { FIXED_PUBLIC_CONTENT_ROUTES } from "@byline/content";
 import { describe, expect, it } from "vitest";
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -19,7 +20,7 @@ describe("Astro static frontend contract", () => {
     expect(manifest.scripts.build).toContain("astro-with-publication");
     expect(manifest.scripts.postbuild).toContain("verify-build.mjs");
     expect(manifest.scripts.postbuild).toContain("verify-seo.mjs");
-    expect(manifest.scripts.postbuild).toContain("copy-wordpress-media-to-out.mjs");
+    expect(read("scripts/astro-with-publication.mjs")).toContain("materializePublicationMedia");
     expect(read("scripts/verify-static-export.mjs")).toContain("_byline/search-index.json");
   });
 
@@ -36,7 +37,7 @@ describe("Astro static frontend contract", () => {
     expect(read("src/layouts/BaseLayout.astro")).toContain('type="application/rss+xml"');
     expect(read("src/pages/feed.xml.ts")).toContain("export const prerender = true");
     expect(read("src/pages/news-sitemap.xml.ts")).toContain("export const prerender = true");
-    expect(read("lib/build-snapshot.ts")).toContain('{ path: "/feed.xml", kind: "feed" }');
+    expect(FIXED_PUBLIC_CONTENT_ROUTES).toContainEqual({ path: "/feed.xml", kind: "feed" });
   });
 
   it("removes the runnable Next route tree after cutover", () => {
@@ -62,8 +63,6 @@ describe("Astro static frontend contract", () => {
   it("hydrates only the explicitly interactive route components", () => {
     const article = read("src/pages/[segment]/[month]/[day]/[category]/[articleSlug].astro");
     expect(article).toMatch(/<ArticleShareActions\b[^>]*\bclient:idle/);
-    expect(article).toContain("NewsroomPollHydrator client:load");
-    expect(article).toMatch(/<ReaderFeedbackForm\b[^>]*\bclient:visible/);
     expect(article).toContain("NewsletterSignupForm client:visible");
     const searchPage = read("src/pages/search/index.astro");
     expect(searchPage).toMatch(/<SearchPageClient\b[^>]*\bclient:load/);

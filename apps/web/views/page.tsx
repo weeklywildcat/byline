@@ -1,10 +1,12 @@
 import type { Metadata } from "@/lib/metadata";
 import { HomepagePackages, ThisWeekCard as SharedThisWeekCard, packageHeadingId } from "@byline/ui";
 import { HomepageHeroRailLimiter } from "@/components/HomepageHeroRailLimiter";
+import { BehindTheScenesSection } from "@/components/BehindTheScenesSection";
+import { ProwlerSection } from "@/components/ProwlerSection";
 import { NewsletterSignupForm } from "@/components/NewsletterSignupForm";
-import { PollWidget } from "@/components/PollWidget";
 import { optionalBuildData } from "@/lib/build-data";
-import { filterPublicHomepagePosts } from "@/lib/content";
+import { getNativeSnapshot } from "@/lib/native-snapshot";
+import { filterPublicHomepagePosts, getBehindTheScenesPosts, getProwlerPosts } from "@/lib/content";
 import {
   getSchoolEvents,
   type SchoolEvent
@@ -17,7 +19,7 @@ import {
 import { toCalendarEntries } from "@/lib/homepage-packages";
 import { getPublicationConfig } from "@/lib/publication";
 import { buildPageMetadata, getHomepageTitle, getOrganizationSchema, getWebsiteSchema, serializeJsonLd, SITE_DESCRIPTION } from "@/lib/seo";
-import { getAllPosts, getAllPublicCoverages } from "@/lib/wordpress";
+import { getAllPosts, getAllPublicCoverages } from "@/lib/public-content";
 
 const publication = getPublicationConfig();
 export const metadata: Metadata = buildPageMetadata({
@@ -58,11 +60,12 @@ export default async function HomePage() {
         theme={publication.appearance.theme}
         slots={{
           railLimiter: <HomepageHeroRailLimiter />,
-          poll: ({ packageId }) => <PollWidget headingId={packageHeadingId(`${packageId}-poll`, "homepage-poll-heading")} inputName={`${packageId}-poll`} />,
           calendar: ({ package: resolvedPackage, packageId }) => "latest" in resolvedPackage ? <SharedThisWeekCard entries={toCalendarEntries(sportsSchedule.schoolEvents, sportsSchedule.upcomingGames, resolvedPackage.utility.calendarLimit ?? 3)} heading={resolvedPackage.utility.calendarHeading ?? "At NSHS"} scheduleHref="/sports/schedule/" headingId={packageHeadingId(`${packageId}-calendar`, "this-week-heading")} /> : null,
           newsletter: ({ package: resolvedPackage, packageId }) => "label" in resolvedPackage ? <NewsletterSignupForm headingId={packageHeadingId(`${packageId}-heading`, "article-newsletter-heading")} heading={resolvedPackage.heading} showLabel={resolvedPackage.presentation.showLabel} /> : null
         }}
       />
+      <ProwlerSection posts={data.prowlerPosts} />
+      <BehindTheScenesSection posts={data.behindTheScenesPosts} />
     </main>
   );
 }
@@ -72,20 +75,23 @@ export async function getHomepagePageData() {
   const requirements = getHomepageDataRequirements(homeDesign);
   const [allPosts, coverages, sportsSchedule] = await Promise.all([
     getAllPosts(),
-    optionalBuildData("/wp-json/byline/v1/coverage", getAllPublicCoverages, []),
+    optionalBuildData("public snapshot: coverage", getAllPublicCoverages, []),
     getHomepageSportsSchedule(requirements)
   ]);
   const websiteSchema = getWebsiteSchema();
   const organizationSchema = getOrganizationSchema();
   const posts = filterPublicHomepagePosts(allPosts);
 
+  // Front Page placements arrive only through the build snapshot (never a runtime request); without them the homepage is automatic.
+  const placements = getNativeSnapshot()?.frontPage?.placements;
   const resolvedHome = resolveHomepageDocument({
     document: homeDesign,
     posts,
     coverages,
     publication,
-    sportsSchedule
+    sportsSchedule,
+    ...(placements ? { placements } : {})
   });
 
-  return { resolvedHome, sportsSchedule, websiteSchema, organizationSchema };
+  return { resolvedHome, sportsSchedule, websiteSchema, organizationSchema, behindTheScenesPosts: getBehindTheScenesPosts(allPosts).slice(0, 2), prowlerPosts: getProwlerPosts(allPosts).slice(0, 2) };
 }

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import { Icon } from "@iconify/react/offline";
 import type { Metadata } from "@/lib/metadata";
 import { ExploreCards } from "@/components/ExploreCards";
+import { PHOSPHOR_ICONS } from "@/lib/phosphor-icons";
 import { getPublicationConfig } from "@/lib/publication";
 import { absoluteUrl, buildPageMetadata, getBreadcrumbSchema, serializeJsonLd } from "@/lib/seo";
 import {
@@ -10,9 +12,7 @@ import {
   NEWSROOM_PHOTOS,
   PHOTOS,
   ROLES,
-  SECTIONS,
   SHOW_NEWSROOM_TODAY,
-  STANDARDS,
   STORY_SLUGS,
   TIMELINE
 } from "./content";
@@ -53,8 +53,6 @@ export default async function AboutPage() {
   const about: AboutData = await getAboutData();
   const { stats, editors } = about;
   const story = (key: keyof typeof STORY_SLUGS) => about.story(STORY_SLUGS[key]);
-  const sportsPhoto = about.photo(PHOTOS.sports.slug, PHOTOS.sports.alt, "(max-width: 760px) 100vw, 520px");
-  const culturePhoto = about.photo(PHOTOS.culture.slug, PHOTOS.culture.alt, "(max-width: 760px) 100vw, 520px");
   const websitePhoto = about.photo(PHOTOS.website.slug, PHOTOS.website.alt, "(max-width: 760px) 100vw, 440px");
   const schoolName = publication.identity.organizationName;
 
@@ -110,12 +108,6 @@ export default async function AboutPage() {
                 {publication.identity.shortName} is a working newsroom made up of students. The people who report a story
                 often take the photographs, edit each other&rsquo;s drafts and help publish the result. Roles overlap, and
                 students often take on more as they get comfortable.
-              </p>
-              <p>
-                The staff works mostly online. Assignments and story discussions happen in Discord, meetings in Google Meet,
-                and files in a shared drive, so a story does not live only on one person&rsquo;s laptop. Staff get a
-                separate @weeklywildcat.com account for newspaper work, and the newsroom keeps a few loaner laptops for
-                students who need one.
               </p>
             </div>
             <dl className="about-roles">
@@ -204,7 +196,7 @@ export default async function AboutPage() {
                 </ul>
                 <p>
                   <a href="/leadership/">How leadership works</a>
-                  <a href="/authors/">All contributors</a>
+                  <a href="/staff/">All contributors</a>
                 </p>
               </div>
             ) : null}
@@ -263,94 +255,17 @@ export default async function AboutPage() {
         </div>
       </section>
 
-      <section className="about-section" id="coverage" aria-labelledby="coverage-heading">
-        <h2 id="coverage-heading">What we cover</h2>
+      <section className="about-section" id="ai" aria-labelledby="ai-heading">
+        <h2 id="ai-heading">Artificial intelligence</h2>
         <div className="about-section-body">
-          <div className="about-prose about-prose-wide">
-            <p>
-              Most stories are about the school: teams, classes, clubs, people and the decisions that shape a
-              student&rsquo;s day. We also report on the town and the wider area when a story reaches students and families.
-            </p>
-          </div>
-          <ul className="about-sections">
-            {SECTIONS.map((section) => {
-              const latest = about.latestBySection[section.slug];
-
-              return (
-                <li key={section.slug}>
-                  <h3>
-                    <a href={section.href}>{section.label}</a>
-                  </h3>
-                  <p>{section.text}</p>
-                  {latest ? (
-                    <p className="about-latest">
-                      <span>Latest</span>
-                      <a href={latest.href}>{latest.title}</a>
-                    </p>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-          <div className="about-prose about-prose-wide">
-            <p>
-              Reporting here means more than relaying announcements. A school decision becomes a story when it changes
-              something for students, such as a parking rule or an attendance policy, and we can ask who made it, why, and
-              what it means for the people affected. Our stories on{" "}
-              <StoryRef story={story("parking")}>parking passes</StoryRef> and{" "}
-              <StoryRef story={story("attendance")}>attendance</StoryRef> explain rules students live with, in the words of
-              the adults responsible for them. A morning announcement tells students what is happening. We can also ask why.
-            </p>
-          </div>
-          <div className="about-prose about-prose-wide">
-            <p>
-              Coverage reaches past campus. We have written about a{" "}
-              <StoryRef story={story("megsHouse")}>donation drive for Meg&rsquo;s House</StoryRef>, a domestic violence
-              shelter; a <StoryRef story={story("fca")}>breakfast for student athletes</StoryRef> that the Fellowship of
-              Christian Athletes hosted at First Baptist Church; and a{" "}
-              <StoryRef story={story("edgewood")}>middle school team&rsquo;s second-place finish</StoryRef> at a national
-              competition.
-            </p>
-          </div>
-          {sportsPhoto || culturePhoto ? (
-            <div className="about-photo-pair">
-              <Photo photo={sportsPhoto} />
-              <Photo photo={culturePhoto} />
-            </div>
-          ) : null}
-        </div>
-      </section>
-
-      <section className="about-section" id="standards" aria-labelledby="standards-heading">
-        <h2 id="standards-heading">Standards and corrections</h2>
-        <div className="about-section-body">
-          <div className="about-prose about-prose-wide">
-            <p>
-              This is the working code the staff holds itself to. It is our own statement, not an official policy of the
-              school or the district.
-            </p>
-          </div>
-          <dl className="about-standards">
-            {STANDARDS.map((standard) => (
-              <div key={standard.term}>
-                <dt>{standard.term}</dt>
-                <dd>{standard.text}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="about-corrections">
-            <h3>When we get something wrong</h3>
+          <div className="about-ai">
+            <Icon className="about-ai-icon" icon={PHOSPHOR_ICONS.sparkle} width={32} height={32} aria-hidden="true" />
             <div className="about-prose">
               <p>
-                Corrections, clarifications, editor&rsquo;s notes and substantive updates are published in a{" "}
-                <a href="/corrections/">public log</a>, and the note appears on the story itself. To ask for one, use the
-                feedback form on the story or write to the newsroom through the <a href="/contact/">contact page</a>. You can
-                ask us to keep your name private. We review each request and correct the record when it is needed.
+                Technology is changing how people work, including in journalism. We use AI for technical and
+                behind-the-scenes work, including coding, transcription, research help and reviewing work for problems.
               </p>
-              <p>
-                Original photographs are licensed under Creative Commons Attribution 4.0 unless a caption says otherwise. The{" "}
-                <a href="/image-license/">image license page</a> explains how to credit them.
-              </p>
+              <p>Our rule is simple: if we expect someone to take the time to read something, we should take the time to write it.</p>
             </div>
           </div>
         </div>
@@ -374,8 +289,8 @@ export default async function AboutPage() {
             </div>
             <div className="about-prose">
               <p>
-                Students decide what runs, no matter who is paying. Sponsors, advertisers and donors don&rsquo;t pick our
-                stories or see them before they publish, and a gift doesn&rsquo;t earn anyone coverage.
+                Our students decide what we publish. If sponsors, advertisers or donors come on board, we&rsquo;ll be
+                grateful for the support, and they still won&rsquo;t choose our stories or see them before they run.
               </p>
             </div>
           </div>
@@ -388,23 +303,23 @@ export default async function AboutPage() {
           <div className="about-split about-split-media">
             <div className="about-prose">
               <p>
-                The staff also builds and maintains the technology that publishes the paper. Editors write and schedule
-                stories in WordPress, which stays behind the scenes. Readers see a separate static website built from that
-                content, which loads quickly and stays up when the publishing system is down for maintenance. The software is
-                called Byline, and its code is public on{" "}
-                <a href="https://github.com/weeklywildcat/byline">GitHub</a>, so anyone can read it or suggest a fix.
+                Our students build and run the technology behind the paper, too. Editors write and schedule stories in
+                our private Byline newsroom. What readers visit is a separate, static website built from that
+                content. It loads fast and stays online even when we take the publishing system down for maintenance. The
+                software is called Byline, and its code is public on{" "}
+                <a href="https://github.com/weeklywildcat/byline">GitHub</a> for anyone to read or suggest improvements.
               </p>
               {stats.archive ? (
                 <p>
-                  The same system holds a fixed archive of Wildcat sports results: {formatCount(stats.archive.games)} game
-                  records across {stats.archive.sports} sports
-                  {stats.archive.earliestSeason ? `, with seasons going back to ${stats.archive.earliestSeason}` : ""}. It is a
-                  historical record, not a live schedule. <a href={stats.archive.href}>Browse the archive</a>.
+                  Byline also holds our sports archive: {formatCount(stats.archive.games)} game records across{" "}
+                  {stats.archive.sports} sports
+                  {stats.archive.earliestSeason ? `, going back to the ${stats.archive.earliestSeason} season` : ""}.{" "}
+                  <a href={stats.archive.href}>Browse the archive</a>.
                 </p>
               ) : null}
               <p>
-                Our team also maintains Tilecast, an open source signage system that runs screens at the school. Both
-                projects are described on the <a href="/open-source/">Open Source page</a>.
+                We also maintain Tilecast, an open source signage system that runs the screens at the school. You can read
+                about both projects on the <a href="/open-source/">Open Source page</a>.
               </p>
             </div>
             <Photo photo={websitePhoto} />

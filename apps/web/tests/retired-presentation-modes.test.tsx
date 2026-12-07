@@ -13,7 +13,7 @@ import { getLeadPackageRenderer } from "@byline/ui";
 import { resolveLeadPackage, toStoryView } from "@/lib/homepage-packages";
 import { resolveHomepageDocument } from "@/lib/homepage-resolution";
 import { resolveWeeklyWildcatHomepage } from "@/lib/homepage-selection";
-import type { WordPressCategory, WordPressPost } from "@/lib/wordpress";
+import type { ArchiveCategory, ArchivePost } from "@/lib/public-content";
 
 function readSource(relativePath: string) {
   return readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8");
@@ -25,9 +25,8 @@ const articleRenderer = readSource("../../../packages/ui/src/article-view.tsx");
 const homepageRoute = readSource("../views/page.tsx");
 const globalCss = readSource("../views/globals.css");
 const weeklyWildcatCss = readSource("../../../packages/theme-weekly-wildcat/src/styles.css");
-const pluginSource = readSource("../../../wordpress-plugin/weekly-wildcat-headless.php");
 
-function category(id: number, slug: string): WordPressCategory {
+function category(id: number, slug: string): ArchiveCategory {
   return { id, count: 1, description: "", link: "", name: slug, slug, taxonomy: "category", parent: 0 };
 }
 
@@ -73,7 +72,7 @@ function legacyPost(id: number, categorySlug: string, options: { sticky?: boolea
         }
       : {}),
     _embedded: { "wp:featuredmedia": [], "wp:term": [[category(id, categorySlug)]] }
-  } as unknown as WordPressPost;
+  } as unknown as ArchivePost;
 }
 
 // --- custom article hero ----------------------------------------------------
@@ -87,9 +86,18 @@ describe("the custom article hero is gone", () => {
 
     // The route supplies data and slots; the shared renderer owns the one
     // canonical header and article structure used by production and preview.
-    expect(articleRoute).toContain("<ArticleView");
+    // A story gets a different arrangement only by a developer registering its
+    // story ID (@byline/story-presentations registry); otherwise the route
+    // renders the shared ArticleView.
+    expect(articleRoute).toContain("<StoryArticle");
+    expect(astroArticleRoute).toContain("<StoryArticle");
+    // The one resolver picks ArticleView unless the author chose Feature, Immersive or Split (and it is valid) or a repository entry exists.
+    const storyArticle = readSource("../../../packages/story-presentations/src/StoryArticle.tsx");
+    expect(storyArticle).toContain("resolveStoryPresentation(presentation, registry)");
+    expect(storyArticle).toContain("<PresentedArticleView");
+    expect(readSource("../../../packages/ui/src/immersive-article-view.tsx")).toContain("<ArticleView");
     expect(articleRenderer.match(/className="article-header"/g)).toHaveLength(1);
-    expect(articleRenderer).toContain('<article className="article-story">');
+    expect(articleRenderer.match(/<article className="article-story"/g)).toHaveLength(1);
   });
 
   it("keeps the rest of the canonical article intact", () => {
@@ -105,7 +113,8 @@ describe("the custom article hero is gone", () => {
       "article-body",
       "article-tags",
       "article-update-notice",
-      "NewsletterSignupForm"
+      "NewsletterSignupForm",
+      "ArticleAuthors"
     ]) {
       expect(`${articleRoute}\n${articleRenderer}`).toContain(marker);
     }
@@ -125,21 +134,14 @@ describe("the custom article hero is gone", () => {
     expect(globalCss).not.toContain("page-heading-enter");
   });
 
-  it("stops emitting the retired settings from WordPress", () => {
-    expect(pluginSource).not.toContain("articleHero");
-    expect(pluginSource).not.toContain("ARTICLE_HERO");
-    expect(pluginSource).not.toContain("homepageOpinionTreatment");
-    expect(pluginSource).not.toContain("HOMEPAGE_OPINION_TREATMENT");
-    // The one surviving post display setting is the sports game relationship.
-    expect(pluginSource).toContain("'primaryGameId' => absint(get_post_meta($post_id, WWH_PRIMARY_GAME_META, true))");
-  });
+
 });
 
 // --- homepage opinion lead treatment ----------------------------------------
 
-const ALL_MODULES = { polls: true, events: true, sports: true };
+const ALL_MODULES = { events: true, sports: true };
 
-function resolve(posts: WordPressPost[], props: unknown) {
+function resolve(posts: ArchivePost[], props: unknown) {
   return resolveLeadPackage({
     packageId: "home-lead",
     props,
@@ -158,7 +160,7 @@ describe("the homepage opinion lead treatment is gone", () => {
   // Fixtures A-D from the removal: an ordinary lead, a lead still carrying the
   // retired post meta, and designs persisting either value of the retired
   // package setting. All four must produce the same normal lead treatment.
-  const fixtures: Array<[string, WordPressPost[], unknown]> = [
+  const fixtures: Array<[string, ArchivePost[], unknown]> = [
     ["an ordinary lead", ordinaryLead, WEEKLY_WILDCAT_LEAD_DEFAULTS],
     ["a lead with the retired post meta", legacyLead, WEEKLY_WILDCAT_LEAD_DEFAULTS],
     ["a design persisting opinionTreatment: auto", legacyLead, { ...WEEKLY_WILDCAT_LEAD_DEFAULTS, presentation: { showDeck: true, opinionTreatment: "auto" } }],

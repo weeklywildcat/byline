@@ -1,9 +1,10 @@
+import { ContributorBiography, ContributorProfileHeader } from "@byline/ui/contributor-profile";
 import type { Metadata } from "@/lib/metadata";
 import { notFound } from "@/lib/static-not-found";
 import { StoryTeaser } from "@/components/StoryTeaser";
 import { filterVisibleContentPosts } from "@/lib/content";
 import { stripHtml } from "@/lib/format";
-import { absoluteUrl, buildPageMetadata, getBreadcrumbSchema, serializeJsonLd } from "@/lib/seo";
+import { buildPageMetadata, getBreadcrumbSchema, getProfilePageSchema, serializeJsonLd } from "@/lib/seo";
 import { getPublicationConfig } from "@/lib/publication";
 import {
   getContributorBySlug,
@@ -14,7 +15,7 @@ import {
   getContributorSocialLinks,
   getPostsByContributor,
   isGuestContributor
-} from "@/lib/wordpress";
+} from "@/lib/public-content";
 
 type AuthorPageProps = {
   params: Promise<{
@@ -39,13 +40,17 @@ export async function getMetadata({ params }: AuthorPageProps): Promise<Metadata
     ? bio
     : `Stories by ${contributor.name} for ${publication.identity.shortName}.`;
   const photo = getContributorPhoto(contributor);
+  const posts = filterVisibleContentPosts(await getPostsByContributor(contributor));
 
   return buildPageMetadata({
     title: contributor.name,
     description,
     path: getContributorHref(contributor),
     type: "profile",
-    image: photo ? { url: photo.url, width: photo.width, height: photo.height, alt: contributor.name } : undefined
+    image: photo ? { url: photo.url, width: photo.width, height: photo.height, alt: contributor.name } : undefined,
+    // Keep staff profiles usable before a writer publishes, but do not create
+    // thin search results. This also matches the sitemap's existing invariant.
+    noIndex: posts.length === 0
   });
 }
 
@@ -62,24 +67,12 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
   const profile = !isGuestContributor(contributor) ? contributor.bylineProfile ?? contributor.weeklyWildcatProfile : null;
   const photo = getContributorPhoto(contributor);
   const socialLinks = getContributorSocialLinks(contributor);
+  const shortBio = !isGuestContributor(contributor) ? stripHtml(profile?.shortBio ?? "") : "";
   const bio = stripHtml(getContributorDescription(contributor));
-  const description = bio || `${publication.identity.shortName} contributor`;
-  const authorSchema = {
-    "@context": "https://schema.org",
-    "@type": "ProfilePage",
-    mainEntity: {
-      "@type": "Person",
-      name: contributor.name,
-      description,
-      jobTitle: getContributorRole(contributor) || undefined,
-      url: absoluteUrl(getContributorHref(contributor)),
-      image: photo?.url ? absoluteUrl(photo.url) : undefined,
-      sameAs: socialLinks.filter((link) => !link.href.startsWith("mailto:")).map((link) => link.href)
-    }
-  };
+  const authorSchema = getProfilePageSchema(contributor, posts);
   const breadcrumbSchema = getBreadcrumbSchema([
     { name: "Home", path: "/" },
-    { name: "Authors", path: "/authors/" },
+    { name: "Staff", path: "/staff/" },
     { name: contributor.name, path: getContributorHref(contributor) }
   ]);
 
@@ -95,44 +88,8 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbSchema) }}
       />
-      <header className="author-profile">
-        {photo ? (
-          <img
-            className="author-avatar"
-            src={photo.url}
-            alt={photo.alt || ""}
-            width={photo.width ?? 160}
-            height={photo.height ?? 160}
-          />
-        ) : (
-          <div className="author-avatar author-avatar-fallback" aria-hidden="true">
-            {contributor.name.slice(0, 1)}
-          </div>
-        )}
-        <div>
-          <div className="author-profile-meta">
-            <p className="profile-kicker">{getContributorRole(contributor)}</p>
-          </div>
-          <h1>{contributor.name}</h1>
-          {profile?.pronouns ? <p className="author-pronouns">{profile.pronouns}</p> : null}
-          {socialLinks.length > 0 ? (
-              <div className="author-social-links" aria-label={`${contributor.name} social links`}>
-              {socialLinks.map((link) => (
-                <a key={link.label} href={link.href}>
-                  {link.label}
-                </a>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      </header>
-
-      {bio ? (
-        <section className="author-about" aria-labelledby="author-about-heading">
-          <h2 id="author-about-heading">About</h2>
-          <p className="author-bio">{bio}</p>
-        </section>
-      ) : null}
+      <ContributorProfileHeader person={{ name: contributor.name, role: getContributorRole(contributor), photo, pronouns: profile?.pronouns, shortBio, socialLinks }} />
+      <ContributorBiography bio={bio} />
 
       <section className="author-story-section" aria-labelledby="author-stories-heading">
         <div className="section-heading">

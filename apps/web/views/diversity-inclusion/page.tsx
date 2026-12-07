@@ -1,4 +1,5 @@
 import type { Metadata } from "@/lib/metadata";
+import { HeroReveal, HeroRevealContent } from "@byline/ui";
 import { ExploreCards } from "@/components/ExploreCards";
 import { getPublicationConfig } from "@/lib/publication";
 import { absoluteUrl, buildPageMetadata, getBreadcrumbSchema, serializeJsonLd } from "@/lib/seo";
@@ -29,7 +30,7 @@ export default function DiversityInclusionPage() {
   ]);
 
   return (
-    <main className="about-page di-page">
+    <main className="di-page">
       <script id="di-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(pageSchema) }} />
       <script
         id="di-breadcrumb-json-ld"
@@ -37,16 +38,26 @@ export default function DiversityInclusionPage() {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbSchema) }}
       />
 
-      <header className="di-masthead">
-        <p className="about-kicker">Standards</p>
-        <h1>{title}</h1>
-        <p className="about-lede">
+      <HeroReveal
+        target="di-content"
+        image={{
+          src: "/diversity-inclusion/hero-1600.jpg",
+          srcSet: "/diversity-inclusion/hero-960.jpg 960w, /diversity-inclusion/hero-1600.jpg 1600w, /diversity-inclusion/hero-2400.jpg 2400w",
+          alt: "",
+          width: 2400,
+          height: 2400
+        }}
+      >
+        <h1 className="di-hero-kicker">{title}</h1>
+        <p className="di-hero-statement">
           {publication.identity.shortName} believes every student deserves to see their school and community represented
           accurately, fairly and fully. We want our newsroom to include voices, experiences and stories that are often
           overlooked.
         </p>
-      </header>
+      </HeroReveal>
 
+      <HeroRevealContent id="di-content">
+      <div className="about-page">
       <section className="about-section" aria-labelledby="di-reporting-heading">
         <h2 id="di-reporting-heading">In our reporting</h2>
         <div className="about-section-body">
@@ -138,6 +149,8 @@ export default function DiversityInclusionPage() {
         </div>
         <ExploreCards cards={RELATED} columns={4} />
       </section>
+      </div>
+      </HeroRevealContent>
     </main>
   );
 }

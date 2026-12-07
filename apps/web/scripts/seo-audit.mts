@@ -106,6 +106,12 @@ function typesOf(node: Record<string, unknown>) {
   return ([] as unknown[]).concat(node["@type"] ?? []).map(String);
 }
 
+/** A story page's article entity. Satire (The Prowler) is a SatiricalArticle, never a NewsArticle. */
+const ARTICLE_TYPES = ["NewsArticle", "SatiricalArticle"];
+function isArticleNode(node: Record<string, unknown>) {
+  return typesOf(node).some((type) => ARTICLE_TYPES.includes(type));
+}
+
 function* urlStrings(value: unknown, key = ""): Generator<[string, string]> {
   if (typeof value === "string") {
     if (["url", "@id", "contentUrl", "item", "logo", "image", "acquireLicensePage", "license", "sameAs"].includes(key)) yield [key, value];
@@ -161,6 +167,7 @@ export function auditPage(html: string, route: string, { origin, siteName }: Pag
   for (const key of ["og:image", "twitter:image"]) {
     for (const image of values(page, key)) {
       if (!/^https?:\/\//i.test(image)) fail(`${key} is not an absolute URL: ${image}`);
+      if (image.includes("/_byline/presentation-media/")) fail(`${key} must not use presentation-only media: ${image}`);
     }
   }
   for (const key of ["og:image:width", "og:image:height"]) {
@@ -185,6 +192,7 @@ export function auditPage(html: string, route: string, { origin, siteName }: Pag
     for (const [key, url] of urlStrings(node)) {
       if (key === "sameAs" || !/^(?:https?:)?\/\//i.test(url) && !url.startsWith("/")) continue;
       if (!/^https?:\/\//i.test(url)) fail(`structured data ${key} is not absolute: ${url}`);
+      if (url.includes("/_byline/presentation-media/")) fail(`structured data ${key} must not use presentation-only media: ${url}`);
     }
   }
 
@@ -199,9 +207,9 @@ export function auditPage(html: string, route: string, { origin, siteName }: Pag
       if (!/^https?:\/\//i.test(author) || !absolute(author) || !author.includes("/author/")) fail(`article:author should be a profile URL on ${origin}: ${author}`);
     }
 
-    const article = nodes.find((node) => typesOf(node).includes("NewsArticle"));
+    const article = nodes.find(isArticleNode);
     if (!article) {
-      fail("missing NewsArticle JSON-LD");
+      fail("missing NewsArticle (or SatiricalArticle) JSON-LD");
     } else {
       for (const key of ["datePublished", "dateModified"]) {
         const value = String(article[key] ?? "");
@@ -209,6 +217,14 @@ export function auditPage(html: string, route: string, { origin, siteName }: Pag
       }
       if (!article.headline) fail("NewsArticle.headline is missing");
       if (!article.author) fail("NewsArticle.author is missing");
+      if (article["@id"] !== `${canonical}#article`) fail(`NewsArticle.@id should be ${canonical}#article`);
+      const articleAuthors = ([] as unknown[]).concat(article.author ?? []).filter((value): value is Record<string, unknown> => Boolean(value && typeof value === "object"));
+      for (const author of articleAuthors) {
+        const authorUrl = typeof author.url === "string" ? author.url : "";
+        if (authorUrl.includes("/author/") && author["@id"] !== `${authorUrl}#person`) {
+          fail(`NewsArticle author @id should be ${authorUrl}#person`);
+        }
+      }
       const publisher = article.publisher as Record<string, unknown> | undefined;
       if (publisher?.["@id"] !== `${origin}/#organization`) fail("NewsArticle.publisher does not reference the shared organization entity");
       const main = article.mainEntityOfPage as Record<string, unknown> | undefined;
@@ -218,7 +234,26 @@ export function auditPage(html: string, route: string, { origin, siteName }: Pag
       }
     }
     if (!nodes.some((node) => typesOf(node).includes("BreadcrumbList"))) fail("missing BreadcrumbList JSON-LD");
+    for (const message of auditVideoWatchPage(html, page, canonical)) fail(message);
     if (page.mastheadHasTime) fail("the masthead build date <time> is rendered on an article page");
+  }
+
+  if (/^\/author\/[^/]+\/$/.test(route)) {
+    if (values(page, "og:type")[0] !== "profile") fail(`og:type should be profile, found "${values(page, "og:type")[0] ?? ""}"`);
+    const profilePage = nodes.find((node) => typesOf(node).includes("ProfilePage"));
+    if (!profilePage) {
+      fail("missing ProfilePage JSON-LD");
+    } else {
+      if (profilePage["@id"] !== canonical) fail(`ProfilePage.@id should be the canonical URL: ${canonical}`);
+      const person = profilePage.mainEntity as Record<string, unknown> | undefined;
+      if (!person || !typesOf(person).includes("Person")) {
+        fail("ProfilePage.mainEntity should be a Person");
+      } else {
+        if (person["@id"] !== `${canonical}#person`) fail(`ProfilePage Person.@id should be ${canonical}#person`);
+        if (person.url !== canonical) fail("ProfilePage Person.url should match the canonical URL");
+      }
+    }
+    if (!nodes.some((node) => typesOf(node).includes("BreadcrumbList"))) fail("missing BreadcrumbList JSON-LD");
   }
 
   if (route === "/") {
@@ -233,10 +268,94 @@ export function auditPage(html: string, route: string, { origin, siteName }: Pag
   return issues;
 }
 
-export type SitemapPage = { canonical: string; robots: string; kind?: string };
+/** A YouTube player URL in the one form the site uses everywhere. */
+const YOUTUBE_EMBED = /^https:\/\/www\.youtube\.com\/embed\/[A-Za-z0-9_-]{11}$/;
+
+export type PageVideo = { name: string; description: string; thumbnailUrl: string; embedUrl: string; uploadDate: string; duration?: string };
+
+/** The page's VideoObject, when it has one, flattened for comparison with the video sitemap. */
+export function pageVideoObject(html: string, route = ""): PageVideo | null {
+  const video = nodesOf(parsePage(html, route)).find((node) => typesOf(node).includes("VideoObject"));
+  if (!video) return null;
+  const text = (value: unknown) => typeof value === "string" ? value : "";
+  return {
+    name: text(video.name),
+    description: text(video.description),
+    thumbnailUrl: text(([] as unknown[]).concat(video.thumbnailUrl ?? [])[0]),
+    embedUrl: text(video.embedUrl),
+    uploadDate: text(video.uploadDate),
+    ...(typeof video.duration === "string" ? { duration: video.duration } : {})
+  };
+}
+
+/** The `src` of every YouTube iframe in the page's own markup. */
+function youTubeIframeSources(html: string) {
+  return [...html.matchAll(/<iframe\b[^>]*\bsrc=("([^"]*)"|'([^']*)')[^>]*>/gi)]
+    .map((match) => decodeEntities(match[2] ?? match[3] ?? ""))
+    .filter((src) => /youtube(?:-nocookie)?\.com\//.test(src));
+}
+
+/**
+ * A video story is a watch page: its VideoObject has Google's required fields
+ * and names the player that is actually in the rendered HTML, and the
+ * NewsArticle links to it. A page with a primary player must have both.
+ */
+function auditVideoWatchPage(html: string, page: ParsedPage, canonical: string): string[] {
+  const issues: string[] = [];
+  const nodes = nodesOf(page);
+  const video = nodes.find((node) => typesOf(node).includes("VideoObject"));
+  const primaryPlayer = /class="[^"]*\barticle-primary-video\b/.test(html);
+  if (!video) {
+    if (primaryPlayer) issues.push("has a primary video player but no VideoObject JSON-LD");
+    return issues;
+  }
+  const flat = pageVideoObject(html, page.route)!;
+  if (!flat.name.trim()) issues.push("VideoObject.name is missing");
+  if (!/^https:\/\//.test(flat.thumbnailUrl)) issues.push(`VideoObject.thumbnailUrl is not an https URL: "${flat.thumbnailUrl}"`);
+  if (!ISO_WITH_ZONE.test(flat.uploadDate) || Number.isNaN(Date.parse(flat.uploadDate))) issues.push(`VideoObject.uploadDate is not a timezone-aware ISO timestamp: "${flat.uploadDate}"`);
+  if (flat.duration !== undefined && !/^P(?:\d+D)?T(?:\d+H)?(?:\d+M)?(?:\d+S)?$/.test(flat.duration)) issues.push(`VideoObject.duration is not an ISO 8601 duration: "${flat.duration}"`);
+  if (!YOUTUBE_EMBED.test(flat.embedUrl)) issues.push(`VideoObject.embedUrl is not a YouTube embed URL: "${flat.embedUrl}"`);
+  if (video["@id"] !== `${canonical}#video`) issues.push(`VideoObject.@id should be ${canonical}#video`);
+  const sources = youTubeIframeSources(html);
+  if (!primaryPlayer || !sources.includes(flat.embedUrl)) issues.push(`the rendered page has no primary player iframe for ${flat.embedUrl}`);
+  const article = nodes.find(isArticleNode);
+  if ((article?.video as Record<string, unknown> | undefined)?.["@id"] !== video["@id"]) issues.push("NewsArticle.video does not reference the VideoObject");
+  return issues;
+}
+
+export type SitemapPage = { canonical: string; robots: string; kind?: string; video?: PageVideo | null };
 
 export function sitemapLocations(xml: string) {
   return [...xml.matchAll(/<loc>([\s\S]*?)<\/loc>/g)].map((match) => decodeEntities(match[1].trim()));
+}
+
+/** Image sitemap locations: [page URL, its <image:loc> URLs]. */
+export function sitemapImageLocations(xml: string): Array<[string, string[]]> {
+  return [...xml.matchAll(/<url>([\s\S]*?)<\/url>/g)].flatMap((block): Array<[string, string[]]> => {
+    const images = [...block[1].matchAll(/<image:loc>([\s\S]*?)<\/image:loc>/g)].map((match) => decodeEntities(match[1].trim()));
+    return images.length ? [[decodeEntities(block[1].match(/<loc>([\s\S]*?)<\/loc>/)?.[1].trim() ?? ""), images]] : [];
+  });
+}
+
+/** Google reads at most 1,000 images per page entry. */
+export const MAX_SITEMAP_IMAGES = 1000;
+
+/** Image entries must be unique, absolute, on the site's own origin and declare their namespace. */
+export function auditSitemapImages(xml: string, origin: string): AuditIssue[] {
+  const issues: AuditIssue[] = [];
+  const images = sitemapImageLocations(xml);
+  if (images.length && !xml.includes('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"')) {
+    issues.push({ route: "/sitemap.xml", message: "sitemap: image entries without the sitemap-image namespace" });
+  }
+  for (const [page, locations] of images) {
+    const fail = (message: string) => issues.push({ route: page, message: `sitemap: ${message}` });
+    if (locations.length > MAX_SITEMAP_IMAGES) fail(`lists ${locations.length} images (limit ${MAX_SITEMAP_IMAGES})`);
+    if (new Set(locations).size !== locations.length) fail("lists the same image more than once");
+    for (const location of locations) {
+      if (!location.startsWith(`${origin}/`)) fail(`image is not an absolute URL on ${origin}: ${location}`);
+    }
+  }
+  return issues;
 }
 
 /** Every sitemap URL must be a real, canonical, indexable page — not a redirect, 404, or noindex page. */
@@ -290,6 +409,42 @@ export function auditNewsSitemap(xml: string, pages: Map<string, SitemapPage>, o
     }
   }
 
+  return issues;
+}
+
+/**
+ * Each video sitemap entry is a generated article page whose VideoObject names
+ * the same video: identical title, description, thumbnail and player URL.
+ */
+export function auditVideoSitemap(xml: string, pages: Map<string, SitemapPage>, origin: string): AuditIssue[] {
+  const issues: AuditIssue[] = [];
+  const listed = new Set<string>();
+  const tag = (block: string, name: string) => decodeEntities(block.match(new RegExp(`<video:${name}>([\\s\\S]*?)</video:${name}>`))?.[1].trim() ?? "");
+
+  if (!xml.includes('xmlns:video="http://www.google.com/schemas/sitemap-video/1.1"')) issues.push({ route: "/video-sitemap.xml", message: "video sitemap: missing the sitemap-video namespace" });
+  for (const block of xml.matchAll(/<url>([\s\S]*?)<\/url>/g)) {
+    const loc = decodeEntities(block[1].match(/<loc>([\s\S]*?)<\/loc>/)?.[1].trim() ?? "");
+    const fail = (message: string) => issues.push({ route: loc || "(video sitemap)", message: `video sitemap: ${message}` });
+    const route = loc.startsWith(origin) ? loc.slice(origin.length) : "";
+    const page = pages.get(route);
+    if (listed.has(loc)) fail("listed more than once");
+    listed.add(loc);
+    if (!page || !isArticleRoute(route)) { fail("is not a generated article page"); continue; }
+    if (/^noindex/.test(page.robots)) fail("is marked noindex");
+    if (page.canonical !== loc) fail(`canonical is ${page.canonical}`);
+    const entry = { thumbnailUrl: tag(block[1], "thumbnail_loc"), name: tag(block[1], "title"), description: tag(block[1], "description"), embedUrl: tag(block[1], "player_loc") };
+    for (const [field, value] of Object.entries(entry)) if (!value) fail(`missing ${field}`);
+    if (!YOUTUBE_EMBED.test(entry.embedUrl)) fail(`player_loc is not a YouTube embed URL: ${entry.embedUrl}`);
+    if (!page.video) { fail("the page has no VideoObject"); continue; }
+    for (const field of ["name", "description", "thumbnailUrl", "embedUrl"] as const) {
+      if (entry[field] !== page.video[field]) fail(`${field} disagrees with the page's VideoObject`);
+    }
+  }
+  for (const [route, page] of pages) {
+    if (page.video && isArticleRoute(route) && !/^noindex/.test(page.robots) && !listed.has(page.canonical)) {
+      issues.push({ route, message: "video sitemap: a video story page is not listed" });
+    }
+  }
   return issues;
 }
 

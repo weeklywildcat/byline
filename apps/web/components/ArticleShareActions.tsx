@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { SiteIcon } from "@/components/SiteIcon";
+import { ArticleShareActionsView } from "@byline/ui";
 
 type ArticleShareActionsProps = {
   title: string;
@@ -43,9 +43,12 @@ export function ArticleShareActions({ title, url }: ArticleShareActionsProps) {
   async function handleShare() {
     if (navigator.share) {
       await navigator.share({ title, url });
+      // Measured only once the share really went through (the reader can cancel the sheet).
+      window.dispatchEvent(new CustomEvent("byline:share", { detail: { method: "native" } }));
       return;
     }
 
+    window.dispatchEvent(new CustomEvent("byline:share", { detail: { method: "email" } }));
     window.location.href = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(url)}`;
   }
 
@@ -53,6 +56,7 @@ export function ArticleShareActions({ title, url }: ArticleShareActionsProps) {
     try {
       await copyText(url);
       setCopyStatus("copied");
+      window.dispatchEvent(new CustomEvent("byline:share", { detail: { method: "copy_link" } }));
     } catch {
       setCopyStatus("failed");
     }
@@ -64,18 +68,12 @@ export function ArticleShareActions({ title, url }: ArticleShareActionsProps) {
     copyStatus === "copied" ? "Copied" : copyStatus === "failed" ? "Copy failed" : "Copy link";
 
   return (
-    <div className="article-share-actions" aria-label="Share this story">
-      <button type="button" onClick={handleShare} title="Share this story" aria-label="Share this story">
-        <SiteIcon name="ph:share-fat" width={18} height={18} />
-      </button>
-      <button type="button" onClick={handleCopy} title={copyLabel} aria-label={copyLabel}>
-        <SiteIcon
-          name={copyStatus === "copied" ? "ph:check" : copyStatus === "failed" ? "ph:warning-circle" : "ph:link"}
-          width={18}
-          height={18}
-        />
-      </button>
-      <span className="article-share-status" role="status">{copyStatus === "idle" ? "" : copyLabel}</span>
-    </div>
+    <ArticleShareActionsView
+      copyLabel={copyLabel}
+      copyIcon={copyStatus === "copied" ? "ph:check" : copyStatus === "failed" ? "ph:warning-circle" : "ph:link"}
+      status={copyStatus === "idle" ? "" : copyLabel}
+      onShare={handleShare}
+      onCopy={handleCopy}
+    />
   );
 }

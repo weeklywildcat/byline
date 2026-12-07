@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ArticleCorrectionNotices } from "@/components/ArticleCorrectionNotices";
-import { ReaderFeedbackForm } from "@/components/ReaderFeedbackForm";
 import { getPublicCorrectionLog } from "@/lib/content";
 import { getNewsArticleSchema } from "@/lib/seo";
 import {
@@ -9,8 +8,8 @@ import {
   getPublicCorrectionsForPost,
   normalizePublicCorrection,
   normalizePublicCoverage,
-  type WordPressPost
-} from "@/lib/wordpress";
+  type ArchivePost
+} from "@/lib/public-content";
 import {
   publicEditorialCoverage,
   publicEditorialPosts,
@@ -25,6 +24,18 @@ describe("public editorial surfaces", () => {
     expect(contributors[1]).not.toHaveProperty("email");
     expect(contributors[1]).not.toHaveProperty("privateNote");
     expect(contributors[1]).toMatchObject({ role: "Community contributor", socials: { website: "https://jordan.example.test" } });
+  });
+
+  it("honors removed WordPress authors and explicitly cleared bylines", () => {
+    const post = publicEditorialPosts[0];
+    const guestOnly = Array.isArray(post.contributors) ? post.contributors.slice(1) : [];
+    expect(guestOnly).toHaveLength(1);
+
+    expect(getPostContributors({ ...post, contributors: guestOnly }).map((person) => person.name)).toEqual(["Jordan Guest"]);
+    expect(getPostContributors({ ...post, contributors: [] })).toEqual([]);
+    expect(getPostContributors({ ...post, contributors: undefined }).map((person) => person.name)).toEqual(["Alex Rivera"]);
+    expect(getNewsArticleSchema({ ...post, contributors: guestOnly }).author).toMatchObject({ name: "Jordan Guest" });
+    expect(JSON.stringify(getNewsArticleSchema({ ...post, contributors: [] }).author)).not.toContain("Alex Rivera");
   });
 
   it("keeps one NewsArticle author backwards-compatible and uses an array for co-bylines", () => {
@@ -76,23 +87,8 @@ describe("public editorial surfaces", () => {
     expect(entries.every((entry) => entry.post.status === "publish")).toBe(true);
   });
 
-  it("keeps the feedback form usable when its persistence endpoint is optional", () => {
-    const markup = renderToStaticMarkup(
-      <ReaderFeedbackForm
-        postId={101}
-        articleTitle="Public records guide"
-        articleUrl="https://news.example.test/2026/08/20/news/public-records-guide/"
-        endpointCandidates={[]}
-      />
-    );
-
-    expect(markup).toContain("Spot an error or have a note?");
-    expect(markup).toContain("Send feedback");
-    expect(markup).toContain('name="website"');
-  });
-
   it("keeps the fixture shape assignable to the public post contract", () => {
-    const post: WordPressPost = publicEditorialPosts[0];
+    const post: ArchivePost = publicEditorialPosts[0];
 
     expect(post.status).toBe("publish");
   });

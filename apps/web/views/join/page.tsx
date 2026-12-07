@@ -61,8 +61,9 @@ export default function JoinPage() {
           <p className="about-kicker">Newsroom</p>
           <h1>Join the {publication.identity.shortName}</h1>
           <p className="about-lede">
-            Any student at {publication.identity.organizationName} can join the staff, at any time of year, with or without
-            experience.
+            The Weekly Wildcat covers the people, events and issues that shape life at Ninety Six High School. We're always
+            looking for students who are curious about what's happening around them and want to be part of that work. No
+            experience is needed, and you can join at any time.
           </p>
           <p className="join-start">
             To start, talk to Mr. Mackin or email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
@@ -121,6 +122,22 @@ export default function JoinPage() {
                 <li key={item}>{item}</li>
               ))}
             </ul>
+          </div>
+        </div>
+      </section>
+
+      <section className="about-section" aria-labelledby="join-meet-heading">
+        <h2 id="join-meet-heading">When we meet</h2>
+        <div className="about-section-body">
+          <div className="about-prose">
+            <p>
+              We hold Group Labs early in the week to work on stories together and learn new skills. Editorial meetings
+              are on Fridays, usually after school.
+            </p>
+            <p>
+              We also usually have open newsroom hours in the mornings and during lunch when the library is open. Stop
+              by to work on something, get help or see what we're doing.
+            </p>
           </div>
         </div>
       </section>

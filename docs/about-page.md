@@ -3,13 +3,13 @@
 `/about/` is rendered by code, not from the CMS page with the slug `about`. The route is
 `apps/web/src/pages/about.astro`; the CMS page of the same slug is skipped in
 `apps/web/lib/code-routes.ts` (`CODE_ROUTED_PAGE_SLUGS`, used by `[segment].astro` and the route manifest) so only one page is generated. Add a slug there whenever a CMS page gets a dedicated route.
-Editing "About Us" in WordPress no longer changes the public page.
+The About route is maintained in the public app.
 
 | File | What it holds |
 | --- | --- |
 | `apps/web/views/about/page.tsx` | Layout and the long-form prose |
-| `apps/web/views/about/content.ts` | Timeline, standards, coverage sections, links, and the stories and photographs the page names by slug |
-| `apps/web/views/about/data.ts` | Build-time data: story counts, the editors, latest story per section, sports archive figures, photographs |
+| `apps/web/views/about/content.ts` | Timeline, links, and the stories and photographs the page names by slug |
+| `apps/web/views/about/data.ts` | Build-time data: story counts, the editors, sports archive figures, photographs |
 | `apps/web/public/newsroom/` | Staff photographs for "Who we are" (three widths each, metadata stripped; credits follow the files' own metadata) |
 | `apps/web/views/about/icons.ts` | Phosphor icons bundled for the cards. The site's `SiteIcon` loads icons after hydration, which leaves them blank in static HTML |
 | `apps/web/tests/about-page.test.tsx` | Heading outline, links, alt text, computed figures, banned phrases |
@@ -19,14 +19,14 @@ The "newsroom today" band (figures and editors) is switched off with `SHOW_NEWSR
 ## What is computed and what is written
 
 Computed at build time, so it cannot drift: stories published and the date of the first one, contributors in the
-directory, the editors shown in "The newsroom today", the latest story in each section, and the sports archive
+directory, the editors shown in "The newsroom today", and the sports archive
 figures (game records, sports, earliest season, counted from the archive Pages).
 
 Written by hand: everything else. When a story or photograph named in `content.ts` is unpublished or renamed, the
 page drops that link or figure instead of failing. Update the slug.
 
 Leadership is not duplicated here. Only people whose directory role contains "Editor" appear, and the page links to
-`/leadership/` and `/authors/` for the rest.
+`/leadership/` and `/staff/` for the rest.
 
 ## Where each claim comes from
 
@@ -35,11 +35,10 @@ Leadership is not duplicated here. Only people whose directory role contains "Ed
 | TV Communications class, weekly 5 to 7 minute broadcast, rotating anchor | "A New Era For Student Journalism @ NSHS," January 22, 2026 |
 | Newspaper not regularly produced for 20+ years; restart attempt about four years earlier with Mrs. Blackwell and Mr. Sprowl | Same story |
 | Dan Mackin as adviser | Same story, which lists him as adviser for 2025-26 |
-| Discord, Google Meet, shared drive, @weeklywildcat.com accounts, loaner laptops, no personal laptop needed | Staff Device & Technology Policy (PDF in the media library) |
 | Roles, "you do not need to be an expert" | `/join/` and `/diversity-inclusion/` |
 | Editors assign, review drafts, check details; students lead | `/leadership/` |
 | Fair, accurate, chance to respond, opinion labeled, corrections | The previous About text; `/diversity-inclusion/`; `/leadership/` |
-| Public corrections log, notes on stories, feedback form, anonymous concerns | `/corrections/`, `ArticleCorrectionNotices`, `ReaderFeedbackForm`, `/diversity-inclusion/` |
+| Public corrections log, notes on stories, feedback form, anonymous concerns | `/corrections/`, article corrections, `/diversity-inclusion/` |
 | Photograph credits, CC BY 4.0 | `/image-license/` |
 | Advertising supports reporting, photography, design tools, web costs | `/advertise/` |
 | $0 budget, no school funding, sponsors and donations welcome | The newsroom. There is no donation page yet: `DONATE_URL` in `SiteHeader.tsx` points to `/contact/` as a placeholder |
@@ -50,10 +49,6 @@ Leadership is not duplicated here. Only people whose directory role contains "Ed
 These are written as the newsroom's working standards or as statements about its current structure. No policy
 document in the repository or the CMS establishes them. Confirm or reword before treating them as policy.
 
-- **Verification** and **Responsible reporting** in "Standards and corrections" (rumors, unconfirmed claims, extra
-  care with health, safety and discipline).
-- **Independence**, and "Support does not buy coverage" under "Money and independence."
-- The statement that editors check names, titles, scores and dates before a story runs.
 - The September 2025 date and the "approved" milestone, which come from the newsroom, not a published source.
 - Dan Mackin as the current adviser, and the adviser's role. The page says only that an adviser "works with the
   staff."

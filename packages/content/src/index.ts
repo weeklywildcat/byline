@@ -139,11 +139,15 @@ export async function resolveDesignContentBlocks<T extends ResolvableStory>(
   return resolved;
 }
 
-export * from "./homepage";
 export * from "./digests";
 export * from "./indexes";
-export * from "./media";
+export * from "./publication-media";
+export * from "./publication-dates";
 export * from "./redirects";
 export * from "./routing";
 export * from "./snapshot";
 export * from "./versions";
+export * from "./story";
+export * from "./public-snapshot-v2";
+export * from "./public-snapshot-v3";
+export * from "./public-snapshot-v4";

@@ -1,74 +1,37 @@
 # AGENTS.md
 
-Guidance for future work in the canonical Byline monorepo.
+Read the nearest scoped guide before editing. Find the owning layer and its existing implementation and tests, make the smallest coherent change, then run the narrowest checks that prove it. Keep unrelated changes out of the diff.
 
-## Architecture
+## Repository map
 
-- `apps/web/` is the static Astro public site; the legacy Next.js export
-  configuration remains a compatibility guard.
-- `wordpress-plugin/` is the WordPress control plane and authenticated newsroom tools.
-- `apps/discord-bot/` is an optional, separately deployed service.
-- `packages/` is the canonical source for shared contracts, the Weekly Wildcat theme, and UI
-  presentation metadata.
-- `schemas/`, `docs/`, and `scripts/` are repository-wide.
+- `apps/newsroom/`: private Payload, Next.js, and PostgreSQL newsroom. See [its guide](apps/newsroom/AGENTS.md).
+- `apps/web/`: static Astro rendering, public routes, SEO, feeds, redirects, and build verification. See [its guide](apps/web/AGENTS.md).
+- `packages/content/` and `packages/article-body/`: public snapshot and semantic article contracts.
+- `packages/story-presentations/`: article presentation resolver, shared article host, and bespoke layouts. Read [its guide](packages/story-presentations/AGENTS.md) before custom story work.
+- `packages/data/` and `packages/data-presentations/`: the Byline Data contract (datasets, releases, bindings) and the presentation SDK with its templates. Read [Byline Data](docs/byline-data.md), the [general Data guide](packages/data/AGENTS.md) (which path fits a request, how to add a Story block) and the [presentation guide](packages/data-presentations/AGENTS.md) before Data work.
+- `packages/newsroom-ui/` and `packages/newsroom-screens/`: private UI components and screens.
+- `packages/ui/`, `packages/design/`, and `packages/theme-weekly-wildcat/`: public UI, layout contracts, and the Weekly Wildcat theme.
 
-Do not recreate the former two-repository architecture or add divergent copies
-of shared render/theme contracts. New WordPress development belongs here under
-`wordpress-plugin/`. The standalone `weeklywildcat/byline-plugin` repository is
-historical/update compatibility infrastructure only.
+## Architecture rules
 
-## Non-negotiable compatibility
+- Payload owns editorial content, access, drafts, jobs, and publishing. Keep planning state on the unversioned story plan. Project public content through explicit allowlists.
+- Astro consumes a local, validated Snapshot v4 (v2 and v3 are still read) and produces `apps/web/out/`. Keep static output and the compatibility guard in `apps/web/next.config.ts`. Rendering makes no newsroom requests. No SSR, public authentication, or public database.
+- Keep credentials, private newsroom facts, and media originals out of public snapshots and artifacts.
+- Keep one shared article renderer and one presentation resolver. Standard, Feature, Immersive and Split are the built-in openings, and Site navigation (Standard or Minimal) is chosen separately by the layout before it renders ([docs/story-openings.md](docs/story-openings.md)); bespoke layouts and repository interactives live in the presentation package.
+- Keep the homepage layout in code. Front Page placements choose stories for existing slots; they do not change the design.
+- Apple platforms ([docs/apple-platforms.md](docs/apple-platforms.md)): use the `--byline-safe-*` variables for anything touching a screen edge, `touch-hit` for small raw controls, and `any-pointer: coarse` (never `pointer: coarse`) for touch sizing. Never sniff the user agent. Context menus mount for every input; only hover previews are hover-gated. Do not move the 768px or 1200px navigation breakpoints.
+- Sports records are an archive. Keep historical routes and redirects; do not add live game, team, or roster management.
+- Wildcat Polls ([docs/wildcat-polls.md](docs/wildcat-polls.md)) is a private survey app inside the newsroom. Respondents' answers stay in its dedicated PostgreSQL tables and never enter a snapshot, public change tracking or a site build. Article polls are retired; the public static site does not collect votes.
+- Google Analytics ([docs/google-analytics.md](docs/google-analytics.md)): GA is the data source; Byline owns setup, Story joins and the optional public tag. Credentials are private and encrypted; the only public fact is `publication.analytics` in Snapshot v4. External tracking injects nothing; Ask mode sends nothing before consent.
+- Byline Data: datasets are working data; only an editor's Publish makes an immutable, content-addressed release, and public pages render releases materialized before Astro runs. Private fields never enter a release. Newsroom users never enter code; presentations are repository code that declares what it reads. A Story embeds a published Project by ID (the `dataProject` block) and never copies its data.
 
-- Keep `apps/web/next.config.ts` on `output: "export"`. Do not add SSR, server
-  actions, frontend auth/database, image optimization, or a runtime Next server.
-- WordPress admin tools must work without loading the public site.
-- Sports records are a fixed archive in native Pages. Do not reintroduce custom
-  games, teams, roster editors, imports, or live sports schedules. Preserve legacy
-  source records and public read aliases; see `docs/sports-archive.md`.
-- Keep the homepage composition in code and use only the Weekly Wildcat theme.
-  Do not reintroduce a layout designer, design publishing, or generic themes.
-- Keep the installed plugin folder `weekly-wildcat-headless`, main file
-  `weekly-wildcat-headless.php`, updater slug `weekly-wildcat-headless`, and
-  release asset `weekly-wildcat-headless.zip`.
-- Preserve legacy `ww_*` CPT/meta/option identifiers and
-  `/weekly-wildcat/v1/*` REST aliases. Canonical `/byline/v1/*` APIs adapt them.
-- Keep the public poll cookie names `ww_voter_id` and `ww_poll_voted_<pollId>`,
-  their signature format, and their voter-key derivation. WordPress is the only
-  poll datastore; do not reintroduce Cloudflare D1 or a second poll
-  implementation in the Worker. See `docs/polls.md`.
-- Do not expose deploy hooks, Discord/OAuth secrets, admin nonces, or other
-  protected configuration through public endpoints or static manifests.
-- Publish WordPress releases from `weeklywildcat/byline`; do not remove the
-  standalone plugin repository or its `v0.2.1` bridge release.
+## Development
 
-## Commands
+Use Node.js 24.22.1 or newer. Run `npm ci` for a fresh checkout or after a dependency change.
 
-From the repository root:
+- Web: `npm run typecheck:frontend` and `npm run test:frontend`. For routing, SEO, build, or snapshot changes, run a fixture build: `BYLINE_CONTENT_MODE=weekly-wildcat-fixture npm run build:frontend`. For browser checks, build with `BYLINE_CONTENT_MODE=weekly-wildcat-browser-fixture` before running `npm run test:frontend:browser`.
+- Newsroom: `npm run typecheck:newsroom` and `npm run test:newsroom`. Access, hook, or schema changes also need `npm run test:newsroom:integration`; schema changes need a committed migration.
+- Shared packages: `npm run typecheck:packages`, `npm run test:packages`, and checks for the consumers affected.
+- Cross-boundary changes: run `npm run typecheck`, `npm test`, a public build, and `npm run verify:contracts`. For the Payload publishing path, use the [snapshot parity gate](docs/payload-build-snapshots.md#operations-and-verification).
 
-```sh
-npm ci
-npm run typecheck
-npm test
-npm run build
-npm run package:plugin
-node scripts/verify-updater-transition.mjs
-```
-
-Scoped commands use the `typecheck:*`, `test:*`, and `build:*` scripts in the
-root `package.json`. PHP syntax and regressions run through `npm run test:php`.
-The plugin packaging command must pass before any plugin tag is pushed.
-
-## Change discipline
-
-- Keep pure moves separate from functional changes when reorganizing paths.
-- Update shared packages for shared content and presentation behavior.
-- Add regression coverage for storage, REST, updater, privacy, or static-export
-  compatibility changes.
-- Do not force-push `main`, rewrite imported history/tags, or flatten plugin
-  ancestry. Historical imported plugin tags use the `plugin-` prefix.
-- Do not commit generated `node_modules`, `.next`, `out`, plugin `build`,
-  plugin `release`, Discord `dist`, or mirrored WordPress media.
-
-The canonical CI workflow is `.github/workflows/ci.yml`; the release workflow is
-`.github/workflows/release-plugin.yml`. See `docs/updater-transition.md` before
-changing updater or release behavior.
+Use nearby fixtures and test helpers. Verify real public routes, media, and permissions when those contracts change. Do not commit generated builds, dependencies, private media, or snapshots from production. Inspect the final diff and report exactly what passed and what was not run. CI lives in `.github/workflows/ci.yml`. Preserve Git history and existing release tags.

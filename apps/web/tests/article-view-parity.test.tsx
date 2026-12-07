@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ArticleView } from "@byline/ui";
 import { buildArticlePresentation } from "@/lib/article-presentation";
-import { getPostContributors, isGuestContributor, type WordPressAuthor } from "@/lib/wordpress";
+import { getPostContributors, isGuestContributor, type ArchiveAuthor } from "@/lib/public-content";
 import { publicEditorialPosts } from "@/tests/fixtures/public-editorial-content";
 
 describe("shared article presentation", () => {
@@ -13,11 +13,12 @@ describe("shared article presentation", () => {
       post,
       allPosts: publicEditorialPosts,
       contributors,
-      author: contributors.find((contributor): contributor is WordPressAuthor => !isGuestContributor(contributor)) ?? null
+      author: contributors.find((contributor): contributor is ArchiveAuthor => !isGuestContributor(contributor)) ?? null
     });
 
     expect(presentation.title).toBe("Public records guide");
     expect(presentation.contributors.map((contributor) => contributor.name)).toEqual(["Alex Rivera", "Jordan Guest"]);
+    expect(presentation.contributors[0]?.bio).toBe("Alex Rivera reports on public records and local government.");
     expect(presentation.corrections).toHaveLength(1);
     expect(presentation.corrections[0].label).toBe("Clarification");
     expect(JSON.stringify(presentation)).not.toContain("privateNote");
@@ -31,7 +32,7 @@ describe("shared article presentation", () => {
       post,
       allPosts: publicEditorialPosts,
       contributors,
-      author: contributors.find((contributor): contributor is WordPressAuthor => !isGuestContributor(contributor)) ?? null
+      author: contributors.find((contributor): contributor is ArchiveAuthor => !isGuestContributor(contributor)) ?? null
     });
     const markup = renderToStaticMarkup(<ArticleView presentation={presentation} />);
 
@@ -39,7 +40,15 @@ describe("shared article presentation", () => {
     expect(markup).toContain("Public records guide");
     expect(markup).toContain("The public story.");
     expect(markup).toContain("Clarification");
-    expect(markup).not.toContain("About the Writer");
+    expect(markup).toContain("About the authors");
+    expect(markup).toContain("Alex Rivera");
+    expect(markup).toContain("Jordan Guest");
+    expect(markup).toContain("Alex Rivera reports on public records and local government.");
+    expect(markup).toContain("More by Alex Rivera");
+    expect(markup).not.toContain("View full profile");
+    expect(markup).not.toContain("Covers ");
+    expect(markup).not.toContain("long profile biography");
+    expect(markup).not.toContain("A public guest bio.");
     expect(markup).not.toContain("privateNote");
   });
 });

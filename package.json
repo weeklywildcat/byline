@@ -4,35 +4,34 @@
   "private": true,
   "workspaces": [
     "apps/*",
-    "packages/*",
-    "wordpress-plugin"
+    "packages/*"
   ],
   "scripts": {
     "dev": "npm run dev --workspace @byline/web",
-    "env:start": "npm run env:start --workspace @byline/wordpress-plugin",
-    "env:stop": "npm run env:stop --workspace @byline/wordpress-plugin",
-    "typecheck": "npm run typecheck:packages && npm run typecheck:frontend && npm run typecheck:plugin && npm run typecheck:discord",
+    "typecheck": "npm run typecheck:packages && npm run typecheck:frontend && npm run typecheck:newsroom",
     "typecheck:packages": "tsc --noEmit -p tsconfig.packages.json",
     "typecheck:frontend": "npm run typecheck --workspace @byline/web",
-    "typecheck:plugin": "npm run typecheck --workspace @byline/wordpress-plugin",
-    "typecheck:discord": "npm run typecheck --workspace @byline/discord-bot",
-    "test": "npm run test:packages && npm run test:frontend && npm run test:plugin && npm run test:php && npm run test:discord",
-    "test:packages": "npm run test:packages --workspace @byline/web && npm run test:admin-runtime",
+    "test": "npm run test:packages && npm run test:frontend && npm run test:newsroom",
+    "test:packages": "npm run test:packages --workspace @byline/web && npm run test:admin-runtime && npm run test:newsroom-screens && npm run test:article-body && npm run test:editor && npm run test:data",
+    "test:newsroom-screens": "npm run test --workspace @byline/newsroom-screens",
+    "test:article-body": "npm run test --workspace @byline/article-body",
+    "test:editor": "npm run test --workspace @byline/editor",
     "test:admin-runtime": "npm run test --workspace @byline/admin-runtime",
     "test:frontend": "npm run test --workspace @byline/web",
     "test:frontend:browser": "npm run test:browser --workspace @byline/web",
-    "test:plugin": "npm run test --workspace @byline/wordpress-plugin",
-    "test:php": "bash scripts/test-plugin-php.sh",
-    "test:discord": "npm run test --workspace @byline/discord-bot",
-    "test:e2e": "npm run test:e2e:wp71",
-    "test:e2e:wp71": "npm run test:e2e:primary --workspace @byline/wordpress-plugin",
-    "test:e2e:legacy": "npm run test:e2e:legacy --workspace @byline/wordpress-plugin",
-    "build": "npm run build:frontend && npm run build:plugin && npm run build:discord",
+    "build": "npm run build:frontend",
     "build:frontend": "npm run build --workspace @byline/web",
-    "build:plugin": "npm run build --workspace @byline/wordpress-plugin",
-    "build:discord": "npm run build --workspace @byline/discord-bot",
-    "package:plugin": "bash scripts/package-plugin.sh",
-    "verify:contracts": "node scripts/verify-monorepo-contracts.mjs && node scripts/verify-updater-transition.mjs && node scripts/verify-shared-style-contracts.mjs && node scripts/verify-editor-canvas-contract.mjs && node --test scripts/prepare-release.test.mjs"
+    "build:cloudflare": "node scripts/build-cloudflare.mjs",
+    "story-presentation": "node scripts/story-presentation.mjs",
+    "data-presentation": "node scripts/data-presentation.mjs",
+    "verify:contracts": "node scripts/verify-monorepo-contracts.mjs && node scripts/verify-shared-style-contracts.mjs && node --test scripts/story-presentation.test.mjs scripts/repository-tracker.test.mjs scripts/data-presentation.test.mjs",
+    "dev:newsroom": "npm run dev --workspace @byline/newsroom",
+    "typecheck:newsroom": "npm run typecheck --workspace @byline/newsroom",
+    "test:newsroom": "npm run test --workspace @byline/newsroom",
+    "test:newsroom:integration": "npm run test:integration --workspace @byline/newsroom",
+    "tracker": "node scripts/repository-tracker.mjs",
+    "deploy:newsroom": "bash scripts/deploy-newsroom.sh",
+    "test:data": "npm run test --workspace @byline/data && npm run test --workspace @byline/data-presentations"
   },
   "devDependencies": {
     "@types/react": "19.2.18",
@@ -50,6 +49,6 @@
     "@rolldown/binding-linux-x64-musl": "1.2.5"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=24.22.1"
   }
 }

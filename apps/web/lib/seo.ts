@@ -1,23 +1,28 @@
+import { artDirectedSource } from "@byline/core";
 import type { Metadata } from "@/lib/metadata";
-import { getPrimaryVisibleCategory } from "@/lib/content";
+import { getPrimaryVisibleCategory, isProwlerPost } from "@/lib/content";
 import { getWordPressIsoTimestamp } from "@/lib/dates";
 import { decodeHtml, stripHtml } from "@/lib/format";
 import { getMeaningfulImageAlt } from "@/lib/image-alt";
 import { getPublicationConfig } from "@/lib/publication";
 import {
   getFeaturedMedia,
+  getMediaArtDirection,
+  getPostLiveCoverage,
   getContributorDescription,
   contributorHasProfilePage,
   getContributorHref,
   getContributorName,
+  getContributorPhoto,
   getContributorRole,
   getContributorSocialLinks,
   getPostContributors,
   getPostHref,
   getSiteUrl,
-  type WordPressMedia,
-  type WordPressPost
-} from "@/lib/wordpress";
+  type ArchiveContributor,
+  type ArchiveMedia,
+  type ArchivePost
+} from "@/lib/public-content";
 
 const publication = getPublicationConfig();
 
@@ -64,7 +69,7 @@ type BasicSeoImage = {
   alt?: string;
 };
 
-type SeoImage = WordPressMedia | BasicSeoImage;
+type SeoImage = ArchiveMedia | BasicSeoImage;
 
 /** Resolve a site path (or protocol-relative URL) against the public origin; absolute URLs pass through untouched. */
 export function absoluteUrl(path: string) {
@@ -119,8 +124,13 @@ export function getSeoDescription(value: string, fallback = SITE_DESCRIPTION) {
   return `${trimmed.slice(0, lastSpace > 0 ? lastSpace : trimmed.length).trim()}...`;
 }
 
-function isWordPressMedia(image: SeoImage): image is WordPressMedia {
+function isWordPressMedia(image: SeoImage): image is ArchiveMedia {
   return "source_url" in image;
+}
+
+// The WordPress social crop, if the editor prepared one.
+function getSocialCrop(image: SeoImage) {
+  return isWordPressMedia(image) ? artDirectedSource(getMediaArtDirection(image), "social") : null;
 }
 
 function getImageUrl(image: SeoImage | null | undefined) {
@@ -128,15 +138,15 @@ function getImageUrl(image: SeoImage | null | undefined) {
     return undefined;
   }
 
-  return isWordPressMedia(image) ? image.source_url : image.url;
+  return getSocialCrop(image)?.src ?? (isWordPressMedia(image) ? image.source_url : image.url);
 }
 
 function getImageWidth(image: SeoImage) {
-  return isWordPressMedia(image) ? image.media_details?.width : image.width ?? undefined;
+  return getSocialCrop(image)?.width ?? (isWordPressMedia(image) ? image.media_details?.width : image.width ?? undefined);
 }
 
 function getImageHeight(image: SeoImage) {
-  return isWordPressMedia(image) ? image.media_details?.height : image.height ?? undefined;
+  return getSocialCrop(image)?.height ?? (isWordPressMedia(image) ? image.media_details?.height : image.height ?? undefined);
 }
 
 function getMediaAlt(image: SeoImage | null | undefined) {
@@ -153,7 +163,7 @@ function getMediaAlt(image: SeoImage | null | undefined) {
 
 /**
  * Social crawlers fetch these URLs from outside the site, so they must be
- * absolute. Mirrored WordPress media is stored as /_wordpress-media/... and is
+ * absolute. Mirrored WordPress media is stored as /_byline/media/... and is
  * resolved against the public origin here; URLs that are already absolute
  * (including the CMS fallback when mirroring failed) are left alone.
  */
@@ -223,7 +233,7 @@ export function buildPageMetadata({
       images
     },
     twitter: {
-      card: "summary_large_image",
+      card: type === "profile" ? "summary" : "summary_large_image",
       title,
       description: trimmedDescription,
       images
@@ -239,6 +249,16 @@ export function getOrganizationId() {
 
 export function getWebsiteId() {
   return `${getSiteUrl()}/#website`;
+}
+
+export function getContributorPersonId(contributor: ArchiveContributor) {
+  return contributorHasProfilePage(contributor)
+    ? `${absoluteUrl(getContributorHref(contributor))}#person`
+    : undefined;
+}
+
+export function getNewsArticleId(post: ArchivePost) {
+  return `${absoluteUrl(getPostHref(post))}#article`;
 }
 
 function getOrganizationLogoSchema() {
@@ -356,12 +376,13 @@ const GOOGLE_IMAGE_MIN_PIXELS = 50_000;
 type ImageCandidate = { url: string; width: number; height: number };
 
 /**
- * The original plus the largest registered WordPress size in each of Google's
- * preferred ratios (16:9, 4:3, 1:1) that the upload already has. WordPress sizes
- * keep the photo's own proportions, so a 16:9 photo yields 16:9 variants, a 4:3
- * photo 4:3 variants, and so on. No crops are generated here.
+ * The original plus one image in each of Google's preferred ratios (16:9, 4:3,
+ * 1:1). An editor's crop for that ratio (Wide, Standard, Square) wins; otherwise
+ * the largest registered WordPress size that already has the ratio. WordPress
+ * sizes keep the photo's own proportions, so without editor crops a 16:9 photo
+ * yields 16:9 variants only. No crops are generated here.
  */
-export function getArticleImageCandidates(image: WordPressMedia): ImageCandidate[] {
+export function getArticleImageCandidates(image: ArchiveMedia): ImageCandidate[] {
   const original: ImageCandidate | null = image.source_url && image.media_details?.width && image.media_details?.height
     ? { url: image.source_url, width: image.media_details.width, height: image.media_details.height }
     : null;
@@ -369,11 +390,18 @@ export function getArticleImageCandidates(image: WordPressMedia): ImageCandidate
     .filter((size) => size.source_url && size.width > 0 && size.height > 0)
     .map((size) => ({ url: size.source_url, width: size.width, height: size.height }));
   const best = new Map<number, ImageCandidate>();
+  const art = getMediaArtDirection(image);
+  const editorCrops = ([[16 / 9, "wide"], [4 / 3, "standard"], [1, "square"]] as const).flatMap(([ratio, shape]) => {
+    const crop = artDirectedSource(art, shape);
+    return crop && crop.width * crop.height >= GOOGLE_IMAGE_MIN_PIXELS ? [[ratio, { url: crop.src, width: crop.width, height: crop.height }] as const] : [];
+  });
+  for (const [ratio, crop] of editorCrops) best.set(ratio, crop);
 
   for (const candidate of [...(original ? [original] : []), ...sized]) {
     if (candidate.width * candidate.height < GOOGLE_IMAGE_MIN_PIXELS) continue;
     const ratio = GOOGLE_IMAGE_RATIOS.find((target) => Math.abs(candidate.width / candidate.height - target) / target <= GOOGLE_IMAGE_RATIO_TOLERANCE);
     if (ratio === undefined) continue;
+    if (editorCrops.some(([cropRatio]) => cropRatio === ratio)) continue;
     const current = best.get(ratio);
     if (!current || candidate.width > current.width) best.set(ratio, candidate);
   }
@@ -387,38 +415,34 @@ export function getArticleImageCandidates(image: WordPressMedia): ImageCandidate
   return candidates.length > 0 ? candidates : [{ url: image.source_url, width: 0, height: 0 }];
 }
 
-function getArticleImageSchema(image: WordPressMedia | null) {
+function getArticleImageSchema(image: ArchiveMedia | null, articleUrl: string) {
+  // The generic social card is appropriate for link previews, but it is not a
+  // photograph of an imageless story. Advertising it as NewsArticle.image makes
+  // search engines associate the same brand artwork with unrelated articles.
   if (!image?.source_url) {
-    return [
-      {
-        "@type": "ImageObject",
-        contentUrl: absoluteUrl(DEFAULT_SOCIAL_IMAGE_PATH),
-        url: absoluteUrl(DEFAULT_SOCIAL_IMAGE_PATH),
-        width: DEFAULT_SOCIAL_IMAGE_WIDTH ?? undefined,
-        height: DEFAULT_SOCIAL_IMAGE_HEIGHT ?? undefined,
-        copyrightNotice: DEFAULT_IMAGE_COPYRIGHT_NOTICE,
-        license: absoluteUrl(DEFAULT_IMAGE_LICENSE_PATH),
-        acquireLicensePage: absoluteUrl(DEFAULT_IMAGE_LICENSE_PATH)
-      }
-    ];
+    return [];
   }
 
   const imageCredit = image.bylineImage ?? image.weeklyWildcatImage;
   const creator = imageCredit?.creator;
+  // The file's own EXIF credit and copyright name the camera's owner, who is not
+  // always the photographer, so they only stand in when no creator is recorded.
   const copyrightNotice =
     imageCredit?.copyrightNotice ||
-    stripHtml(image.media_details?.image_meta?.copyright ?? "") ||
+    (creator ? "" : stripHtml(image.media_details?.image_meta?.copyright ?? "")) ||
     DEFAULT_IMAGE_COPYRIGHT_NOTICE;
   const creditText =
     imageCredit?.creditText ||
+    creator ||
     stripHtml(image.media_details?.image_meta?.credit || image.media_details?.image_meta?.copyright || "");
   const caption = stripHtml(image.caption?.rendered ?? image.media_details?.image_meta?.caption ?? "") || undefined;
 
-  return getArticleImageCandidates(image).map((candidate) => {
+  return getArticleImageCandidates(image).map((candidate, index) => {
     const imageUrl = absoluteUrl(candidate.url);
 
     return {
       "@type": "ImageObject",
+      "@id": index === 0 ? `${articleUrl}#primaryimage` : undefined,
       contentUrl: imageUrl,
       url: imageUrl,
       width: candidate.width || undefined,
@@ -439,29 +463,114 @@ function getArticleImageSchema(image: WordPressMedia | null) {
 }
 
 /** Timezone-aware ISO timestamps for a post, for JSON-LD and Open Graph. */
-export function getPostTimestamps(post: Pick<WordPressPost, "date" | "date_gmt" | "modified" | "modified_gmt">) {
+export function getPostTimestamps(post: Pick<ArchivePost, "date" | "date_gmt" | "modified" | "modified_gmt"> & Partial<Pick<ArchivePost, "live" | "byline" | "weeklyWildcat">>) {
   const published = getWordPressIsoTimestamp({ gmt: post.date_gmt, local: post.date }, publication.timezone);
   const modified = getWordPressIsoTimestamp({ gmt: post.modified_gmt, local: post.modified }, publication.timezone);
+  // Live updates are separate records, so the post's own modified time lags them.
+  const live = getPostLiveCoverage(post as ArchivePost);
+  const latest = [modified ?? published, live?.startedAt, live?.endedAt, ...(live?.updates.map((update) => update.modified) ?? [])]
+    .filter((value): value is string => Boolean(value)).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
 
-  return { published, modified: modified ?? published };
+  return { published, modified: latest ?? published };
 }
 
+/**
+ * Google's LiveBlogPosting fields for a story that has been live: coverage
+ * times and the newest updates, each linking to its anchor on the page.
+ */
+function getLiveBlogFields(post: ArchivePost, articleUrl: string) {
+  const live = getPostLiveCoverage(post);
+  if (!live) return null;
+  return {
+    coverageStartTime: live.startedAt || undefined,
+    coverageEndTime: live.endedAt || undefined,
+    liveBlogUpdate: live.updates.slice(0, LIVE_BLOG_UPDATE_LIMIT).map((update) => ({
+      "@type": "BlogPosting",
+      headline: update.title || stripHtml(update.html).slice(0, 110) || undefined,
+      datePublished: update.date,
+      dateModified: update.modified,
+      url: `${articleUrl}#update-${update.id}`,
+      articleBody: stripHtml(update.html) || undefined,
+      ...(update.author ? { author: { "@type": "Person", name: update.author } } : {})
+    }))
+  };
+}
+
+const LIVE_BLOG_UPDATE_LIMIT = 50;
+
 /** Canonical profile URLs for the contributors who have a public profile page. One-off guests have none. */
-export function getArticleAuthorProfileUrls(post: WordPressPost) {
+export function getArticleAuthorProfileUrls(post: ArchivePost) {
   return getPostContributors(post)
     .filter(contributorHasProfilePage)
     .map((contributor) => absoluteUrl(getContributorHref(contributor)));
 }
 
-export function getNewsArticleSchema(post: WordPressPost) {
+export function getProfilePageSchema(contributor: ArchiveContributor, posts: ArchivePost[]) {
+  const profileUrl = absoluteUrl(getContributorHref(contributor));
+  const personId = getContributorPersonId(contributor) ?? `${profileUrl}#person`;
+  const photo = getContributorPhoto(contributor);
+  const profileImageId = photo?.url ? `${profileUrl}#profile-image` : undefined;
+  const socialLinks = getContributorSocialLinks(contributor)
+    .map((link) => link.href.trim())
+    .filter((href) => !href.toLowerCase().startsWith("mailto:") && (/^https?:\/\//i.test(href) || (href.startsWith("/") && !href.startsWith("//"))))
+    .map((href) => absoluteUrl(href));
+  const recentPosts = [...posts]
+    .sort((left, right) => new Date(right.date).getTime() - new Date(left.date).getTime())
+    .slice(0, 20);
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "ProfilePage",
+    "@id": profileUrl,
+    url: profileUrl,
+    mainEntity: {
+      "@type": "Person",
+      "@id": personId,
+      name: decodeHtml(getContributorName(contributor)),
+      description: stripHtml(getContributorDescription(contributor)) || `${publication.identity.shortName} contributor`,
+      jobTitle: getContributorRole(contributor) || undefined,
+      url: profileUrl,
+      image: photo?.url
+        ? {
+            "@type": "ImageObject",
+            "@id": profileImageId,
+            url: absoluteUrl(photo.url),
+            contentUrl: absoluteUrl(photo.url),
+            width: photo.width ?? undefined,
+            height: photo.height ?? undefined
+          }
+        : undefined,
+      sameAs: socialLinks.length > 0 ? socialLinks : undefined
+    },
+    primaryImageOfPage: profileImageId ? { "@id": profileImageId } : undefined,
+    hasPart: recentPosts.length > 0
+      ? recentPosts.map((post) => ({
+          "@type": "NewsArticle",
+          "@id": getNewsArticleId(post),
+          headline: stripHtml(post.title.rendered),
+          url: absoluteUrl(getPostHref(post)),
+          datePublished: getPostTimestamps(post).published,
+          author: { "@id": personId }
+        }))
+      : undefined
+  };
+}
+
+/**
+ * `articleBody: false` is for a flagship visual story, whose page text is its
+ * repository narrative rather than the WordPress body: the schema then does not
+ * claim a body the page does not show.
+ */
+export function getNewsArticleSchema(post: ArchivePost, { articleBody: includeBody = true }: { articleBody?: boolean } = {}) {
   const contributors = getPostContributors(post);
   const category = getPrimaryVisibleCategory(post);
   const image = getFeaturedMedia(post);
   const articleUrl = absoluteUrl(getPostHref(post));
   const headline = stripHtml(post.title.rendered);
   const description = getSeoDescription(post.excerpt.rendered || post.content.rendered);
-  const articleBody = stripHtml(post.content.rendered);
+  const articleBody = includeBody ? stripHtml(post.content.rendered) : "";
   const timestamps = getPostTimestamps(post);
+  const imageSchema = getArticleImageSchema(image, articleUrl);
   const keywords = post._embedded?.["wp:term"]
     ?.flat()
     .filter((term): term is { name: string; taxonomy: string } => "name" in term && term.taxonomy === "post_tag")
@@ -474,10 +583,11 @@ export function getNewsArticleSchema(post: WordPressPost) {
 
     return {
       "@type": "Person",
+      "@id": getContributorPersonId(contributor),
       name: decodeHtml(getContributorName(contributor)),
       url: contributorHasProfilePage(contributor) ? absoluteUrl(getContributorHref(contributor)) : undefined,
       jobTitle: getContributorRole(contributor) || undefined,
-      description: getContributorDescription(contributor) || undefined,
+      description: stripHtml(getContributorDescription(contributor)) || undefined,
       sameAs: socialLinks.length > 0 ? socialLinks : undefined
     };
   });
@@ -488,9 +598,14 @@ export function getNewsArticleSchema(post: WordPressPost) {
         name: `${publication.identity.shortName} Staff`
       }];
 
+  const liveBlog = getLiveBlogFields(post, articleUrl);
+
   return {
     "@context": "https://schema.org",
-    "@type": "NewsArticle",
+    // A live story is both: NewsArticle for news surfaces, LiveBlogPosting for the LIVE label.
+    // Satire is labeled for what it is so search engines never treat it as news.
+    "@type": isProwlerPost(post) ? "SatiricalArticle" : liveBlog ? ["NewsArticle", "LiveBlogPosting"] : "NewsArticle",
+    "@id": `${articleUrl}#article`,
     mainEntityOfPage: {
       "@type": "WebPage",
       "@id": articleUrl
@@ -504,8 +619,10 @@ export function getNewsArticleSchema(post: WordPressPost) {
     publisher: getPublisherSchema(),
     articleSection: category ? decodeHtml(category.name) : undefined,
     keywords: keywords?.length ? keywords.join(", ") : undefined,
-    image: getArticleImageSchema(image),
+    image: imageSchema.length > 0 ? imageSchema : undefined,
+    primaryImageOfPage: imageSchema[0]?.["@id"] ? { "@id": imageSchema[0]["@id"] } : undefined,
     isAccessibleForFree: true,
-    articleBody: articleBody || undefined
+    articleBody: articleBody || undefined,
+    ...(liveBlog ?? {})
   };
 }

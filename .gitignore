@@ -10,12 +10,11 @@
 out/
 apps/web/test-results/
 node_modules/
-wordpress/
-public/_wordpress-media/
-apps/web/public/_wordpress-media/
-apps/discord-bot/dist/
+vendor/
 *.tsbuildinfo
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+
+# Disposable WordPress MCP contract test payloads.

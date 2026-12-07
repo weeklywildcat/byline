@@ -1,3 +1,4 @@
+import { StoryVideoBadge } from "@byline/ui";
 import { decodeHtml, formatDisplayDate } from "@/lib/format";
 import { isHiddenCategory } from "@/lib/content";
 import {
@@ -6,27 +7,30 @@ import {
   getContributorName,
   getCategoryHref,
   isGuestContributor,
-  type WordPressAuthor,
-  type WordPressCategory,
-  type WordPressContributor
-} from "@/lib/wordpress";
+  type ArchiveAuthor,
+  type ArchiveCategory,
+  type ArchiveContributor
+} from "@/lib/public-content";
 import { getPublicationConfig } from "@/lib/publication";
 
 const publication = getPublicationConfig();
 
 type ArticleBylineProps = {
-  author?: WordPressAuthor | null;
-  contributors?: WordPressContributor[];
-  category: WordPressCategory | null;
+  author?: ArchiveAuthor | null;
+  contributors?: ArchiveContributor[];
+  category: ArchiveCategory | null;
   date: string;
+  /** A video story leads the line with a small "Video" label. */
+  video?: boolean;
 };
 
-export function ArticleByline({ author, contributors, category, date }: ArticleBylineProps) {
+export function ArticleByline({ author, contributors, category, date, video = false }: ArticleBylineProps) {
   const visibleCategory = category && !isHiddenCategory(category) ? category : null;
   const bylineContributors = contributors?.length ? contributors : author ? [author] : [];
 
   return (
     <div className="article-byline">
+      {video ? <StoryVideoBadge /> : null}
       {visibleCategory ? (
         <a className="eyebrow-link" href={getCategoryHref(visibleCategory)}>
           {decodeHtml(visibleCategory.name)}

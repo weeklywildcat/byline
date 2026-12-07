@@ -7,8 +7,7 @@ const publication = getPublicationConfig();
 type Project = {
   name: string;
   label: string;
-  description: string;
-  details: string[];
+  paragraphs: string[];
   links: { label: string; href: string }[];
 };
 
@@ -16,36 +15,35 @@ const projects: Project[] = [
   {
     name: "Byline",
     label: "Newsroom platform",
-    description: `The software behind ${publication.identity.shortName}: the public website, the newsroom tools our editors use and the shared theme that gives the paper its look.`,
-    details: [
-      "A static Astro website with no public server to run",
-      "A WordPress plugin for editing, planning and publishing",
-      "An optional Discord bot for newsroom workflows",
-      "Shared packages for content, themes and design"
+    paragraphs: [
+      `Byline is ${publication.identity.shortName}'s custom newsroom and publishing platform. Development began in June 2026 as part of a rebuild of our WordPress-based website and has since expanded to include most of our newsroom operations.`,
+      "Our staff use Byline to organize coverage, manage assignments, write and edit stories, upload photos and publish articles. It also includes tools for live reporting, conducting polls, managing datasets and editing the website's front page.",
+      "Byline is built using Payload CMS, Next.js and PostgreSQL, with a separate public website built using Astro. When our editors publish content, Byline generates and deploys an updated version of the website. Previously published content remains available even when our newsroom server is offline.",
+      "Development takes place publicly on GitHub."
     ],
     links: [
-      { label: "View on GitHub", href: "https://github.com/weeklywildcat/byline" },
-      { label: "Read the docs", href: "https://github.com/weeklywildcat/byline/tree/main/docs" }
+      { label: "Source code", href: "https://github.com/weeklywildcat/byline" },
+      { label: "Documentation", href: "https://github.com/weeklywildcat/byline/tree/main/docs" }
     ]
   },
   {
     name: "Tilecast",
     label: "Digital signage · AGPL-3.0",
-    description: `Self-hosted digital signage that our team builds and maintains. It runs the TVs at ${publication.identity.organizationName}, and anyone can run it for their own school, library or business.`,
-    details: [
-      "Playlists, layouts, schedules and live data for any screen",
-      "Players for Android TV, Fire TV, Google TV, Linux and Windows",
-      "Runs on your own hardware with no subscription or hosted service"
+    paragraphs: [
+      `Tilecast is an independent, open-source digital signage platform developed at ${publication.identity.organizationName}.`,
+      "The project began as an effort to restore the digital displays around the school using existing computers. These displays are now used for school announcements, upcoming events and other content.",
+      "Tilecast has since expanded into a general-purpose digital signage platform that can be installed and used by other schools, businesses and organizations.",
+      "It includes tools for creating layouts, scheduling content and remotely managing displays. Tilecast is self-hosted and its core is licensed under the GNU AGPL-3.0."
     ],
     links: [
-      { label: "Visit tilecast.org", href: "https://tilecast.org/" },
-      { label: "View on GitHub", href: "https://github.com/gbyo/tilecast" }
+      { label: "Website and documentation", href: "https://tilecast.org/" },
+      { label: "Source code", href: "https://github.com/gbyo/tilecast" }
     ]
   }
 ];
 
 const title = `Open Source at ${publication.identity.shortName}`;
-const description = `${publication.identity.shortName} builds its newsroom software in the open, and our team maintains Tilecast, the open source signage system that runs the screens at school.`;
+const description = `Learn about Byline, the newsroom and publishing platform behind ${publication.identity.shortName}, and Tilecast, the digital signage software used at ${publication.identity.organizationName}.`;
 
 export const metadata: Metadata = {
   ...buildPageMetadata({
@@ -85,9 +83,8 @@ export default function OpenSourcePage() {
           <p>Built by students</p>
           <h1>{title}</h1>
           <div className="static-page-deck">
-            Our team writes the software that publishes {publication.identity.shortName} and the software that runs the
-            screens around {publication.identity.organizationName}. We keep that code public so other student newsrooms
-            and schools can learn from it, borrow it and make it better.
+            {publication.identity.shortName} develops and maintains its own software for newsroom operations and publishing.
+            We also use software developed at {publication.identity.organizationName} to manage the school's digital displays.
           </div>
         </header>
 
@@ -96,12 +93,9 @@ export default function OpenSourcePage() {
             <section className="open-source-project" key={project.name} aria-labelledby={`open-source-${project.name.toLowerCase()}`}>
               <p className="open-source-project-label">{project.label}</p>
               <h2 id={`open-source-${project.name.toLowerCase()}`}>{project.name}</h2>
-              <p>{project.description}</p>
-              <ul>
-                {project.details.map((detail) => (
-                  <li key={detail}>{detail}</li>
-                ))}
-              </ul>
+              {project.paragraphs.map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
               <div className="open-source-project-links">
                 {project.links.map((link) => (
                   <a key={link.href} href={link.href}>

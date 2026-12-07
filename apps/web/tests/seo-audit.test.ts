@@ -19,7 +19,7 @@ function head(overrides: { remove?: string[]; extra?: string; title?: string } =
     modified: `<meta property="article:modified_time" content="2026-10-14T23:00:00.000Z">`,
     section: `<meta property="article:section" content="News">`,
     author: `<meta property="article:author" content="${origin}/author/gibson/">`,
-    ogimage: `<meta property="og:image" content="${origin}/_wordpress-media/a.jpg"><meta property="og:image:width" content="1200"><meta name="twitter:image" content="${origin}/_wordpress-media/a.jpg">`,
+    ogimage: `<meta property="og:image" content="${origin}/_byline/media/a.jpg"><meta property="og:image:width" content="1200"><meta name="twitter:image" content="${origin}/_byline/media/a.jpg">`,
     canonical: `<link rel="canonical" href="${url}">`,
     rss: `<link rel="alternate" type="application/rss+xml" title="Weekly Wildcat" href="${origin}/feed.xml">`
   };
@@ -28,10 +28,12 @@ function head(overrides: { remove?: string[]; extra?: string; title?: string } =
 }
 
 const articleJson = {
-  "@context": "https://schema.org", "@type": "NewsArticle", headline: "Homecoming week",
+  "@context": "https://schema.org", "@type": "NewsArticle", "@id": `${url}#article`, headline: "Homecoming week",
   mainEntityOfPage: { "@type": "WebPage", "@id": url }, datePublished: "2026-10-14T22:15:00.000Z", dateModified: "2026-10-14T23:00:00.000Z",
-  author: { "@type": "Person", name: "Gibson Bell" }, publisher: { "@type": "NewsMediaOrganization", "@id": `${origin}/#organization`, name: "Weekly Wildcat" },
-  image: [{ "@type": "ImageObject", url: `${origin}/_wordpress-media/a.jpg` }]
+  author: { "@type": "Person", "@id": `${origin}/author/gibson/#person`, name: "Gibson Bell", url: `${origin}/author/gibson/` },
+  publisher: { "@type": "NewsMediaOrganization", "@id": `${origin}/#organization`, name: "Weekly Wildcat" },
+  image: [{ "@type": "ImageObject", "@id": `${url}#primaryimage`, url: `${origin}/_byline/media/a.jpg` }],
+  primaryImageOfPage: { "@id": `${url}#primaryimage` }
 };
 const breadcrumbJson = { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, item: { "@id": `${origin}/` } }] };
 const ld = (value: unknown) => `<script type="application/ld+json">${JSON.stringify(value)}</script>`;
@@ -45,7 +47,7 @@ describe("page audit", () => {
   });
 
   it("flags relative or non-absolute social and canonical URLs", () => {
-    const relative = articlePage({ remove: ["ogimage"], extra: `<meta property="og:image" content="/_wordpress-media/a.jpg"><meta name="twitter:image" content="/_wordpress-media/a.jpg">` });
+    const relative = articlePage({ remove: ["ogimage"], extra: `<meta property="og:image" content="/_byline/media/a.jpg"><meta name="twitter:image" content="/_byline/media/a.jpg">` });
     expect(messages(relative)).toEqual(expect.arrayContaining([expect.stringContaining("og:image is not an absolute URL"), expect.stringContaining("twitter:image is not an absolute URL")]));
     expect(messages(articlePage({ remove: ["canonical"], extra: `<link rel="canonical" href="/2026/10/14/news/homecoming-week/">` }))).toEqual(expect.arrayContaining([expect.stringContaining("canonical is not an absolute URL")]));
   });
@@ -77,11 +79,38 @@ describe("page audit", () => {
   });
 
   it("requires NewsArticle and breadcrumb JSON-LD with the shared publisher and canonical entity", () => {
-    expect(messages(articlePage({}, ""))).toEqual(expect.arrayContaining(["missing NewsArticle JSON-LD", "missing BreadcrumbList JSON-LD"]));
+    expect(messages(articlePage({}, ""))).toEqual(expect.arrayContaining(["missing NewsArticle (or SatiricalArticle) JSON-LD", "missing BreadcrumbList JSON-LD"]));
+    // The Prowler's satire is a SatiricalArticle and passes the same checks.
+    expect(messages(articlePage({}, `${ld({ ...articleJson, "@type": "SatiricalArticle" })}${ld(breadcrumbJson)}`))).toEqual([]);
     const anonymous = articlePage({}, `${ld({ ...articleJson, publisher: { "@type": "Organization", name: "Weekly Wildcat" } })}${ld(breadcrumbJson)}`);
     expect(messages(anonymous)).toEqual(expect.arrayContaining([expect.stringContaining("shared organization entity")]));
-    const relativeImage = articlePage({}, `${ld({ ...articleJson, image: [{ url: "/_wordpress-media/a.jpg" }] })}${ld(breadcrumbJson)}`);
+    const relativeImage = articlePage({}, `${ld({ ...articleJson, image: [{ url: "/_byline/media/a.jpg" }] })}${ld(breadcrumbJson)}`);
     expect(messages(relativeImage)).toEqual(expect.arrayContaining([expect.stringContaining("structured data url is not absolute")]));
+  });
+
+  it("rejects presentation-only media in social or structured metadata", () => {
+    const social = articlePage({ remove: ["ogimage"], extra: `<meta property="og:image" content="${origin}/_byline/presentation-media/a.jpg"><meta name="twitter:image" content="${origin}/_byline/presentation-media/a.jpg">` });
+    expect(messages(social)).toEqual(expect.arrayContaining([expect.stringContaining("must not use presentation-only media")]));
+
+    const structured = articlePage({}, `${ld({ ...articleJson, image: [{ url: `${origin}/_byline/presentation-media/a.jpg` }] })}${ld(breadcrumbJson)}`);
+    expect(messages(structured)).toEqual(expect.arrayContaining([expect.stringContaining("structured data url must not use presentation-only media")]));
+  });
+
+  it("validates the canonical ProfilePage and Person identity on author pages", () => {
+    const authorRoute = "/author/gibson/";
+    const authorUrl = `${origin}${authorRoute}`;
+    const authorHead = head({
+      remove: ["ogurl", "ogtype", "canonical", "published", "modified", "section", "author"],
+      extra: `<meta property="og:url" content="${authorUrl}"><meta property="og:type" content="profile"><link rel="canonical" href="${authorUrl}">`
+    });
+    const profile = {
+      "@context": "https://schema.org",
+      "@type": "ProfilePage",
+      "@id": authorUrl,
+      mainEntity: { "@type": "Person", "@id": `${authorUrl}#person`, name: "Gibson Bell", url: authorUrl }
+    };
+    const html = `<html>${authorHead}<body>${ld(profile)}${ld(breadcrumbJson)}</body></html>`;
+    expect(messages(html, authorRoute)).toEqual([]);
   });
 
   it("flags invalid JSON-LD and double-escaped metadata", () => {
@@ -149,5 +178,45 @@ describe("sitemap audits", () => {
     expect(auditFeed(feed(url), pages, origin)).toEqual([]);
     expect(auditFeed(feed(`${origin}/hidden/`), pages, origin).map((i) => i.message)).toEqual(["feed: item link is marked noindex"]);
     expect(auditFeed(feed(`${origin}/nope/`), pages, origin).map((i) => i.message)).toEqual(["feed: item link is not a generated page"]);
+  });
+});
+
+describe("video watch page audit", () => {
+  const embedUrl = "https://www.youtube.com/embed/dQw4w9WgXcQ";
+  const videoJson = {
+    "@type": "VideoObject", "@id": `${url}#video`, name: "Homecoming in 90 seconds", description: "The whole week.",
+    thumbnailUrl: ["https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"], uploadDate: "2026-10-14T20:00:00.000Z", embedUrl, duration: "PT1M32S"
+  };
+  const graph = (article: Record<string, unknown> = { ...articleJson, video: { "@id": `${url}#video` } }, video: Record<string, unknown> = videoJson) => {
+    const { "@context": _context, ...node } = article;
+    return ld({ "@context": "https://schema.org", "@graph": [node, video] });
+  };
+  const player = (src = embedUrl) => `<figure class="article-primary-video"><div class="article-primary-video-frame"><iframe src="${src}" title="Homecoming"></iframe></div></figure>`;
+
+  it("accepts a video story whose VideoObject names the rendered player", () => {
+    expect(messages(articlePage({}, `${graph()}${ld(breadcrumbJson)}${player()}`))).toEqual([]);
+  });
+
+  it("requires the player iframe in the HTML, not only in structured data", () => {
+    expect(messages(articlePage({}, `${graph()}${ld(breadcrumbJson)}`))).toContain(`the rendered page has no primary player iframe for ${embedUrl}`);
+    expect(messages(articlePage({}, `${graph()}${ld(breadcrumbJson)}${player("https://www.youtube.com/embed/aaaaaaaaaaa")}`))).toContain(`the rendered page has no primary player iframe for ${embedUrl}`);
+  });
+
+  it("requires Google's fields and the link from the NewsArticle", () => {
+    const broken = messages(articlePage({}, `${graph(articleJson, { ...videoJson, name: "", uploadDate: "October 14", thumbnailUrl: [], embedUrl: "https://youtu.be/dQw4w9WgXcQ", duration: "92" })}${ld(breadcrumbJson)}${player()}`));
+    expect(broken).toEqual(expect.arrayContaining([
+      "VideoObject.name is missing",
+      'VideoObject.uploadDate is not a timezone-aware ISO timestamp: "October 14"',
+      'VideoObject.thumbnailUrl is not an https URL: ""',
+      'VideoObject.embedUrl is not a YouTube embed URL: "https://youtu.be/dQw4w9WgXcQ"',
+      'VideoObject.duration is not an ISO 8601 duration: "92"',
+      "NewsArticle.video does not reference the VideoObject"
+    ]));
+  });
+
+  it("flags a primary player without a VideoObject, and leaves body embeds alone", () => {
+    expect(messages(articlePage({}, `${ld(articleJson)}${ld(breadcrumbJson)}${player()}`))).toContain("has a primary video player but no VideoObject JSON-LD");
+    const bodyEmbed = `<div class="article-body"><iframe src="https://www.youtube.com/embed/aaaaaaaaaaa?feature=oembed"></iframe></div>`;
+    expect(messages(articlePage({}, `${ld(articleJson)}${ld(breadcrumbJson)}${bodyEmbed}`))).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 export type RouteKind =
-  | "home" | "article" | "page" | "category" | "author" | "coverage"
+  | "home" | "article" | "page" | "category" | "author" | "coverage" | "data"
   | "redirect" | "sports" | "search" | "feed" | "sitemap" | "robots" | "not-found" | "other";
 
 export type RouteManifestEntry = {
@@ -28,4 +28,42 @@ export function buildRouteManifest(entries: Iterable<RouteManifestEntry>) {
     routes.set(path, { ...entry, path });
   }
   return [...routes.values()].sort((left, right) => left.path.localeCompare(right.path));
+}
+
+/** Institutional addresses the public Astro application owns in code. */
+export const CODE_ROUTED_PAGE_SLUGS: readonly string[] = ["about", "join", "donate", "diversity-inclusion", "off-deadline", "the-prowler"];
+export const REDIRECTED_PAGE_SLUGS: Readonly<Record<string, string>> = {
+  "media-assets": "/media-kit/",
+  "behind-the-scenes": "/off-deadline/"
+};
+/** Fixed, generated content (excluding aliases and error pages). */
+export const FIXED_PUBLIC_CONTENT_ROUTES: readonly RouteManifestEntry[] = [
+  { path: "/", kind: "home" },
+  { path: "/staff/", kind: "author" },
+  { path: "/corrections/", kind: "other" },
+  { path: "/coverage/", kind: "coverage" },
+  // Byline Data: the index of published Data Projects; each project is /data/<slug>/.
+  { path: "/data/", kind: "data" },
+  ...CODE_ROUTED_PAGE_SLUGS.map((slug): RouteManifestEntry => ({ path: `/${slug}/`, kind: "page" })),
+  { path: "/media-kit/", kind: "page" },
+  { path: "/open-source/", kind: "page" },
+  { path: "/intranet/", kind: "page" },
+  { path: "/search/", kind: "search" },
+  { path: "/stories/", kind: "other" },
+  { path: "/watch/", kind: "other" },
+  { path: "/feed.xml", kind: "feed" },
+  { path: "/news-sitemap.xml", kind: "feed" },
+  { path: "/video-sitemap.xml", kind: "feed" },
+  { path: "/sitemap.xml", kind: "sitemap" },
+  { path: "/robots.txt", kind: "robots" }
+];
+
+const codePaths = new Set([
+  ...FIXED_PUBLIC_CONTENT_ROUTES.map(({ path }) => path),
+  ...Object.keys(REDIRECTED_PAGE_SLUGS).map((slug) => `/${slug}/`),
+  "/authors/", "/sports/", "/sports/schedule/", "/404/", "/404.html"
+]);
+
+export function isCodeOwnedPublicPath(path: string): boolean {
+  return codePaths.has(path) || /^\/(?:api|_astro|brand|wp-content|media)\//.test(path);
 }

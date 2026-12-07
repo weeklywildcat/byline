@@ -1,11 +1,11 @@
 import type { Metadata } from "@/lib/metadata";
 import { AuthorDirectory } from "@/components/AuthorDirectory";
 import { SectionHeader } from "@/components/SectionHeader";
-import { filterVisibleContentPosts } from "@/lib/content";
+import { filterGeneralEditorialPosts, filterVisibleContentPosts } from "@/lib/content";
 import { stripHtml } from "@/lib/format";
 import { getPublicationConfig } from "@/lib/publication";
 import { absoluteUrl, buildPageMetadata, getBreadcrumbSchema, serializeJsonLd } from "@/lib/seo";
-import { getAllPosts, getFeaturedMedia, getPostHref, type WordPressMedia, type WordPressPost } from "@/lib/wordpress";
+import { getAllPosts, getFeaturedMedia, getPostHref, type ArchiveMedia, type ArchivePost } from "@/lib/public-content";
 
 type BrandAsset = {
   title: string;
@@ -160,7 +160,7 @@ export const metadata: Metadata = {
   })
 };
 
-function getImageCredit(image: WordPressMedia) {
+function getImageCredit(image: ArchiveMedia) {
   return stripHtml(
     (image.bylineImage ?? image.weeklyWildcatImage)?.creditText ||
       image.media_details?.image_meta?.credit ||
@@ -169,11 +169,11 @@ function getImageCredit(image: WordPressMedia) {
   );
 }
 
-function getImageAlt(image: WordPressMedia) {
+function getImageAlt(image: ArchiveMedia) {
   return image.alt_text || stripHtml(image.title?.rendered ?? "") || `${publication.identity.shortName} editorial image`;
 }
 
-function getMediaKitImages(posts: WordPressPost[]) {
+function getMediaKitImages(posts: ArchivePost[]) {
   const seenImages = new Set<number>();
 
   return posts
@@ -181,7 +181,7 @@ function getMediaKitImages(posts: WordPressPost[]) {
       post,
       image: getFeaturedMedia(post)
     }))
-    .filter((item): item is { post: WordPressPost; image: WordPressMedia } => {
+    .filter((item): item is { post: ArchivePost; image: ArchiveMedia } => {
       if (!item.image?.source_url || seenImages.has(item.image.id)) {
         return false;
       }
@@ -194,7 +194,7 @@ function getMediaKitImages(posts: WordPressPost[]) {
 
 export default async function MediaKitPage() {
   const posts = filterVisibleContentPosts(await getAllPosts());
-  const mediaImages = getMediaKitImages(posts);
+  const mediaImages = getMediaKitImages(filterGeneralEditorialPosts(posts));
   const pageSchema = {
     "@context": "https://schema.org",
     "@type": "WebPage",

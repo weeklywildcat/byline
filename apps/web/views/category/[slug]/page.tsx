@@ -2,11 +2,11 @@ import type { Metadata } from "@/lib/metadata";
 import { notFound } from "@/lib/static-not-found";
 import { SectionHeader } from "@/components/SectionHeader";
 import { StoryTeaser } from "@/components/StoryTeaser";
-import { filterVisibleContentPosts, isHiddenCategory } from "@/lib/content";
+import { filterGeneralEditorialPosts, isHiddenCategory } from "@/lib/content";
 import { decodeHtml, stripHtml } from "@/lib/format";
 import { buildPageMetadata, getBreadcrumbSchema, serializeJsonLd } from "@/lib/seo";
 import { getCategorySeoDescription } from "@/lib/sections";
-import { getCategoryBySlug, getPostsByCategory } from "@/lib/wordpress";
+import { getCategoryBySlug, getPostsByCategory } from "@/lib/public-content";
 
 type CategoryPageProps = {
   params: Promise<{
@@ -27,11 +27,13 @@ export async function getMetadata({ params }: CategoryPageProps): Promise<Metada
   }
 
   const categoryName = decodeHtml(category.name);
+  const posts = filterGeneralEditorialPosts(await getPostsByCategory(category.id));
 
   return buildPageMetadata({
     title: categoryName,
     description: getCategorySeoDescription({ slug: category.slug, name: categoryName, description: stripHtml(category.description ?? "") }),
-    path: `/category/${category.slug}/`
+    path: `/category/${category.slug}/`,
+    noIndex: posts.length === 0
   });
 }
 
@@ -48,7 +50,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
     notFound();
   }
 
-  const posts = filterVisibleContentPosts(await getPostsByCategory(category.id));
+  const posts = filterGeneralEditorialPosts(await getPostsByCategory(category.id));
   const [leadPost, ...remainingPosts] = posts;
   const categoryName = decodeHtml(category.name);
   const categoryDescription = category.description ? stripHtml(category.description) : `${posts.length} published stories`;

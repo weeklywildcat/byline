@@ -3,18 +3,18 @@ import { notFound } from "@/lib/static-not-found";
 import { ArticleGameCard } from "@/components/ArticleGameCard";
 import { ArticleShareActions } from "@/components/ArticleShareActions";
 import { NewsletterSignupForm } from "@/components/NewsletterSignupForm";
-import { NewsroomPollHydrator } from "@/components/NewsroomPollHydrator";
-import { ReaderFeedbackForm } from "@/components/ReaderFeedbackForm";
-import { ArticleView } from "@byline/ui";
+import { StoryArticle, getStoryPresentation } from "@/lib/story-presentation-host";
 import { getPrimaryVisibleCategory, getPublicTopicTags, isVisibleContentPost } from "@/lib/content";
 import { stripHtml, decodeHtml } from "@/lib/format";
 import { buildArticlePresentation } from "@/lib/article-presentation";
+import { optionalBuildData } from "@/lib/build-data";
 import { getSportsGameById } from "@/lib/headless";
-import { absoluteUrl, buildPageMetadata, getArticleAuthorProfileUrls, getBreadcrumbSchema, getNewsArticleSchema, getPostTimestamps, serializeJsonLd } from "@/lib/seo";
-import { getPublicationConfig } from "@/lib/publication";
+import { absoluteUrl, buildPageMetadata, getArticleAuthorProfileUrls, getBreadcrumbSchema, getPostTimestamps, serializeJsonLd } from "@/lib/seo";
+import { getArticleJsonLd } from "@/lib/story-video";
+import { isVisualStory } from "@byline/story-presentations";
 import {
   getAllPosts,
-  getBylineRestUrl,
+  getAllPublicCoverages,
   getFeaturedMedia,
   getPostBySlug,
   getPostContributorsWithProfiles,
@@ -24,10 +24,9 @@ import {
   getPostRouteParts,
   getPostAuthorWithProfile,
   isGuestContributor,
-  type WordPressAuthor
-} from "@/lib/wordpress";
+  type ArchiveAuthor
+} from "@/lib/public-content";
 
-const publication = getPublicationConfig();
 
 type ArticleRouteParams = {
   segment: string;
@@ -67,24 +66,28 @@ export async function getMetadata({ params }: ArticlePageProps): Promise<Metadat
 
 export default async function ArticlePage({ params }: ArticlePageProps) {
   const routeParams = await params;
-  const [post, allPosts] = await Promise.all([getPostBySlug(routeParams.articleSlug), getAllPosts()]);
+  const [post, allPosts, coverages] = await Promise.all([
+    getPostBySlug(routeParams.articleSlug),
+    getAllPosts(),
+    optionalBuildData("public snapshot: coverage", getAllPublicCoverages, [])
+  ]);
   if (!post || !isVisibleContentPost(post)) notFound();
 
   const route = getPostRouteParts(post);
   if (!route || route.year !== routeParams.segment || route.month !== routeParams.month || route.day !== routeParams.day || route.category !== routeParams.category) notFound();
 
   const contributors = await getPostContributorsWithProfiles(post);
-  const author = contributors.find((contributor): contributor is WordPressAuthor => !isGuestContributor(contributor)) ?? await getPostAuthorWithProfile(post);
+  const author = contributors.find((contributor): contributor is ArchiveAuthor => !isGuestContributor(contributor)) ?? await getPostAuthorWithProfile(post);
   const primaryGameId = getPostPrimaryGameId(post);
   const primaryGame = primaryGameId ? await getSportsGameById(primaryGameId) : null;
   const showLegacyPrimaryGame = Boolean(primaryGame && !getPostGameScoreGameIds(post).includes(primaryGame.id));
   const title = stripHtml(post.title.rendered);
   const articleUrl = absoluteUrl(getPostHref(post));
-  const presentation = buildArticlePresentation({ post, allPosts, contributors, author });
+  const presentation = buildArticlePresentation({ post, allPosts, contributors, author, coverages });
   const category = getPrimaryVisibleCategory(post);
   const metadata = (
     <>
-      <script id="newsarticle-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(getNewsArticleSchema(post)) }} />
+      <script id="newsarticle-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(getArticleJsonLd(post, { articleBody: !isVisualStory(getStoryPresentation(post.id)) })) }} />
       <script id="article-breadcrumb-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(getBreadcrumbSchema([
         { name: "Home", path: "/" },
         ...(category ? [{ name: decodeHtml(category.name), path: `/category/${category.slug}/` }] : []),
@@ -94,21 +97,12 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
   );
 
   return (
-    <ArticleView
+    <StoryArticle
       presentation={presentation}
       slots={{
         metadata,
         shareActions: <ArticleShareActions title={title} url={articleUrl} />,
         primaryGame: showLegacyPrimaryGame && primaryGame ? <ArticleGameCard game={primaryGame} className="article-primary-game-card" /> : null,
-        poll: <NewsroomPollHydrator />,
-        feedback: publication.features.readerFeedback !== false ? (
-          <ReaderFeedbackForm
-            postId={post.id}
-            articleTitle={title}
-            articleUrl={articleUrl}
-            endpointCandidates={[getBylineRestUrl("/feedback"), getBylineRestUrl("/feedback", true)]}
-          />
-        ) : null,
         newsletter: <NewsletterSignupForm />
       }}
     />
