@@ -1,0 +1,80 @@
+/**
+ * Throwaway local fixture for browser-testing Assignments and Home's newsroom
+ * block (docs/newsroom-coordination.md). Refuses any database not named
+ * byline_newsroom_test_assignments_browser*.
+ *
+ *   DATABASE_URL=postgres://localhost:5432/byline_newsroom_test_assignments_browser npx tsx scripts/seed-assignments-browser.ts
+ *
+ * Accounts (password `assignments-browser-123456`): editor@ (Gibson Bell),
+ * caroline@, jeremy@, addyson@ (staff), all @example.test.
+ */
+import pg from "pg";
+import { mkdir, rm } from "node:fs/promises";
+import { getPayload } from "payload";
+
+const database = new URL(process.env.DATABASE_URL ?? "postgres://localhost:5432/byline_newsroom_test_assignments_browser");
+if (!/^byline_newsroom_test_assignments_browser[a-z0-9_]*$/.test(database.pathname.slice(1))) throw new Error("Refusing to reset a non-browser-test database.");
+const admin = new URL(database);
+admin.pathname = "/postgres";
+const client = new pg.Client({ connectionString: admin.toString() });
+await client.connect();
+await client.query(`DROP DATABASE IF EXISTS "${database.pathname.slice(1)}" WITH (FORCE)`);
+await client.query(`CREATE DATABASE "${database.pathname.slice(1)}"`);
+await client.end();
+process.env.DATABASE_URL = database.toString();
+process.env.PAYLOAD_SECRET = "assignments-browser-fixture-secret-0123456789";
+process.env.BYLINE_DB_PUSH = "1";
+delete process.env.BYLINE_GOOGLE_CLIENT_ID;
+process.env.BYLINE_NEWSROOM_URL = process.env.BYLINE_NEWSROOM_URL ?? "http://localhost:3095";
+for (const [key, dir] of [["BYLINE_MEDIA_LOCAL_DIR", "/private/tmp/byline-assignments-browser-media"], ["BYLINE_REPORTING_LOCAL_DIR", "/private/tmp/byline-assignments-browser-files"], ["BYLINE_PUBLICATION_MEDIA_DIR", "/private/tmp/byline-assignments-browser-publication"]] as const) {
+  process.env[key] = dir;
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+}
+const { default: config } = await import("../src/payload.config");
+const payload = await getPayload({ config });
+const system = { overrideAccess: true as const, context: { bylineSystem: true } };
+const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+
+try {
+  const password = "assignments-browser-123456";
+  const account = async (key: string, name: string, role: "editor" | "staff", title = "Staff Writer") => {
+    const person = (await payload.create({ collection: "people", data: { name, slug: `ab-${key}`, status: "active", newsroomRole: title } })).id;
+    const user = await payload.create({ collection: "users", data: { name, email: `${key}@example.test`, password, role, enabled: true, linkedPerson: person } });
+    return { ...user, person };
+  };
+  const editor = await account("editor", "Gibson Bell", "editor", "Editor-in-Chief");
+  const caroline = await account("caroline", "Caroline Elrod", "staff");
+  const jeremy = await account("jeremy", "Jeremy Lauten", "staff", "Sports Editor");
+  const addyson = await account("addyson", "Addyson Reed", "staff", "Photographer");
+
+  const news = (await payload.create({ collection: "sections", data: { name: "News", slug: "news" } })).id;
+  const sports = (await payload.create({ collection: "sections", data: { name: "Sports", slug: "sports" } })).id;
+
+  const story = async (headline: string, section: number, writers: Array<{ id: number; person: number }>, workflow: string, deadline: number | null) => {
+    const id = (await payload.create({ collection: "stories", draft: true, ...system, data: { headline, section, contributors: writers.map((writer) => writer.person) } as never })).id;
+    const plan = (await payload.find({ collection: "story-plans", where: { story: { equals: id } }, limit: 1, overrideAccess: true })).docs[0]!;
+    await payload.update({ collection: "story-plans", id: plan.id, ...system, data: { workflow, editor: editor.id, createdBy: writers[0]?.id ?? editor.id, deadline: deadline === null ? null : day(deadline) } as never });
+    return id;
+  };
+
+  const canteen = await story("Canteen could return next semester", news, [caroline], "reporting", 4);
+  const rivalry = await story("Patriot Games", sports, [jeremy], "writing", -2);
+  await story("Sidewalk project", news, [], "pitch", 9);
+  await story("Band takes state", news, [addyson], "ready", 1);
+
+  await payload.create({ collection: "appointments", data: { story: canteen, title: "Principal Smith follow-up", kind: "interview", status: "confirmed", scheduleMode: "exact", startAt: at(20), endAt: at(20.5), location: "Main office", assignees: [caroline.id] }, ...system } as never);
+  await payload.create({ collection: "production-assignments", data: { story: canteen, title: "Exterior photo of the canteen", type: "photo", status: "needed", deadline: at(72) }, ...system } as never);
+  await payload.create({ collection: "production-assignments", data: { story: rivalry, title: "Game-winning catch photo", type: "photo", status: "needed", deadline: at(-20), assignees: [addyson.id] }, ...system } as never);
+  await payload.create({ collection: "tasks", data: { story: canteen, title: "Confirm regulation number", assignees: [caroline.id], due: at(30) }, ...system } as never);
+  await payload.create({ collection: "tasks", data: { story: rivalry, title: "Get final stats from the coach", assignees: [jeremy.id], due: at(-30), priority: "high", blockedReason: "Coach hasn't sent the stat sheet" }, ...system } as never);
+  await payload.create({ collection: "tasks", data: { title: "Order the new press passes", assignees: [editor.id], due: at(50), createdBy: editor.id }, ...system } as never);
+  await payload.create({ collection: "tasks", data: { title: "Update the staff contact sheet", due: at(100), createdBy: editor.id }, ...system } as never);
+  await payload.create({ collection: "tasks", data: { title: "Return the borrowed tripod", assignees: [addyson.id], acknowledgedBy: [addyson.id], due: at(-5), createdBy: addyson.id }, ...system } as never);
+  await payload.create({ collection: "tasks", data: { title: "Clean the darkroom", assignees: [caroline.id], state: "completed", createdBy: editor.id }, ...system } as never);
+  console.log(JSON.stringify({ canteen, rivalry, accounts: ["editor", "caroline", "jeremy", "addyson"].map((key) => `${key}@example.test`) }));
+} finally {
+  await payload.db.destroy?.();
+}
+process.exit(0);

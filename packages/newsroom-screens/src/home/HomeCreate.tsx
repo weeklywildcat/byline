@@ -14,6 +14,6 @@ export function HomeCreate({ kind, onClose, onStoryCreated, fetchers, data, stor
   }
   return <>
     <StoryCreateDialog open={kind === "story"} onClose={onClose} onCreated={onStoryCreated} fetchers={fetchers} />
-    <TaskCreateDialog open={kind === "task"} onClose={onClose} fetchers={fetchers} stories={data?.stories.filter(activeStory) || []} storyId={storyId} people={people} currentUser={currentUser} canAssign={Boolean(data?.capabilities.review)} timezone={data?.timezone || "UTC"} />
+    <TaskCreateDialog open={kind === "task"} onClose={onClose} fetchers={fetchers} stories={data?.stories.filter(activeStory) || []} storyId={storyId} people={people} currentUser={currentUser} canAssign={Boolean(data?.capabilities.review)} timezone={data?.timezone || "UTC"} allowNewsroom={Boolean(data?.capabilities.newsroomTasks)} />
   </>;
 }

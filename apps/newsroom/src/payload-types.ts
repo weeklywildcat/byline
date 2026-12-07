@@ -551,6 +551,8 @@ export interface ProductionAssignment {
   status: 'needed' | 'assigned' | 'in-progress' | 'uploaded' | 'selected' | 'done';
   notes?: string | null;
   media?: (number | Media)[] | null;
+  blockedReason?: string | null;
+  acknowledgedBy?: (number | User)[] | null;
   legacyAssignmentId?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -787,7 +789,8 @@ export interface Notification {
     | 'distributionFailures'
     | 'frontPageFailures'
     | 'reviewComplete'
-    | 'reviewRouting';
+    | 'reviewRouting'
+    | 'taskAssignments';
   story?: (number | null) | Story;
   actor?: (number | null) | User;
   detail?: string | null;
@@ -1065,6 +1068,9 @@ export interface Task {
   priority?: ('low' | 'normal' | 'high' | 'urgent') | null;
   state?: ('open' | 'completed') | null;
   completedAt?: string | null;
+  blockedReason?: string | null;
+  acknowledgedBy?: (number | User)[] | null;
+  createdBy?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
 }
@@ -1125,6 +1131,8 @@ export interface Appointment {
   assignees?: (number | User)[] | null;
   notes?: string | null;
   completedAt?: string | null;
+  blockedReason?: string | null;
+  acknowledgedBy?: (number | User)[] | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2483,6 +2491,9 @@ export interface TasksSelect<T extends boolean = true> {
   priority?: T;
   state?: T;
   completedAt?: T;
+  blockedReason?: T;
+  acknowledgedBy?: T;
+  createdBy?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2523,6 +2534,8 @@ export interface AppointmentsSelect<T extends boolean = true> {
   assignees?: T;
   notes?: T;
   completedAt?: T;
+  blockedReason?: T;
+  acknowledgedBy?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2539,6 +2552,8 @@ export interface ProductionAssignmentsSelect<T extends boolean = true> {
   status?: T;
   notes?: T;
   media?: T;
+  blockedReason?: T;
+  acknowledgedBy?: T;
   legacyAssignmentId?: T;
   updatedAt?: T;
   createdAt?: T;

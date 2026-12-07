@@ -76,6 +76,7 @@ import { effectiveWorkflow, workflowToStore } from "../domain/workflow";
 import { moveLifecycle } from "./lifecycle";
 import { previewRouting, removeAssignment, rolesOverview, saveAssignment, saveRole, saveWorkflow, workflowsOverview, type RoleInput, type WorkflowInput } from "./newsroom-roles";
 import { workload } from "./workload";
+import { assignmentsPayload, runAssignmentAction } from "../assignments/server";
 import { activateYear, discardYear, planYear, previewRollover, yearsOverview } from "./school-years";
 import type { AssignmentInput } from "../domain/role-admin";
 import { addReviewComment, cancelOpenRun, changeReviewComment, claimReview, decideReview, reviewState, submitForReview, submittedVersion } from "./review";
@@ -227,14 +228,16 @@ async function taskPayload(ctx: ScreenContext, taskIds: Array<number | string>, 
 
 async function createTask(ctx: ScreenContext, req: PayloadRequest) {
   const input = await body<TaskInput>(req);
-  if (!input.storyId && !input.collectionId) throw new APIError("Choose a story for this task.", 400);
+  // No story and no Collection is a newsroom task (docs/newsroom-coordination.md). Staff keep those for themselves.
+  const standalone = !input.storyId && !input.collectionId;
+  const assigneeId = input.assigneeId ? Number(input.assigneeId) : standalone && !atLeast(ctx.user, "editor") ? Number(ctx.user.id) : null;
   const task = await req.payload.create({
     collection: "tasks",
     data: {
       story: input.storyId ? Number(input.storyId) : null,
       collection: input.collectionId ? Number(input.collectionId) : null,
       title: String(input.title ?? "").trim(),
-      assignees: input.assigneeId ? [Number(input.assigneeId)] : [],
+      assignees: assigneeId === null ? [] : [assigneeId],
       due: instantOrNull(input.dueAt, ctx.timeZone),
       priority: input.priority ?? "normal",
       state: "open"
@@ -614,6 +617,9 @@ export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/school-years/:id/preview", method: "post", handler: handle(async (ctx, req) => previewRollover(ctx, idParam(req), await body(req))) },
   { path: "/byline/school-years/:id/activate", method: "post", handler: handle(async (ctx, req) => activateYear(ctx, idParam(req), await body(req))) },
   { path: "/byline/workload", method: "get", handler: handle((ctx) => workload(ctx)) },
+  // Assignments: one read model over every assigned record; actions go through each record's own collection.
+  { path: "/byline/assignments", method: "get", handler: handle((ctx) => assignmentsPayload(ctx)) },
+  { path: "/byline/assignments/actions", method: "post", handler: handle(async (ctx, req) => runAssignmentAction(ctx, await body(req))) },
   { path: "/byline/people", method: "get", handler: handle((ctx, req) => peopleList(ctx, peopleQuery(req.searchParams))) },
   { path: "/byline/people", method: "post", handler: handle(async (ctx, req) => createPerson(ctx, await body<NewPerson>(req))) },
   { path: "/byline/people/:id", method: "get", handler: handle((ctx, req) => personDetail(ctx, idParam(req))) },

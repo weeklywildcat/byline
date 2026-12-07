@@ -58,7 +58,7 @@ import { COLLECTIONS_VIEW_PATH, REVIEW_WORKFLOWS_PATH } from "./domain/navigatio
 import { preparePublicationMediaTask } from "./publication-media/task";
 import { DataDatasets, DataProjects, DataRecords } from "./data/collections";
 import { dataEndpoints } from "./data/endpoints";
-import { DATA_PATH, POLLS_PATH } from "./domain/navigation";
+import { ASSIGNMENTS_PATH, DATA_PATH, POLLS_PATH } from "./domain/navigation";
 import { PollLocations, PollSurveys, PollVersions } from "./polls/collections";
 import { addPollTables } from "./polls/db";
 import { addMcpTables } from "./mcp/db";
@@ -240,6 +240,8 @@ export default buildConfig({
         // Analytics: publication-wide audience reporting for editors (Google Analytics, docs/google-analytics.md).
         analytics: { Component: "/components/BylineAnalytics#BylineAnalytics", path: "/analytics", exact: true, meta: { title: "Analytics" } },
         distribution: { Component: "/components/BylineDistribution#BylineDistribution", path: "/distribution", exact: true, meta: { title: "Distribution" } },
+        // Assignments: every assigned piece of work, read from the records that own it (docs/newsroom-coordination.md).
+        assignments: { Component: "/components/BylineAssignments#BylineAssignments", path: ASSIGNMENTS_PATH, exact: true, meta: { title: "Assignments" } },
         // Administrators only: the entry to Payload's raw collection screens.
         system: { Component: "/components/SystemAdministration#SystemAdministration", path: "/system", meta: { title: "System administration" } }
       }

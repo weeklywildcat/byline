@@ -24,6 +24,9 @@ const allowed = (role: Role) => (item: { minimumRole: Role }) => roleAllows(role
 /** Stories' address below the admin route: Board, List and the filters are its query. */
 export const STORIES_PATH = "/stories";
 
+/** Assignments' address below the admin route: the view, filters and open item are its query. */
+export const ASSIGNMENTS_PATH = "/assignments";
+
 /** The Calendar's address below the admin route (a custom root view). */
 export const CALENDAR_PATH = "/calendar";
 
@@ -56,7 +59,7 @@ export const DATA_PATH = "/data";
  *
  * A destination appears here only once its Byline screen exists; staff are
  * never sent to a generic Payload collection screen. The order is Home,
- * Stories, Calendar, Media, Collections (reporting projects; public coverage
+ * Stories, Assignments, Calendar, Media, Collections (reporting projects; public coverage
  * is only an optional presentation of a Collection, never a destination),
  * Data (datasets newsroom staff keep, and the reader-facing projects built on them),
  * Polls (Wildcat Polls), then the editor tools (People, Feedback…), each as its screen is ported
@@ -68,6 +71,8 @@ export const DATA_PATH = "/data";
 export const NAVIGATION: readonly NavItem[] = [
   { key: "home", label: "Home", path: "", minimumRole: "staff" },
   { key: "stories", label: "Stories", path: STORIES_PATH, minimumRole: "staff" },
+  // Every assigned piece of work, from the records that own it (docs/newsroom-coordination.md).
+  { key: "assignments", label: "Assignments", path: ASSIGNMENTS_PATH, minimumRole: "staff", exact: true },
   { key: "calendar", label: "Calendar", path: CALENDAR_PATH, minimumRole: "staff" },
   { key: "media", label: "Media", path: MEDIA_PATH, minimumRole: "staff" },
   { key: "collections", label: "Collections", path: COLLECTIONS_PATH, minimumRole: "staff", exact: true },

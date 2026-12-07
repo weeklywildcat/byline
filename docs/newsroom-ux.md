@@ -77,7 +77,7 @@ item's private history. [Distribution](distribution.md)
 ## Notifications
 
 The bell in the Byline header is each person's inbox and settings. The same
-eight notifications, each on by default, in the inbox and by email:
+notifications, each on by default, in the inbox and by email:
 
 | Notification | Who is told | When |
 | --- | --- | --- |
@@ -86,6 +86,7 @@ eight notifications, each on by default, in the inbox and by email:
 | Story sent back | The story's writers | Editing or Ready returns to Pitch, Assigned, Reporting or Writing |
 | Media assignments | New assignees of a production assignment | Assigned or reassigned |
 | High-priority tasks | Assignees of a High or Urgent task | Newly assigned, or the task becomes High or Urgent |
+| Task assignments | New assignees of any other open task | Assigned or reassigned; opens the task in Assignments when it has no story |
 | Appointments | New assignees of an appointment | Assigned or reassigned |
 | Publishing failures | Editors and administrators | Public snapshot or media preparation fails for good |
 | Daily due digest | Anyone with something due | 07:00 on the worker clock: open tasks, media work and story deadlines due today or overdue, and today's appointments |

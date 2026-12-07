@@ -90,7 +90,10 @@ controls have touch targets; controls remain available without hover.
 
 ## Tasks, reporting and resources
 
-A task belongs to a story, a Collection, or a member story within a Collection.
+A task belongs to a story, a Collection, or a member story within a Collection,
+or to neither: a newsroom task ([docs/newsroom-coordination.md](newsroom-coordination.md)).
+A newsroom task is visible to its creator, its assignees and editors; staff may
+only assign their own. A task never leaves the story or Collection it began in.
 Creation with both contexts requires both management permissions. Context cannot
 be moved by an ordinary update. Story managers and Collection coordinators
 manage applicable work; other assignees can update their assigned work under
