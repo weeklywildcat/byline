@@ -41,12 +41,16 @@ COPY tsconfig.packages.json ./
 # already the supported Next config override, so the image can ignore that
 # legacy volume while remaining compatible with the current host configuration.
 ENV BYLINE_NEXT_DIST_DIR=.byline-prebuilt-next
+# The release workflow validates TypeScript in a mandatory parallel job.
+# Default/local builds still run Next's built-in type checker.
+ARG BYLINE_CI_TYPECHECK_SEPARATE=0
 RUN --mount=type=secret,id=byline_build_database_url,required=true \
     --mount=type=secret,id=byline_build_payload_secret,required=true \
     --mount=type=cache,target=/app/apps/newsroom/.byline-prebuilt-next/cache/turbopack \
     DATABASE_URL="$(cat /run/secrets/byline_build_database_url)" \
     PAYLOAD_SECRET="$(cat /run/secrets/byline_build_payload_secret)" \
     BYLINE_DB_PUSH=0 \
+    BYLINE_CI_TYPECHECK_SEPARATE="$BYLINE_CI_TYPECHECK_SEPARATE" \
     npm run build --workspace @byline/newsroom \
     && rm -rf apps/newsroom/.byline-prebuilt-next/cache/fetch-cache
 

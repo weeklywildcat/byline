@@ -67,9 +67,33 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --prefer-offline --no-audit --no-fund
-      # The production Next build checks the complete newsroom tsconfig,
-      # including generated route types and tests. Do not typecheck twice.
       - run: npm run test:newsroom
+
+  newsroom-types:
+    name: Newsroom TypeScript and generated routes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      # Match the production distDir. Next typegen updates tsconfig and writes
+      # the route validator before tsc, without compiling the application.
+      - name: Generate and check production route types
+        env:
+          BYLINE_NEXT_DIST_DIR: .byline-prebuilt-next
+          NEXT_TELEMETRY_DISABLED: "1"
+          DATABASE_URL: postgres://byline:byline@127.0.0.1:5432/postgres
+          PAYLOAD_SECRET: ci-typegen-secret-0123456789abcdef
+          BYLINE_DB_PUSH: "0"
+        run: |
+          npm exec --workspace @byline/newsroom -- next typegen
+          test -s apps/newsroom/.byline-prebuilt-next/types/validator.ts
+          test -s apps/newsroom/.byline-prebuilt-next/types/routes.d.ts
+          npm run typecheck:newsroom
 
   newsroom-integration:
     name: Newsroom PostgreSQL integration (${{ matrix.shard }}/3)
@@ -149,6 +173,37 @@ jobs:
           BYLINE_PUBLICATION_MEDIA_DIR: ${{ runner.temp }}/parity-publication
         run: npm run payload --workspace @byline/newsroom -- run scripts/payload-snapshot-parity.ts "${{ runner.temp }}/parity"
 
+  newsroom-login:
+    name: Newsroom staff sign-in browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      options: --ipc=host
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: byline
+          POSTGRES_PASSWORD: byline
+          POSTGRES_DB: byline_newsroom_test_login
+        options: >-
+          --health-cmd "pg_isready -U byline -d byline_newsroom_test_login"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Verify Chromebook notice and normal newsroom sign-in
+        env:
+          BYLINE_LOGIN_TEST_DATABASE_URL: postgres://byline:byline@postgres:5432/byline_newsroom_test_login
+        run: npm run test:login:browser --workspace @byline/newsroom -- --grep "Chromebook privacy|the staff entrance opens Byline Home"
+
   newsroom-image:
     name: Build and smoke-test newsroom image
     runs-on: ubuntu-latest
@@ -217,11 +272,15 @@ jobs:
           tags: byline-newsroom:ci
           build-args: |
             BYLINE_BUILD_SHA=${{ github.sha }}
+            BYLINE_CI_TYPECHECK_SEPARATE=1
           secret-envs: |
             byline_build_database_url=BYLINE_IMAGE_BUILD_DATABASE_URL
             byline_build_payload_secret=BYLINE_IMAGE_BUILD_PAYLOAD_SECRET
           cache-from: type=gha,scope=newsroom-production-image
-          cache-to: type=gha,mode=max,scope=newsroom-production-image,ignore-error=true
+          # Cache export is an optimization, never a reason to delay a release
+          # indefinitely. Keep intermediate dependency layers, but limit the
+          # optional export (cold export previously took two minutes).
+          cache-to: type=gha,mode=max,scope=newsroom-production-image,timeout=60s,ignore-error=true
 
       - name: Verify the production runtime
         run: bash scripts/verify-newsroom-image.sh byline-newsroom:ci "$GITHUB_SHA"
@@ -251,7 +310,7 @@ jobs:
     name: Newsroom (Payload + PostgreSQL)
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [newsroom-unit, newsroom-integration, newsroom-parity, newsroom-image, validate, cloudflare-scoped-build]
+    needs: [newsroom-unit, newsroom-types, newsroom-integration, newsroom-parity, newsroom-login, newsroom-image, validate, public-browser, cloudflare-scoped-build]
     if: ${{ !cancelled() }}
     permissions:
       contents: read
@@ -288,10 +347,7 @@ jobs:
   validate:
     name: Shared contracts and public site
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    container:
-      image: mcr.microsoft.com/playwright:v1.62.1-noble
-      options: --ipc=host
+    timeout-minutes: 15
 
     steps:
       - name: Check out repository
@@ -320,11 +376,34 @@ jobs:
           BYLINE_DEPLOY_HOOK_URL: BYLINE_TEST_SECRET_DO_NOT_EXPORT
         run: npm run build:frontend
 
-      - name: Run public Astro browser tests
-        env:
-          BYLINE_PUBLICATION_FILE: tests/fixtures/weekly-wildcat-publication.json
-          BYLINE_CONTENT_MODE: weekly-wildcat-browser-fixture
-        run: npm run test:frontend:browser
-
       - name: Verify public and shared contracts
         run: npm run verify:contracts
+
+  public-browser:
+    name: Public Astro browser tests (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      options: --ipc=host
+    env:
+      BYLINE_PUBLICATION_FILE: tests/fixtures/weekly-wildcat-publication.json
+      BYLINE_CONTENT_MODE: weekly-wildcat-browser-fixture
+      BYLINE_BUILD_TOKEN: BYLINE_TEST_SECRET_DO_NOT_EXPORT
+      BYLINE_DEPLOY_HOOK_URL: BYLINE_TEST_SECRET_DO_NOT_EXPORT
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      # The Astro fixture takes only a few seconds to build. Build independently
+      # rather than making shards wait for a separate artifact-upload job.
+      - run: npm run build:frontend
+      - name: Run public Astro browser tests
+        run: npm run test:browser --workspace @byline/web -- --fully-parallel --shard=${{ matrix.shard }}/3
