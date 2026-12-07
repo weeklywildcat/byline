@@ -19,7 +19,9 @@ describe("modern authentication configuration", () => {
     expect(passkeyConfig({ BYLINE_NEWSROOM_URL: "http://localhost:3010" })?.secure).toBe(false);
     expect(passkeyConfig({ BYLINE_NEWSROOM_URL: "https://desk.example.test/path" })).toBeNull();
     expect(passkeyConfig({ BYLINE_NEWSROOM_URL: "https://desk.example.test", BYLINE_PASSKEYS_ENABLED: "0" })).toBeNull();
-    expect(dbscConfig({ BYLINE_NEWSROOM_URL: "https://desk.example.test" })).toBeNull();
+    expect(dbscConfig({ BYLINE_NEWSROOM_URL: "https://desk.example.test" })?.origin).toBe("https://desk.example.test");
+    expect(dbscConfig({ BYLINE_NEWSROOM_URL: "https://desk.example.test", BYLINE_DBSC_ENABLED: "0" })).toBeNull();
+    expect(dbscConfig({ BYLINE_NEWSROOM_URL: "http://localhost:3010" })).toBeNull();
     expect(dbscConfig({ BYLINE_NEWSROOM_URL: "http://localhost:3010", BYLINE_DBSC_ENABLED: "1" })).toBeNull();
     expect(dbscConfig({ BYLINE_NEWSROOM_URL: "https://desk.example.test", BYLINE_DBSC_ENABLED: "1" })?.origin).toBe("https://desk.example.test");
   });

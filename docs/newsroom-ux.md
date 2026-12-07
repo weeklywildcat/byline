@@ -223,19 +223,21 @@ records. The maintenance task extends Payload's native job task vocabulary.
   Account deletion removes credentials. Password and Google remain available.
   `BYLINE_PASSKEYS_ENABLED=0` disables the feature. ChromeOS is excluded
   conservatively, including personal Chromebooks; the device signal is advisory.
-- **Device Bound Session Credentials (DBSC) pilot:** disabled by default
-  (`BYLINE_DBSC_ENABLED=1`, HTTPS only). Explicitly opt in on password or
+- **Device Bound Session Credentials (DBSC) pilot:** available by default on
+  HTTPS (`BYLINE_DBSC_ENABLED=0` disables it). Explicitly opt in on password or
   passkey sign-in; Google is unchanged. The initial login issues a short-lived
   browser-bound registration grant, not a bearer login cookie. Only a signed
   ES256 registration proof creates the bound Payload session; its native JWT
   and cookie expire after at most five minutes. Renewals require single-use
-  signed challenges using the registered public key. The existing native
-  session and its fixed original deadline remain authoritative; the normal
+  signed challenges using the registered public key. A successfully bound
+  personal-device session has a fixed seven-day deadline; a detected Chromebook
+  keeps its ordinary ten-hour deadline. The platform signal is advisory, not
+  device-ownership verification. Ordinary bearer sessions are unchanged. The normal
   Payload refresh endpoint cannot extend a bound JWT. Logout and account
   deletion revoke bindings. Unsupported browsers can sign in normally.
-  Do not enable this pilot until end-to-end validation on supported Chrome
-  (including hardware-backed key registration, an automatic refresh and
-  logout). It does not protect against monitoring on the device itself.
+  Use only on personal devices, not shared devices. Validate hardware-backed
+  registration, automatic refresh and logout on supported Chrome before relying
+  on it. It does not protect against monitoring or access to an unlocked device.
 
 References: [Immediate UI](https://developer.chrome.com/docs/identity/immediate-ui-mode),
 [WebAuthn](https://www.w3.org/TR/webauthn-3/),

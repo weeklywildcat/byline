@@ -8,8 +8,9 @@ export function passkeyConfig(env: Record<string, string | undefined> = process.
   return origin && env.BYLINE_PASSKEYS_ENABLED !== "0" ? { origin: origin.origin, rpID: origin.hostname, secure: origin.protocol === "https:" } : null;
 }
 
-/** A deliberate opt-in pilot, not a claim that a browser supports DBSC. */
+/** Available on HTTPS by default; actual device binding is still an explicit
+ * sign-in choice, not a claim that a browser supports DBSC. */
 export function dbscConfig(env: Record<string, string | undefined> = process.env) {
   const origin = validatedNewsroomOrigin(env);
-  return env.BYLINE_DBSC_ENABLED === "1" && origin?.protocol === "https:" ? origin : null;
+  return env.BYLINE_DBSC_ENABLED !== "0" && origin?.protocol === "https:" ? origin : null;
 }

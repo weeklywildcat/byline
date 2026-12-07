@@ -148,7 +148,8 @@ describe("DBSC experimental device session", () => {
     expect((await call(dbsc + "/register", undefined, nonce, registration)).status).toBe(401);
     const me = await (await call("/api/users/me", undefined, auth, {}, "GET")).json();
     expect(me.user.id).toBe(userId);
-    expect(me.exp).toBeGreaterThan(initial.exp);
+    expect(me.exp - initial.iat).toBeGreaterThanOrEqual(7 * 24 * 60 * 60 - 5);
+    expect(me.exp - initial.iat).toBeLessThanOrEqual(7 * 24 * 60 * 60 + 5);
     const refresh = await call("/api/users/refresh-token", undefined, auth);
     expect(refresh.status).toBe(200);
     expect(authCookie(refresh)).toBe("");
@@ -162,9 +163,24 @@ describe("DBSC experimental device session", () => {
     const renewed = await call(dbsc + "/refresh", undefined, "", signed);
     expect(renewed.status).toBe(200);
     expect(claims(authCookie(renewed)).sid).toBe(initial.sid);
+    expect((await (await call("/api/users/me", undefined, authCookie(renewed), {}, "GET")).json()).exp).toBe(me.exp);
     expect((await call(dbsc + "/refresh", undefined, "", signed)).status).toBe(401);
     expect((await call("/api/users/logout", undefined, authCookie(renewed))).status).toBe(200);
     expect((await call(dbsc + "/refresh", undefined, "", session)).status).toBe(401);
+  });
+  it("keeps Chromebook binding at the original school-day deadline even if registration omits the platform hint", async () => {
+    const start = await call(dbsc + "/login", { email, password }, "", { "sec-ch-ua-platform": '"Chrome OS"' });
+    expect(start.status).toBe(202);
+    const challenge = /challenge="([^"]+)"/.exec(start.headers.get("secure-session-registration")!)![1];
+    const nonce = cookiePair(start, "__Host-byline-dbsc-pending");
+    const registered = await call(dbsc + "/register", undefined, nonce, { "secure-session-response": proof(challenge, true) });
+    expect(registered.status).toBe(200);
+    const auth = authCookie(registered), initial = claims(auth);
+    const me = await (await call("/api/users/me", undefined, auth, {}, "GET")).json();
+    expect(me.exp - initial.iat).toBeGreaterThan(10 * 60 * 60 - 60);
+    expect(me.exp - initial.iat).toBeLessThanOrEqual(10 * 60 * 60);
+    expect(initial.exp - initial.iat).toBeLessThanOrEqual(300);
+    expect((await call("/api/users/logout", undefined, auth)).status).toBe(200);
   });
   it("keeps ordinary sign-in working when the pilot is disabled", async () => {
     process.env.BYLINE_DBSC_ENABLED = "0";
