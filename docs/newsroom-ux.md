@@ -34,7 +34,9 @@ requires an enterprise-installed extension. Network membership does not
 establish device ownership, and an IP allowlist would miss devices at home.
 
 The warning precedes both password and Google sign-in, including Google's
-SDK. Acknowledgment lasts for that login view only. **This is a personal
+SDK. On detected Chromebooks, the email/password form is expanded by default
+while Google remains available (even on a dismissed personal Chromebook).
+Acknowledgment lasts for that login view only. **This is a personal
 Chromebook** remembers the choice using first-party browser-profile storage
 (not the staff account); clearing the browser's site data or choosing
 **Show Chromebook privacy warning again** restores the notice. A warning

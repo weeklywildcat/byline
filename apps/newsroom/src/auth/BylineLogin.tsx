@@ -21,6 +21,7 @@ export function BylineLogin({ initPageResult: { req }, searchParams }: AdminView
   const google = googleConfig(routes.api);
   const failed = searchParams?.google === "failed";
   const photo = loginPhoto(after);
+  const chromebook = isChromebook(req.headers);
   const form = (
     <LoginForm
       key={failed ? "google-failed" : "login"}
@@ -32,6 +33,7 @@ export function BylineLogin({ initPageResult: { req }, searchParams }: AdminView
         credentialUrl: `${routes.api}${GOOGLE_CREDENTIAL}`,
       }}
       googleFailed={failed}
+      showPasswordByDefault={chromebook}
       endpoint={`${routes.api}/${admin.user}/login`}
       returnTo={returnTo}
       forgotHref={payload.email.name === "console" ? null : `${routes.admin}${admin.routes.forgot}`}
@@ -46,7 +48,7 @@ export function BylineLogin({ initPageResult: { req }, searchParams }: AdminView
           <img className="byline-login-logo" src={logo.src} alt="Weekly Wildcat" />
           <h1 id="byline-login-title">Sign in to Byline</h1>
           <p className="byline-login-subtitle">The Weekly Wildcat newsroom</p>
-          {isChromebook(req.headers) ? <ChromebookLoginGate>{form}</ChromebookLoginGate> : form}
+          {chromebook ? <ChromebookLoginGate>{form}</ChromebookLoginGate> : form}
         </section>
         {photo && <p className="byline-login-credit">
           Photo by <a href={photo.photographer} target="_blank" rel="noopener noreferrer">{photo.name}</a>

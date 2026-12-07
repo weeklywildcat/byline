@@ -297,9 +297,12 @@ test.describe("Chromebook privacy", () => {
     await expect(proceed).toBeDisabled();
     await page.getByRole("checkbox", { name: /I understand the privacy risks/ }).check();
     await proceed.click();
+    await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
     if (configured) {
       await expect(page.getByRole("link", { name: "Continue with Google" })).toBeVisible();
-      await page.getByRole("button", { name: "Use email and password" }).click();
+      const toggle = page.getByRole("button", { name: "Hide email and password" });
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
     }
     await signIn(page, staff, password);
     await expect(page).toHaveURL(/\/admin$/);
@@ -315,7 +318,9 @@ test.describe("Chromebook privacy", () => {
     await expect(page.getByRole("button", { name: "Show Chromebook privacy warning again" })).toBeVisible();
     await page.reload();
     await expect(page.getByText("School Chromebook privacy warning")).toHaveCount(0);
-    if (configured) await page.getByRole("button", { name: "Use email and password" }).click();
+    await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+    if (configured) await expect(page.getByRole("link", { name: "Continue with Google" })).toBeVisible();
     await signIn(page, staff, password);
     await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByRole("button", { name: "Chromebook privacy warning" })).toHaveCount(0);
