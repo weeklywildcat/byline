@@ -202,7 +202,10 @@ jobs:
       - name: Verify Chromebook notice and normal newsroom sign-in
         env:
           BYLINE_LOGIN_TEST_DATABASE_URL: postgres://byline:byline@postgres:5432/byline_newsroom_test_login
-        run: npm run test:login:browser --workspace @byline/newsroom -- --grep "Chromebook privacy|the staff entrance opens Byline Home"
+          BYLINE_LOGIN_TEST_DB_PUSH: "0"
+        run: |
+          DATABASE_URL="$BYLINE_LOGIN_TEST_DATABASE_URL" PAYLOAD_SECRET=byline-login-fixture-payload-secret-0123456789 BYLINE_DB_PUSH=0 npm run migrate --workspace @byline/newsroom
+          npm run test:login:browser --workspace @byline/newsroom -- --grep "Chromebook privacy|the staff entrance opens Byline Home"
 
   newsroom-image:
     name: Build and smoke-test newsroom image
@@ -401,7 +404,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --prefer-offline --no-audit --no-fund
+      # These tests only need the public-site workspace and its dependencies.
+      - run: npm ci --workspace @byline/web --include-workspace-root=false --prefer-offline --no-audit --no-fund
       # The Astro fixture takes only a few seconds to build. Build independently
       # rather than making shards wait for a separate artifact-upload job.
       - run: npm run build:frontend
