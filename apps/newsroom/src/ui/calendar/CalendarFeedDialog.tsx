@@ -43,7 +43,7 @@ export function CalendarFeedDialog({ api, open, onOpenChange }: { api: ForwardPl
       <DialogContent className="sm:max-w-lg" data-calendar-feed-dialog="">
         <DialogHeader>
           <DialogTitle>Subscribe in your calendar app</DialogTitle>
-          <DialogDescription>A private link to your own work: appointments, interviews, due dates, story deadlines and events you're leading. It holds titles and times only, and updates about once an hour.</DialogDescription>
+          <DialogDescription>A private link to your own work: appointments, interviews, meetings, due dates, story deadlines and events you're leading. It holds titles and times only, and updates about once an hour.</DialogDescription>
         </DialogHeader>
         {status.isPending ? <Skeleton className="h-16" /> : null}
         {url ? <Field>

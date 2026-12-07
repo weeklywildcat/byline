@@ -61,14 +61,15 @@ export async function feedEntries(ctx: ScreenContext): Promise<FeedEntry[]> {
   const person = relationId(ctx.user.linkedPerson);
   const inRange = (field: string) => [{ [field]: { greater_than_equal: start } }, { [field]: { less_than: end } }];
 
-  const [appointments, interviews, tasks, media, writing, editing, plans] = await Promise.all([
+  const [appointments, interviews, tasks, media, writing, editing, plans, meetings] = await Promise.all([
     ctx.req.payload.find({ collection: "appointments", where: { and: [{ assignees: { in: [me] } }, { scheduleMode: { equals: "exact" } }, { status: { not_equals: "cancelled" } }, ...inRange("startAt")] }, select: { title: true, startAt: true, endAt: true }, ...asMe }),
     ctx.req.payload.find({ collection: "collection-interviews", where: { and: [{ interviewers: { in: [me] } }, { scheduleMode: { equals: "exact" } }, { status: { not_equals: "cancelled" } }, ...inRange("startAt")] }, select: { interviewee: true, startAt: true, endAt: true }, ...asMe }),
     ctx.req.payload.find({ collection: "tasks", where: { and: [{ assignees: { in: [me] } }, { state: { equals: "open" } }, ...inRange("due")] }, select: { title: true, due: true }, ...asMe }),
     ctx.req.payload.find({ collection: "production-assignments", where: { and: [{ assignees: { in: [me] } }, { status: { not_in: ["done", "selected"] } }, ...inRange("deadline")] }, select: { title: true, deadline: true }, ...asMe }),
     person === null ? Promise.resolve({ docs: [] as Array<{ id: number }> }) : ctx.req.payload.find({ collection: "stories", where: { contributors: { in: [person] } }, select: { headline: true }, draft: true, ...asMe }),
     ctx.req.payload.find({ collection: "story-plans", where: { editor: { equals: me } }, select: { story: true }, ...asMe }),
-    plannedEvents(ctx, { from, to })
+    plannedEvents(ctx, { from, to }),
+    ctx.req.payload.find({ collection: "meetings", where: { and: [{ attendees: { in: [me] } }, ...inRange("startAt")] }, select: { title: true, startAt: true, endAt: true, status: true }, ...asMe })
   ]);
   const storyIds = [...new Set([...writing.docs.map((story) => story.id), ...editing.docs.map((plan) => Number(relationId(plan.story)))].filter((id) => id > 0))];
   const deadlines = storyIds.length
@@ -81,6 +82,7 @@ export async function feedEntries(ctx: ScreenContext): Promise<FeedEntry[]> {
   const day = (instant: string) => localDay(instant, ctx.timeZone);
   return [
     ...appointments.docs.filter((row) => row.startAt).map((row) => ({ uid: `appointment-${row.id}`, title: row.title, start: row.startAt!, end: row.endAt ?? null, allDay: false })),
+    ...meetings.docs.map((row) => ({ uid: `meeting-${row.id}`, title: row.title, start: row.startAt, end: row.endAt ?? null, allDay: false, cancelled: row.status === "cancelled" })),
     ...interviews.docs.filter((row) => row.startAt).map((row) => ({ uid: `interview-${row.id}`, title: `Interview: ${row.interviewee}`, start: row.startAt!, end: row.endAt ?? null, allDay: false })),
     ...tasks.docs.filter((row) => row.due).map((row) => ({ uid: `task-${row.id}`, title: `Due: ${row.title}`, start: day(row.due!), end: null, allDay: true })),
     ...media.docs.filter((row) => row.deadline).map((row) => ({ uid: `production-${row.id}`, title: `Due: ${row.title}`, start: day(row.deadline!), end: null, allDay: true })),

@@ -126,6 +126,17 @@ const taskContext: CollectionBeforeChangeHook = async ({ data, originalDoc, oper
   return data;
 };
 
+/** Only editors and a meeting's attendees file action items against it. */
+const meetingGuard: CollectionBeforeChangeHook = async ({ data, operation, req }) => {
+  const meeting = relationId(data.meeting);
+  if (operation !== "create" || meeting === null || req.context?.bylineSystem === true || req.context?.bylineImport === true) return data;
+  const user = requestUser(req);
+  if (atLeast(user, "editor")) return data;
+  const found = await req.payload.find({ collection: "meetings", where: { and: [{ id: { equals: meeting } }, { attendees: { in: [user?.id ?? 0] } }] }, depth: 0, limit: 1, select: { title: true }, overrideAccess: true, req });
+  if (!found.docs.length) throw new APIError("Only the meeting's attendees and editors can add its action items.", 403);
+  return data;
+};
+
 export const Tasks: CollectionConfig = {
   slug: "tasks",
   ...shared,
@@ -136,10 +147,12 @@ export const Tasks: CollectionConfig = {
     delete: ({ req }) => taskWhere(req, false),
     create: createTask
   },
-  hooks: { afterChange: [activityFor("task"), notifyAfterTaskChange], beforeChange: [taskContext, (args) => assignedWorkGuard(args, (scope, storyId, record) => taskManager(scope, storyId, record, args.req)), guardAcknowledgments] },
+  hooks: { afterChange: [activityFor("task"), notifyAfterTaskChange], beforeChange: [taskContext, meetingGuard, (args) => assignedWorkGuard(args, (scope, storyId, record) => taskManager(scope, storyId, record, args.req)), guardAcknowledgments] },
   fields: [
     { ...storyField, required: false } as Field,
     { name: "collection", type: "relationship", relationTo: "collections", index: true, access: { update: () => false } },
+    // An action item from a meeting (docs/newsroom-coordination.md#phase-3). Not a context: the task is still a story, Project or newsroom task.
+    { name: "meeting", type: "relationship", relationTo: "meetings", index: true, access: { update: () => false } },
     { name: "title", type: "text", required: true, maxLength: LIMITS.line },
     assigneesField,
     { name: "due", type: "date", index: true, admin: { date: { pickerAppearance: "dayAndTime" } } },

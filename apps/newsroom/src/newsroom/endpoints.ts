@@ -80,6 +80,8 @@ import { assignmentsPayload, runAssignmentAction } from "../assignments/server";
 import { acknowledgeChange, createPlan, deletePlan, forwardPlanning, forwardRange, plannedEventDetail, updatePlan } from "../forward-planning/server";
 import { feedResponse, feedStatus, revokeFeed, rotateFeed } from "../forward-planning/feeds";
 import { addDecision, removeMilestone, saveMilestone, type MilestoneInput } from "../projects/records";
+import { addActionItem, addMeetingDecision, createMeeting, deleteMeeting, meetingDetail, scheduleNext, updateMeeting } from "../meetings/server";
+import type { ActionItemInput, MeetingInput } from "../meetings/model";
 
 /** A Payload array row id (24 hex characters), never anything else. */
 function milestoneParam(req: PayloadRequest): string {
@@ -642,6 +644,14 @@ export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/event-plans/:id", method: "patch", handler: handle(async (ctx, req) => updatePlan(ctx, idParam(req), await body(req))) },
   { path: "/byline/event-plans/:id", method: "delete", handler: handle((ctx, req) => deletePlan(ctx, idParam(req))) },
   { path: "/byline/event-plans/:id/acknowledge-change", method: "post", handler: handle((ctx, req) => acknowledgeChange(ctx, idParam(req))) },
+  // Meetings (docs/newsroom-coordination.md#phase-3). They live on the Calendar.
+  { path: "/byline/meetings", method: "post", handler: handle(async (ctx, req) => createMeeting(ctx, await body<MeetingInput>(req))) },
+  { path: "/byline/meetings/:id", method: "get", handler: handle((ctx, req) => meetingDetail(ctx, idParam(req))) },
+  { path: "/byline/meetings/:id", method: "patch", handler: handle(async (ctx, req) => updateMeeting(ctx, idParam(req), await body<MeetingInput>(req))) },
+  { path: "/byline/meetings/:id", method: "delete", handler: handle(async (ctx, req) => { await deleteMeeting(ctx, idParam(req)); return new Response(null, { status: 204 }); }) },
+  { path: "/byline/meetings/:id/decisions", method: "post", handler: handle(async (ctx, req) => addMeetingDecision(ctx, idParam(req), (await body<{ text?: unknown }>(req)).text)) },
+  { path: "/byline/meetings/:id/action-items", method: "post", handler: handle(async (ctx, req) => addActionItem(ctx, idParam(req), await body<ActionItemInput>(req))) },
+  { path: "/byline/meetings/:id/next", method: "post", handler: handle((ctx, req) => scheduleNext(ctx, idParam(req))) },
   { path: "/byline/calendar-feed", method: "get", handler: handle((ctx) => feedStatus(ctx)) },
   { path: "/byline/calendar-feed", method: "post", handler: handle((ctx) => rotateFeed(ctx)) },
   { path: "/byline/calendar-feed", method: "delete", handler: handle((ctx) => revokeFeed(ctx)) },

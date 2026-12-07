@@ -156,8 +156,8 @@ describe("filters and My schedule", () => {
   const all = [...planningCalendarEvents([story()], timezone), ...scheduleCalendarEvents(feed, links)];
   const types = (events: ReturnType<typeof filterCalendarEvents>) => events.map((event) => event.type);
 
-  it("defaults to appointments, deadlines, production, publication, school events and coverage, with tasks and distribution off", () => {
-    expect(DEFAULT_CALENDAR_FILTERS).toEqual({ appointments: true, deadlines: true, production: true, plannedPublication: true, publication: true, mine: false, tasks: false, schoolEvents: true, coverage: true, distribution: false });
+  it("defaults to appointments, deadlines, production, publication, school events, coverage and meetings, with tasks and distribution off", () => {
+    expect(DEFAULT_CALENDAR_FILTERS).toEqual({ appointments: true, deadlines: true, production: true, plannedPublication: true, publication: true, mine: false, tasks: false, schoolEvents: true, coverage: true, distribution: false, meetings: true });
     const visible = filterCalendarEvents(all, DEFAULT_CALENDAR_FILTERS, 7);
     expect(new Set(types(visible))).toEqual(new Set(["appointment", "deadline", "media", "planned", "scheduled"]));
   });
@@ -251,7 +251,7 @@ describe("links", () => {
 
 describe("host-neutral vocabulary", () => {
   it("names categories for a newsroom, never for a CMS", () => {
-    expect(CALENDAR_CATEGORY_FILTERS.map((item) => item.label)).toEqual(["Appointments", "Story deadlines", "Production", "Planned publication", "Publication", "Task due dates", "School events", "Coverage plans", "Distribution"]);
+    expect(CALENDAR_CATEGORY_FILTERS.map((item) => item.label)).toEqual(["Appointments", "Story deadlines", "Production", "Planned publication", "Publication", "Task due dates", "School events", "Coverage plans", "Distribution", "Meetings"]);
     const labels = planningCalendarEvents([story({ publicationState: { id: "published", label: "Published", isPublished: true, isScheduled: false, scheduledAt: "2026-11-03T15:00:00Z", publishedAt: "2026-11-04T15:00:00Z" } })], timezone).map((event) => event.label);
     expect(labels).toEqual(expect.arrayContaining(["Scheduled publication", "Published"]));
     expect(JSON.stringify([CALENDAR_CATEGORY_FILTERS, labels])).not.toMatch(/wordpress/i);
@@ -294,6 +294,21 @@ describe("forward planning layers", () => {
     ]);
     expect(events[1]!.assigneeIds).toEqual([7]);
     expect(events[1]!.tooltip).toContain("Covering");
+  });
+
+  it("shows meetings as their own layer, opens their sheet, and limits them to attendees under My schedule", () => {
+    const withMeetings: CalendarLinks = { ...links, meeting: (id) => `/admin/calendar?meeting=${id}` };
+    const schedule: ScheduleResponse = { ...feed([]), meetings: [
+      { id: 3, title: "Weekly budget", startAt: "2026-11-10T22:00:00.000Z", endAt: "2026-11-10T23:00:00.000Z", status: "scheduled", attendeeIds: [7] },
+      { id: 4, title: "Old budget", startAt: "2026-11-03T22:00:00.000Z", endAt: null, status: "cancelled", attendeeIds: [8] }
+    ] };
+    const events = scheduleCalendarEvents(schedule, withMeetings, timezone);
+    expect(events.map((event) => [event.type, event.title, event.href, event.completed])).toEqual([
+      ["meeting", "Weekly budget", "/admin/calendar?meeting=3", false],
+      ["meeting", "Old budget (cancelled)", "/admin/calendar?meeting=4", true]
+    ]);
+    expect(types(filterCalendarEvents(events, { ...DEFAULT_CALENDAR_FILTERS, meetings: false }, 7))).toEqual([]);
+    expect(filterCalendarEvents(events, { ...DEFAULT_CALENDAR_FILTERS, mine: true }, 7).map((event) => event.id)).toEqual(["meeting-3"]);
   });
 
   it("keeps an all-day event a date and marks cancelled events and skipped coverage closed", () => {

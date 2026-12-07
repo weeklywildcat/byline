@@ -50,6 +50,7 @@ simpler.
 | A real-world school event | `events` (public dataset) | Public: anything stored here can reach readers. |
 | The newsroom's decision about an event | `event-plans` (private) | Cover or not, lead, outputs. Points at an `events` row, or holds a private event's own title and time. |
 | A person's calendar subscription | `calendar-feeds` (private) | One hashed, revocable token per account. |
+| An editorial or planning meeting | `meetings` (private) | Time, series, attendees, notes, append-only decisions. Its agenda is read live; action items are `tasks` with `meeting` set. |
 | Operational role ("Sports Editor") | `newsroom-roles` + `role-assignments` | Grants no permission. Security role stays `users.role`. |
 | Reader-side preferences | Payload Preferences | Saved views, scope choices. Never a collection. |
 
@@ -240,8 +241,8 @@ iCalUID, recurrenceId)`.
 
 ### Phase 3 — Projects and editorial meetings
 
-Phase 3a (built) covers the Projects label, the `operations` type, milestones,
-decisions and Activity. Phase 3b is meetings.
+Both halves are built: 3a is the Projects label, the `operations` type,
+milestones, decisions and Activity; 3b is meetings.
 
 - Collections are labelled **Projects** in the newsroom (navigation, Create,
   copy, Payload's admin labels). The `collections` slug, `/admin/collections`,
@@ -257,12 +258,27 @@ decisions and Activity. Phase 3b is meetings.
   milestones and decisions plus readable member stories' Story activity.
   `milestonesDue` (`src/projects/records.ts`) is the read the meeting agenda
   and Home use.
-- **Meetings** (`meetings`, private): date, recurring series key, attendees,
-  notes, decisions. The agenda is a read model: open pitches, coverage
-  decisions for the next two weeks, overdue and blocked assignments, project
-  milestones due. Action items are ordinary tasks with an optional `meeting`
-  reference, so they show up in Assignments and Home with no copies.
-  Unfinished items carry forward because the next agenda reads them again.
+- **Meetings** (`meetings`, private; `src/collections/Meetings.ts`,
+  `src/meetings/`): start and end, a series key (a slug such as
+  `weekly-budget`), location, status (scheduled, held, cancelled), attendees,
+  notes and an append-only decision log that uses the same hook as Projects.
+  Editors schedule, change and remove meetings; attendees keep the notes,
+  record decisions and add action items; everyone signed in can read them.
+  Saving from a stale copy is a 409, never an overwrite.
+- The **agenda** is a read model, never stored, built as the reader for the
+  meeting's day and the two weeks after: open pitches, events needing a
+  coverage decision or changed since planning, overdue and blocked
+  assignments, Project milestones due, and open action items from earlier
+  meetings in the same series (carried forward). Each section fails on its
+  own, so one broken read never blanks the agenda.
+- **Action items** are ordinary tasks with `meeting` set (fixed at creation),
+  so they show up in Assignments and Home with no copies. Staff take them for
+  themselves only; editors assign anyone. Removing a meeting keeps its action
+  items as newsroom tasks.
+- Meetings live on the **Calendar** as their own layer (`?meeting=ID` opens the
+  meeting sheet, `?meeting=new` schedules one). "Schedule next week" copies a
+  meeting a week later in the same series. A person's private calendar feed
+  includes the meetings they attend, titles and times only.
 
 ### Phase 4 — Staff coordination and distribution planning
 

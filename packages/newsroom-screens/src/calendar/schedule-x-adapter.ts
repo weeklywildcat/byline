@@ -22,7 +22,7 @@ import type { CalendarEventType, PlanningCalendarEvent } from "../planning/plann
 import type { CalendarCategoryFilter } from "./calendar-model";
 
 /** Schedule-X "calendars": a small, stable set. Never one per story. */
-export const SCHEDULE_X_CATEGORIES = ["appointment", "story-deadline", "production", "planned-publication", "publication", "task-deadline", "school-event", "coverage", "distribution"] as const;
+export const SCHEDULE_X_CATEGORIES = ["appointment", "story-deadline", "production", "planned-publication", "publication", "task-deadline", "school-event", "coverage", "distribution", "meeting"] as const;
 export type ScheduleXCategory = (typeof SCHEDULE_X_CATEGORIES)[number];
 
 export const CATEGORY_BY_EVENT_TYPE: Record<CalendarEventType, ScheduleXCategory> = {
@@ -35,7 +35,8 @@ export const CATEGORY_BY_EVENT_TYPE: Record<CalendarEventType, ScheduleXCategory
   published: "publication",
   event: "school-event",
   coverage: "coverage",
-  distribution: "distribution"
+  distribution: "distribution",
+  meeting: "meeting"
 };
 
 export const CATEGORY_LABELS: Record<ScheduleXCategory, string> = {
@@ -47,7 +48,8 @@ export const CATEGORY_LABELS: Record<ScheduleXCategory, string> = {
   "task-deadline": "Task due",
   "school-event": "School event",
   coverage: "Coverage plan",
-  distribution: "Distribution"
+  distribution: "Distribution",
+  meeting: "Meeting"
 };
 
 /** The category each filter toggle shows, so a control can carry its events' colour. */
@@ -60,7 +62,8 @@ export const FILTER_CATEGORY: Record<CalendarCategoryFilter, ScheduleXCategory> 
   tasks: "task-deadline",
   schoolEvents: "school-event",
   coverage: "coverage",
-  distribution: "distribution"
+  distribution: "distribution",
+  meetings: "meeting"
 };
 
 /** Colour is never the only signal: renderers also show a label and icon. These feed Schedule-X's own per-calendar tokens. */
@@ -77,7 +80,8 @@ export const SCHEDULE_X_CALENDARS: Record<ScheduleXCategory, CalendarType> = {
   "task-deadline": { ...palette("#52525b", "#f4f4f5", "#18181b"), colorName: "task-deadline", label: CATEGORY_LABELS["task-deadline"] },
   "school-event": { ...palette("#0f766e", "#ccfbf1", "#042f2e"), colorName: "school-event", label: CATEGORY_LABELS["school-event"] },
   coverage: { ...palette("#be123c", "#ffe4e6", "#4c0519"), colorName: "coverage", label: CATEGORY_LABELS.coverage },
-  distribution: { ...palette("#4338ca", "#e0e7ff", "#1e1b4b"), colorName: "distribution", label: CATEGORY_LABELS.distribution }
+  distribution: { ...palette("#4338ca", "#e0e7ff", "#1e1b4b"), colorName: "distribution", label: CATEGORY_LABELS.distribution },
+  meeting: { ...palette("#a21caf", "#fae8ff", "#4a044e"), colorName: "meeting", label: CATEGORY_LABELS.meeting }
 };
 
 /** A point in time (a scheduled publication, a planned time) has no duration; give it a short, honest block. */

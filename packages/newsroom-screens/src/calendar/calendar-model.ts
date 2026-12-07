@@ -24,7 +24,7 @@ import {
   formatWindow,
   splitAppointments
 } from "../workspace/schedule-model";
-import type { ScheduleAppointment, ScheduleDistribution, ScheduleMediaDeadline, SchedulePlannedEvent, ScheduleResponse, ScheduleTaskDeadline } from "../workspace/workspace-types";
+import type { ScheduleAppointment, ScheduleDistribution, ScheduleMediaDeadline, ScheduleMeeting, SchedulePlannedEvent, ScheduleResponse, ScheduleTaskDeadline } from "../workspace/workspace-types";
 import type { CalendarEventType, PlanningCalendarEvent } from "../planning/planning-model";
 
 /**
@@ -49,6 +49,8 @@ export type CalendarFilters = {
   coverage: boolean;
   /** Distribution work with a planned or scheduled time. */
   distribution: boolean;
+  /** Newsroom meetings. */
+  meetings: boolean;
   /** Limit appointments, production and task due dates to the signed-in user. */
   mine: boolean;
 };
@@ -65,6 +67,7 @@ export const DEFAULT_CALENDAR_FILTERS: CalendarFilters = {
   schoolEvents: true,
   coverage: true,
   distribution: false,
+  meetings: true,
   mine: false
 };
 
@@ -78,7 +81,8 @@ export const CALENDAR_CATEGORY_FILTERS: ReadonlyArray<{ key: CalendarCategoryFil
   { key: "tasks", label: "Task due dates", scheduleFeed: true },
   { key: "schoolEvents", label: "School events", scheduleFeed: true },
   { key: "coverage", label: "Coverage plans", scheduleFeed: true },
-  { key: "distribution", label: "Distribution", scheduleFeed: true }
+  { key: "distribution", label: "Distribution", scheduleFeed: true },
+  { key: "meetings", label: "Meetings", scheduleFeed: true }
 ];
 
 /**
@@ -105,7 +109,8 @@ export const CALENDAR_EVENT_CATEGORY: Record<CalendarEventType, CalendarCategory
   task: "tasks",
   event: "schoolEvents",
   coverage: "coverage",
-  distribution: "distribution"
+  distribution: "distribution",
+  meeting: "meetings"
 };
 
 export const CALENDAR_EVENT_LABELS: Record<CalendarEventType, string> = {
@@ -118,14 +123,15 @@ export const CALENDAR_EVENT_LABELS: Record<CalendarEventType, string> = {
   published: "Published",
   event: "School event",
   coverage: "Coverage",
-  distribution: "Distribution"
+  distribution: "Distribution",
+  meeting: "Meeting"
 };
 
 /** Order inside the legend and, for all-day events, inside a day cell. */
-export const CALENDAR_EVENT_ORDER: CalendarEventType[] = ["coverage", "event", "deadline", "media", "task", "planned", "scheduled", "published", "distribution", "appointment"];
+export const CALENDAR_EVENT_ORDER: CalendarEventType[] = ["coverage", "event", "deadline", "media", "task", "planned", "scheduled", "published", "distribution", "meeting", "appointment"];
 
 /** Types whose "My schedule" filter is the assignee. Story-derived dates are unaffected. */
-const ASSIGNED_TYPES: CalendarEventType[] = ["appointment", "media", "task", "coverage", "distribution"];
+const ASSIGNED_TYPES: CalendarEventType[] = ["appointment", "media", "task", "coverage", "distribution", "meeting"];
 
 /**
  * Where calendar items lead. Each host builds its own addresses.
@@ -139,6 +145,8 @@ export type CalendarLinks = {
   collection?: (collectionId: number, interviewId?: number) => string;
   /** An event or its coverage plan (`event-<id>` / `plan-<id>`), for hosts with forward planning. */
   plan?: (key: string) => string;
+  /** A newsroom meeting (the Calendar's meeting sheet). */
+  meeting?: (id: number) => string;
 };
 
 function appointmentHref(appointment: ScheduleAppointment, links: CalendarLinks): string {
@@ -326,6 +334,32 @@ function distributionEvent(item: ScheduleDistribution, timezone: string, links: 
   };
 }
 
+function meetingEvent(item: ScheduleMeeting, timezone: string, links: CalendarLinks): PlanningCalendarEvent | null {
+  const date = siteDay(item.startAt, timezone);
+  if (!date) return null;
+  const cancelled = item.status === "cancelled";
+  return {
+    id: `meeting-${item.id}`,
+    timing: { kind: "timed", start: item.startAt, end: item.endAt },
+    storyId: 0,
+    storyTitle: "",
+    storyUrl: "",
+    type: "meeting",
+    recordId: String(item.id),
+    date,
+    exactDate: date,
+    label: CALENDAR_EVENT_LABELS.meeting,
+    title: cancelled ? `${item.title} (cancelled)` : item.title,
+    timeLabel: formatTime(item.startAt, timezone),
+    sortTime: item.startAt,
+    tooltip: tooltip([item.title, formatTimeRange(item.startAt, item.endAt, timezone), cancelled ? "Cancelled" : item.status === "held" ? "Held" : "Meeting"]),
+    assigneeIds: item.attendeeIds,
+    assigneeNames: [],
+    href: links.meeting?.(item.id),
+    completed: cancelled || item.status === "held"
+  };
+}
+
 /**
  * Events from the schedule feed: exact appointments (on their site-local day,
  * with a time), production deadlines and task deadlines. `needsScheduling` is
@@ -353,6 +387,10 @@ export function scheduleCalendarEvents(schedule: ScheduleResponse | null | undef
   });
   (schedule.distribution || []).forEach((item) => {
     const event = distributionEvent(item, zone, links);
+    if (event) events.push(event);
+  });
+  (schedule.meetings || []).forEach((item) => {
+    const event = meetingEvent(item, zone, links);
     if (event) events.push(event);
   });
   return events;
