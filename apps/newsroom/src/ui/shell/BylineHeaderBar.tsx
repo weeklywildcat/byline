@@ -24,6 +24,7 @@ import { useModifierLabel } from "./shortcuts";
 import { useStoryCrumb } from "./story-crumb";
 import { WeeklyWildcatLogo } from "./WeeklyWildcatLogo";
 import { tourAnchor } from "../onboarding/tour-targets";
+import { ChromebookPrivacyReminder } from "../ChromebookPrivacy";
 
 /**
  * The Byline app header (`admin.components.header`): sticky above every admin
@@ -34,7 +35,7 @@ import { tourAnchor } from "../onboarding/tour-targets";
  * View controls stay with their views: Story publishing is StoryHeader's,
  * Home's contextual "Task" is in My Work. Nothing here duplicates them.
  */
-export function BylineHeaderBar(props: { role: Role; hasProfile: boolean; loginHref: string }) {
+export function BylineHeaderBar(props: { role: Role; hasProfile: boolean; loginHref: string; chromebook: boolean }) {
   return (
     <AdminRoot className="byline-app-header" toaster={false}>
       <HeaderBar {...props} />
@@ -42,7 +43,7 @@ export function BylineHeaderBar(props: { role: Role; hasProfile: boolean; loginH
   );
 }
 
-function HeaderBar({ role, hasProfile, loginHref }: { role: Role; hasProfile: boolean; loginHref: string }) {
+function HeaderBar({ role, hasProfile, loginHref, chromebook }: { role: Role; hasProfile: boolean; loginHref: string; chromebook: boolean }) {
   const pathname = usePathname() ?? "";
   const routes = useNewsroomRoutes();
   const { state, isMobile } = useSidebar();
@@ -114,6 +115,7 @@ function HeaderBar({ role, hasProfile, loginHref }: { role: Role; hasProfile: bo
           <span className="byline-search-label max-sm:sr-only">Search</span>
           <KbdGroup className="ml-auto max-sm:hidden" aria-hidden="true"><Kbd>{modifier}</Kbd><Kbd>K</Kbd></KbdGroup>
         </Button>
+        {chromebook && <ChromebookPrivacyReminder />}
         <NotificationsBell />
         {primary && <HeaderCreate />}
         <NewsroomPresence isMobile={isMobile} />

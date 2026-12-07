@@ -102,6 +102,7 @@ test("the staff entrance opens Byline Home after sign-in", async ({ page, reques
   await expect(page).toHaveURL(/\/admin\/login(?:\?.*)?$/);
   await expect(page.getByRole("heading", { name: "Sign in to Byline" })).toBeVisible();
   await expect(page.getByText("The Weekly Wildcat newsroom")).toBeVisible();
+  await expect(page.getByText("School Chromebook privacy warning")).toHaveCount(0);
   if (configured) {
     await page.getByRole("button", { name: "Use email and password" }).click();
   }
@@ -276,5 +277,60 @@ test.describe("Google absent and Unsplash unavailable", () => {
     await expect(page.getByText("Google sign-in didn’t complete.", { exact: false })).toBeVisible();
     await signIn(page, staff, password);
     await expect(page).toHaveURL(/\/admin$/);
+  });
+});
+
+test.describe("Chromebook privacy", () => {
+  test.use({ extraHTTPHeaders: { "Sec-CH-UA-Platform": '"Chrome OS"' } });
+
+  test("requires acknowledgment before showing either sign-in method and reminds staff after sign-in", async ({ page }) => {
+    const googleRequests: string[] = [];
+    page.on("request", request => {
+      if (request.url() === googleScript || new URL(request.url()).pathname === buttonChallenge) googleRequests.push(request.url());
+    });
+    await page.goto("/admin/login");
+    await expect(page.getByText("School Chromebook privacy warning")).toBeVisible();
+    await expect(page.getByLabel("Email", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Continue with Google" })).toHaveCount(0);
+    expect(googleRequests).toEqual([]);
+    const proceed = page.getByRole("button", { name: "Acknowledge and continue" });
+    await expect(proceed).toBeDisabled();
+    await page.getByRole("checkbox", { name: /I understand the privacy risks/ }).check();
+    await proceed.click();
+    if (configured) {
+      await expect(page.getByRole("link", { name: "Continue with Google" })).toBeVisible();
+      await page.getByRole("button", { name: "Use email and password" }).click();
+    }
+    await signIn(page, staff, password);
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.getByRole("button", { name: "Chromebook privacy warning" })).toBeVisible();
+    await signOut(page);
+    await page.goto("/admin/login");
+    await expect(proceed).toBeDisabled();
+  });
+
+  test("remembers a personal Chromebook across visits, but not across browser profiles", async ({ page, browser }) => {
+    await page.goto("/admin/login");
+    await page.getByRole("button", { name: "This is a personal Chromebook" }).click();
+    await expect(page.getByRole("button", { name: "Show Chromebook privacy warning again" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("School Chromebook privacy warning")).toHaveCount(0);
+    if (configured) await page.getByRole("button", { name: "Use email and password" }).click();
+    await signIn(page, staff, password);
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.getByRole("button", { name: "Chromebook privacy warning" })).toHaveCount(0);
+    await signOut(page);
+    await page.goto("/admin/login");
+    const other = await browser.newContext({ extraHTTPHeaders: { "Sec-CH-UA-Platform": '"Chrome OS"' } });
+    try {
+      const otherPage = await other.newPage();
+      await otherPage.route(googleScript, route => route.abort());
+      await otherPage.goto(new URL("/admin/login", page.url()).href);
+      await expect(otherPage.getByText("School Chromebook privacy warning")).toBeVisible();
+    } finally {
+      await other.close();
+    }
+    await page.getByRole("button", { name: "Show Chromebook privacy warning again" }).click();
+    await expect(page.getByRole("button", { name: "Acknowledge and continue" })).toBeDisabled();
   });
 });
