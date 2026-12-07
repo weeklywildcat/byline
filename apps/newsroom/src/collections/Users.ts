@@ -25,7 +25,7 @@ export const Users: CollectionConfig = {
   labels: { singular: "Account", plural: "Accounts" },
   auth: {
     useSessions: true,
-    tokenExpiration: 60 * 60 * 10,
+    tokenExpiration: 7 * 24 * 60 * 60,
     maxLoginAttempts: 5,
     lockTime: 15 * 60 * 1000,
     cookies: { sameSite: "Lax", secure: process.env.NODE_ENV === "production" },

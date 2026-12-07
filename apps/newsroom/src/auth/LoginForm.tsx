@@ -141,7 +141,7 @@ export function LoginForm({ google, googleFailed, showPasswordByDefault = false,
       {passkey && <Button type="button" size="lg" variant="outline" disabled={busy} onClick={signInWithPasskey}><ShieldCheck aria-hidden="true" />Sign in with a passkey</Button>}
       {dbscBase && <label className="flex items-start gap-2 text-sm">
         <Checkbox checked={bind} onCheckedChange={setBind} disabled={busy} />
-        <span>Use device-bound sign-in (experimental)<span className="block text-xs text-muted-foreground">Requires a supported Chrome browser. {showPasswordByDefault ? "Uses the ordinary session length." : "Stay signed in for up to 7 days on your own device."} Do not use on shared devices.</span></span>
+        <span>Use device-bound sign-in (experimental)<span className="block text-xs text-muted-foreground">Requires a supported Chrome browser. Stay signed in for up to 7 days on your own device. Do not use on shared devices.</span></span>
       </label>}
     </div>}
     <form className="byline-login-form" id="byline-password-form" aria-label="Email and password"

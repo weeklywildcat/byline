@@ -6,7 +6,6 @@ import { requestUser } from "../access/user";
 import { inTransaction, lockRow } from "../db/locks";
 import { drizzleFor } from "../publication-media/state";
 import { DBSC, dbscConfig } from "./modern-config";
-import { isChromebook } from "./chromebook";
 import { authResponse, createChallenge, freshId, isRandomId, nativeCookie, sessionUser, sidOf, queryRows } from "./modern-session";
 import { headerToken, verifyDbscProof } from "./dbsc-proof";
 
@@ -14,7 +13,6 @@ const prefix = "dbsc-";
 const boundId = /^dbsc-[A-Za-z0-9_-]{43}$/;
 const pendingCookie = "__Host-byline-dbsc-pending";
 const lifetime = 5 * 60;
-const personalSessionSeconds = 7 * 24 * 60 * 60;
 type Bound = { id: string; user_id: number; public_key: JsonWebKey; expires_at: Date | string; challenge: string | null; challenge_expires_at: Date | string | null };
 
 function pending(value?: string) {
@@ -39,12 +37,7 @@ function canProcessProof(req: PayloadRequest) {
 export async function beginDeviceBinding(req: PayloadRequest, userId: number, sid: string) {
   if (!pilot(req)) return null;
   const challenge = freshId(), nonce = freshId();
-  // The opt-in is intended for personal devices. Preserve the ordinary
-  // session deadline on detected ChromeOS devices, including when the
-  // browser's later background registration has no platform hint. This is
-  // a usability policy, not an attestation that a device is privately owned.
-  const duration = isChromebook(req.headers) ? "standard" : "personal";
-  await createChallenge(req, "dbsc-register", challenge, `${userId}:${sid}:${nonce}:${duration}`);
+  await createChallenge(req, "dbsc-register", challenge, `${userId}:${sid}:${nonce}`);
   return new Headers({
     "Secure-Session-Registration": `(ES256);path="${req.payload.config.routes.api}${DBSC}/register";challenge="${challenge}"`,
     "Set-Cookie": pending(nonce),
@@ -113,7 +106,7 @@ export const dbscEndpoints: Endpoint[] = [
         where id = ${proof.challenge} and kind = 'dbsc-register' and expires_at > now()
           and split_part(binding, ':', 3) = ${nonce} returning binding`))[0];
       if (!grant) return authResponse(401, {});
-      const [uid, sid, , duration] = grant.binding.split(":");
+      const [uid, sid] = grant.binding.split(":");
       const userId = Number(uid);
       if (!Number.isSafeInteger(userId) || !sid) return authResponse(401, {});
       return await inTransaction(req, async () => {
@@ -121,12 +114,9 @@ export const dbscEndpoints: Endpoint[] = [
         const user = await sessionUser(req, userId);
         const tx = await drizzleFor(req.payload, req);
         const id = prefix + freshId();
-        // Extend only the newly rotated, proof-bound session, not the
-        // original login grant or any ordinary bearer session. The deadline
-        // stays fixed during renewals. Legacy pending grants stay standard.
-        const extendedExpiry = duration === "personal"
-          ? sql`now() + (${personalSessionSeconds} * interval '1 second')` : sql`expires_at`;
-        const updated = (await queryRows<{ expires_at: Date | string }>(tx, sql`update users_sessions set id = ${id}, expires_at = ${extendedExpiry}
+        // Keep the original native seven-day deadline when rotating the
+        // session ID. Device-bound renewals cannot extend that deadline.
+        const updated = (await queryRows<{ expires_at: Date | string }>(tx, sql`update users_sessions set id = ${id}
           where id = ${sid} and _parent_id = ${userId} and expires_at > now()
           returning expires_at`))[0];
         if (!updated || secondsUntil(updated.expires_at) <= 0) throw new APIError("Session expired.", 401);

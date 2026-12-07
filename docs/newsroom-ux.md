@@ -230,9 +230,10 @@ records. The maintenance task extends Payload's native job task vocabulary.
   ES256 registration proof creates the bound Payload session; its native JWT
   and cookie expire after at most five minutes. Renewals require single-use
   signed challenges using the registered public key. A successfully bound
-  personal-device session has a fixed seven-day deadline; a detected Chromebook
-  keeps its ordinary ten-hour deadline. The platform signal is advisory, not
-  device-ownership verification. Ordinary bearer sessions are unchanged. The normal
+  session has the original native seven-day deadline, which is fixed (not
+  rolling). Ordinary Payload sessions have a seven-day rolling lifetime on all
+  devices and can renew while active. Sign out on shared or school-managed
+  devices when finished. The normal
   Payload refresh endpoint cannot extend a bound JWT. Logout and account
   deletion revoke bindings. Unsupported browsers can sign in normally.
   Use only on personal devices, not shared devices. Validate hardware-backed

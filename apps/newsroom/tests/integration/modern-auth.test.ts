@@ -148,8 +148,8 @@ describe("DBSC experimental device session", () => {
     expect((await call(dbsc + "/register", undefined, nonce, registration)).status).toBe(401);
     const me = await (await call("/api/users/me", undefined, auth, {}, "GET")).json();
     expect(me.user.id).toBe(userId);
-    expect(me.exp - initial.iat).toBeGreaterThanOrEqual(7 * 24 * 60 * 60 - 5);
-    expect(me.exp - initial.iat).toBeLessThanOrEqual(7 * 24 * 60 * 60 + 5);
+    expect(me.exp - initial.iat).toBeGreaterThanOrEqual(7 * 24 * 60 * 60 - 60);
+    expect(me.exp - initial.iat).toBeLessThanOrEqual(7 * 24 * 60 * 60);
     const refresh = await call("/api/users/refresh-token", undefined, auth);
     expect(refresh.status).toBe(200);
     expect(authCookie(refresh)).toBe("");
@@ -168,7 +168,7 @@ describe("DBSC experimental device session", () => {
     expect((await call("/api/users/logout", undefined, authCookie(renewed))).status).toBe(200);
     expect((await call(dbsc + "/refresh", undefined, "", session)).status).toBe(401);
   });
-  it("keeps Chromebook binding at the original school-day deadline even if registration omits the platform hint", async () => {
+  it("uses the same seven-day deadline on Chromebooks even if registration omits the platform hint", async () => {
     const start = await call(dbsc + "/login", { email, password }, "", { "sec-ch-ua-platform": '"Chrome OS"' });
     expect(start.status).toBe(202);
     const challenge = /challenge="([^"]+)"/.exec(start.headers.get("secure-session-registration")!)![1];
@@ -177,8 +177,8 @@ describe("DBSC experimental device session", () => {
     expect(registered.status).toBe(200);
     const auth = authCookie(registered), initial = claims(auth);
     const me = await (await call("/api/users/me", undefined, auth, {}, "GET")).json();
-    expect(me.exp - initial.iat).toBeGreaterThan(10 * 60 * 60 - 60);
-    expect(me.exp - initial.iat).toBeLessThanOrEqual(10 * 60 * 60);
+    expect(me.exp - initial.iat).toBeGreaterThan(7 * 24 * 60 * 60 - 60);
+    expect(me.exp - initial.iat).toBeLessThanOrEqual(7 * 24 * 60 * 60);
     expect(initial.exp - initial.iat).toBeLessThanOrEqual(300);
     expect((await call("/api/users/logout", undefined, auth)).status).toBe(200);
   });
@@ -188,5 +188,23 @@ describe("DBSC experimental device session", () => {
       expect((await call(dbsc + "/login", { email, password })).status).toBe(403);
       expect(await login()).toBeTruthy();
     } finally { process.env.BYLINE_DBSC_ENABLED = "1"; }
+  });
+});
+
+describe("ordinary newsroom sessions", () => {
+  it("issues and renews seven-day native sessions on both personal devices and Chromebooks", async () => {
+    const platforms: Record<string, string>[] = [{}, { "sec-ch-ua-platform": '"Chrome OS"' }];
+    for (const headers of platforms) {
+      const response = await call("/api/users/login", { email, password }, "", headers);
+      expect(response.status).toBe(200);
+      const auth = authCookie(response), initial = claims(auth);
+      expect(initial.exp - initial.iat).toBe(7 * 24 * 60 * 60);
+      const refresh = await call("/api/users/refresh-token", undefined, auth, headers);
+      expect(refresh.status).toBe(200);
+      const renewed = authCookie(refresh), fresh = claims(renewed);
+      expect(fresh.sid).toBe(initial.sid);
+      expect(fresh.exp - fresh.iat).toBe(7 * 24 * 60 * 60);
+      expect((await call("/api/users/logout", undefined, renewed, headers)).status).toBe(200);
+    }
   });
 });
