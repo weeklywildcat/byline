@@ -1,6 +1,6 @@
 # The Story screen
 
-A Story has two workspaces, **Plan** and **Write**, as tabs under the Story header. Plan is where a story is prepared, reported and coordinated; Write is the article. They are places to work, not lifecycle stages: moving between them never submits, publishes or changes the Story's stage. Review, History and a Transcript are focused views with a way back, never tabs.
+A Story has two workspaces, **Plan** and **Write**, as tabs under the Story header. Plan is where a story is prepared, reported and coordinated; Write is the article. They are places to work, not lifecycle stages: moving between them never submits, publishes or changes the Story's stage. Review, History, Performance and a Transcript are focused views with a way back, never tabs.
 
 Code: `apps/newsroom/src/ui/story/` (`StoryScreen`, `StoryHeader`, `PlanWorkspace`, `WriteTab`, `story-view.ts`), `apps/newsroom/src/ui/reporting/` (the Reporting notebook, `ReportingReference`) and `packages/newsroom-screens/src/story-context/` (`StoryPlan`, `StoryContext`).
 
@@ -12,7 +12,9 @@ The header holds the lifecycle stage, writers, editor and deadline, the save sta
 
 **Right-click the stage** (the colored badge) for the moves available to you: the primary action, then Put on hold and Drop, or Resume. Editors also get **Move to stage** (the editor override; it closes any open review, History records it, and the toast has Undo). The badge is tinted by stage; the stage is always written out.
 
-Everything occasional is in **one** overflow menu (**More story actions**): Preview (Payload's Live Preview), Story details, View history, Open in Field Mode, Put on hold, Drop, and, before Ready, Publish now without review. Publication actions (Schedule, Unpublish, Move to trash) are the last group and are reachable in every stage for anyone who may publish. **Move to trash** is Payload's recoverable delete, distinct from editorial Drop.
+**Preview** is a direct button beside the save status, never in a menu: Preview (eye) opens Payload's Live Preview, and the same button becomes **Close preview** (X) while it is open, icon-only with its name on a narrow header ([story-presentation.md](story-presentation.md#preview)).
+
+Everything occasional is in **one** overflow menu (**More story actions**): Story details, View history, Open in Field Mode, Put on hold, Drop, and, before Ready, Publish now without review. Publication actions (Schedule, Unpublish, Move to trash) are the last group and are reachable in every stage for anyone who may publish. **Move to trash** is Payload's recoverable delete, distinct from editorial Drop.
 
 Review feedback a writer must act on sits under the header, above the tabs, in both workspaces.
 
@@ -40,7 +42,7 @@ Every older address still lands where it meant: `?view=reporting`, `?tab=reporti
 
 ## Plan {#plan}
 
-Four sections in reading order, each in its own card (the UI kit's shadcn `Card`). **Jump to** links at the top move between them (and focus the section heading).
+Four sections in reading order, each in its own card (the UI kit's shadcn `Card`). **Jump to** links at the top move between them (and focus the section heading). They stay pinned under the app header while Plan scrolls, and mark the section in view, so a long Plan (on a phone especially) never needs a scroll back to the top. Every add is a labelled button (Add task, Add media assignment), never an icon alone.
 
 - **Story brief.** The **Angle and assignment** (the plan's brief: the central question, what to find out, who to talk to, open questions), edited in place and saved as a planning record. Beside it: reporters and section (editable through the same autosaving Story form as Write), anyone else working on the Story (whoever has its media, tasks or interviews), the editor, deadline and publication target (editors change them here), and a schedule if there is one. Read-only users see the existing values. Under it, what the Story is expected to deliver (its type and its media assignments: "Article · 2 photos · 1 graphic") and its background links.
 - **Reporting.** The Story's reporting notebook ([reporting](reporting.md)): search, capture (note, recording, file, photo, link, transcript import), Up next, the chronological material feed, sources with ground rules, appointments, and the Story's saved quotes with whether each is verified. **Open in Field Mode** is here, labelled. A transcript opens as its own focused view with **Back to Plan**; the transcript editor is never squeezed into a column.
@@ -66,9 +68,10 @@ When the Story container is at least 1180px wide, **Story context** sits beside 
 | --- | --- | --- |
 | Review | the header's Review action or status link, a notification | Back to story (a decision also returns) |
 | History | overflow menu → View history | Back to Plan / Back to Write |
+| Performance | overflow menu → Performance (`?view=performance`) | Back to the workspace you came from |
 | Transcript | Plan's Reporting, Reporting reference | Back to Plan |
 
-History holds versions and restore, the Front Page, Distribution and corrections, the Story's notes and its full activity. The article stays mounted underneath all of them.
+Performance is a published Story's audience from Google Analytics ([docs/google-analytics.md](google-analytics.md)): readers right now, views and readers over time, how readers found it, referrers, devices and, when Byline measures reading progress, how far they read. Whoever can open the Story can see it; the publication-wide Analytics desk is separate (editors). An unpublished Story says Performance starts after it is published. History holds versions and restore, the Front Page, Distribution and corrections, the Story's notes and its full activity. The article stays mounted underneath all of them.
 
 ## Story details
 

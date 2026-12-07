@@ -79,7 +79,7 @@ describe("the Calendar breakpoint", () => {
 
 describe("Calendar navigation", () => {
   it("is Home, Stories, Calendar, Media, Collections: a destination of its own, with no generic Planning", () => {
-    expect(navigationFor("staff").map((item) => item.key)).toEqual(["home", "stories", "calendar", "media", "collections", "data"]);
+    expect(navigationFor("staff").map((item) => item.key)).toEqual(["home", "stories", "assignments", "calendar", "media", "collections", "data", "polls"]);
     expect(NAVIGATION.find((item) => item.key === "calendar")).toEqual({ key: "calendar", label: "Calendar", path: "/calendar", minimumRole: "staff" });
     expect(NAVIGATION.map((item) => item.key)).not.toContain("planning");
   });
@@ -95,7 +95,7 @@ describe("Calendar navigation", () => {
 
   it("is a custom root view registered with Payload like Home and Stories", () => {
     const config = src("payload.config.ts");
-    expect(config).toContain('calendar: { Component: "/components/BylineCalendar#BylineCalendar", path: "/calendar" }');
+    expect(config).toContain('calendar: { Component: "/components/BylineCalendar#BylineCalendar", path: "/calendar", meta: { title: "Calendar" } }');
     expect(src("app/(payload)/admin/importMap.js")).toContain("/components/BylineCalendar#BylineCalendar");
     expect(src("components/BylineCalendar.tsx")).toContain("DefaultTemplate");
   });

@@ -9,7 +9,7 @@ import { Separator } from "@byline/newsroom-ui/ui/separator";
 import { SidebarTrigger, useSidebar } from "@byline/newsroom-ui/ui/sidebar";
 import { ChevronLeft, Search } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { Fragment } from "react";
+import { Fragment, useEffect } from "react";
 import { locationFor, storyIdFromPath } from "../../domain/navigation";
 import type { Role } from "../../domain/vocabulary";
 import { HeaderCreate } from "./CreateMenu";
@@ -23,6 +23,8 @@ import { useBylineSearch } from "./search";
 import { useModifierLabel } from "./shortcuts";
 import { useStoryCrumb } from "./story-crumb";
 import { WeeklyWildcatLogo } from "./WeeklyWildcatLogo";
+import { tourAnchor } from "../onboarding/tour-targets";
+import { ChromebookPrivacyReminder } from "../ChromebookPrivacy";
 
 /**
  * The Byline app header (`admin.components.header`): sticky above every admin
@@ -33,7 +35,7 @@ import { WeeklyWildcatLogo } from "./WeeklyWildcatLogo";
  * View controls stay with their views: Story publishing is StoryHeader's,
  * Home's contextual "Task" is in My Work. Nothing here duplicates them.
  */
-export function BylineHeaderBar(props: { role: Role; hasProfile: boolean; loginHref: string }) {
+export function BylineHeaderBar(props: { role: Role; hasProfile: boolean; loginHref: string; chromebook: boolean }) {
   return (
     <AdminRoot className="byline-app-header" toaster={false}>
       <HeaderBar {...props} />
@@ -41,7 +43,7 @@ export function BylineHeaderBar(props: { role: Role; hasProfile: boolean; loginH
   );
 }
 
-function HeaderBar({ role, hasProfile, loginHref }: { role: Role; hasProfile: boolean; loginHref: string }) {
+function HeaderBar({ role, hasProfile, loginHref, chromebook }: { role: Role; hasProfile: boolean; loginHref: string; chromebook: boolean }) {
   const pathname = usePathname() ?? "";
   const routes = useNewsroomRoutes();
   const { state, isMobile } = useSidebar();
@@ -52,6 +54,11 @@ function HeaderBar({ role, hasProfile, loginHref }: { role: Role; hasProfile: bo
   const story = useStoryCrumb(storyIdFromPath(pathname, routes.admin));
   // On a Story the last crumb is the Story itself (its live headline), and a focused mode adds its own name after it.
   const crumbs: Array<{ label: string; path?: string; action?: () => void }> = locationFor(pathname, routes.admin).map((crumb) => (story && crumb.label === "Story" ? { label: story.title.trim() || "Untitled story" } : crumb));
+  // The browser tab names the open Story (Payload's own title is "Editing - Story"), with its focused mode when there is one.
+  const storyTitle = story ? `${story.mode ? `${story.mode} · ` : ""}${story.title.trim() || "Untitled story"} · Byline` : null;
+  useEffect(() => {
+    if (storyTitle) document.title = storyTitle;
+  }, [storyTitle, pathname]);
   if (story?.mode && crumbs.length) {
     const last = crumbs[crumbs.length - 1]!;
     crumbs[crumbs.length - 1] = { ...last, ...(story.openStory ? { action: story.openStory } : {}) };
@@ -103,11 +110,12 @@ function HeaderBar({ role, hasProfile, loginHref }: { role: Role; hasProfile: bo
       </div>
       {primary && <PrimaryNavigation admin={routes.admin} role={role} active={primary.key} hasProfile={hasProfile} loginHref={loginHref} logoutUrl={`${routes.api}/users/logout`} />}
       <div className="byline-header-actions ml-auto flex shrink-0 items-center gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={openSearch} aria-keyshortcuts="Control+K Meta+K" className="byline-header-search justify-start text-muted-foreground sm:w-56" data-shell-search="">
+        <Button type="button" variant="outline" size="sm" onClick={openSearch} aria-keyshortcuts="Control+K Meta+K" className="byline-header-search justify-start text-muted-foreground sm:w-56" data-shell-search="" {...tourAnchor("search")}>
           <Search data-icon="inline-start" aria-hidden="true" />
           <span className="byline-search-label max-sm:sr-only">Search</span>
           <KbdGroup className="ml-auto max-sm:hidden" aria-hidden="true"><Kbd>{modifier}</Kbd><Kbd>K</Kbd></KbdGroup>
         </Button>
+        {chromebook && <ChromebookPrivacyReminder />}
         <NotificationsBell />
         {primary && <HeaderCreate />}
         <NewsroomPresence isMobile={isMobile} />

@@ -35,7 +35,7 @@ async function sidebarFor(user: unknown): Promise<SidebarProps | null> {
 describe("Byline sidebar (admin.components.Nav)", () => {
   it("gives staff only Byline destinations and no System administration", async () => {
     const props = (await sidebarFor(account("staff")))!;
-    expect(props.items.map((item) => item.key)).toEqual(["home", "stories", "calendar", "media", "collections", "data"]);
+    expect(props.items.map((item) => item.key)).toEqual(["home", "stories", "assignments", "calendar", "media", "collections", "data", "polls"]);
     expect(props.items.every((item) => !item.href.includes("/collections/"))).toBe(true);
     expect(props.systemHref).toBeNull();
     expect(props.user).toEqual({ name: "Gibson Bell", subtitle: "Staff", avatarUrl: null });
@@ -109,6 +109,15 @@ describe("Byline shell composition", () => {
       const code = sidebar.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
       expect(code).not.toMatch(/Administration|Payload/);
     }
+  });
+
+  it("does not repeat built-in Stories shortcuts under Saved views in the global sidebar", () => {
+    const sidebar = src("ui/shell/DefaultSidebar.tsx");
+    expect(sidebar).not.toContain("Saved views");
+    expect(sidebar).not.toContain("SIDEBAR_STORY_VIEWS");
+    expect(sidebar).not.toContain("SavedViews");
+    // Stories' contextual pane still supplies its actual views and saved-view controls.
+    expect(src("ui/shell/StoriesWorkspaceSidebar.tsx")).toContain("StoriesNavigator");
   });
 
   it("keeps every collapsed control named: tooltips on destinations, Create and the account", () => {

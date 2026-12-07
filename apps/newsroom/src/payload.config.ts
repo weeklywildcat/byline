@@ -2,6 +2,7 @@ import { StoryNotes } from "./collections/StoryNotes";
 import { ContentHealth } from "./collections/ContentHealth";
 import { VideoFacts } from "./collections/VideoFacts";
 import { Notifications } from "./collections/Notifications";
+import { DonationWaitlist } from "./collections/DonationWaitlist";
 import { deliverNotificationTask, sendDueDigestTask, withFailureNotice } from "./newsroom/notifications";
 import { refreshVideoFactsTask } from "./newsroom/video-facts";
 import { contentHealthTask } from "./newsroom/health/content-health";
@@ -18,11 +19,12 @@ import sharp from "sharp";
 import { WEB_APP_ICON_BASE, WEB_APP_MANIFEST_PATH } from "./newsroom/web-app-manifest";
 import { atLeast, newsroomUser } from "./access/user";
 import { googleEndpoints } from "./auth/google-endpoints";
+import { AnalyticsIntegration } from "./globals/AnalyticsIntegration";
+import { analyticsEndpoints } from "./analytics/endpoints";
 import { Media, MEDIA_UPLOAD_MAX_BYTES } from "./collections/Media";
 import { REPORTING_LIMITS } from "./domain/reporting";
 import { mediaFolders } from "./collections/MediaFolders";
 import { People } from "./collections/People";
-import { Polls } from "./collections/Polls";
 import { CollectionInterviews, CollectionResources, Collections } from "./collections/Collections";
 import { Corrections, LiveUpdates, Pages } from "./collections/Publishing";
 import { Stories } from "./collections/Stories";
@@ -32,10 +34,11 @@ import { Sections, Topics } from "./collections/Taxonomies";
 import { Users } from "./collections/Users";
 import { NewsroomRoles, RoleAssignments, SchoolYears, StaffMemberships } from "./collections/Newsroom";
 import { ReviewComments, ReviewRuns, ReviewWorkflows } from "./collections/Review";
-import { addPollVotesTable } from "./db/poll-votes";
 import { addPresenceSessionsTable } from "./db/presence-sessions";
 import { addPublicationStateTable } from "./db/publication-state";
 import { Events } from "./collections/Events";
+import { CalendarFeeds, EventPlans } from "./collections/EventPlans";
+import { Meetings } from "./collections/Meetings";
 import { ReportingFiles, ReportingNotes, ReportingTranscripts, TranscriptSelections } from "./collections/Reporting";
 import { reportingEndpoints } from "./reporting/endpoints";
 import { fieldEndpoints } from "./field/endpoints";
@@ -44,7 +47,6 @@ import { activateFrontPageTask } from "./front-page/server";
 import { FrontPageRevisions } from "./collections/FrontPage";
 import { DistributionItems, DistributionSettings } from "./collections/Distribution";
 import { distributionEndpoints } from "./distribution/endpoints";
-import { transcribeReportingFileTask } from "./reporting/transcription/queue";
 import { Publication } from "./globals/Publication";
 import { withPublicTracking } from "./public/tracking";
 import { preparePublicSnapshotTask } from "./public/snapshot/task";
@@ -58,7 +60,12 @@ import { COLLECTIONS_VIEW_PATH, REVIEW_WORKFLOWS_PATH } from "./domain/navigatio
 import { preparePublicationMediaTask } from "./publication-media/task";
 import { DataDatasets, DataProjects, DataRecords } from "./data/collections";
 import { dataEndpoints } from "./data/endpoints";
-import { DATA_PATH } from "./domain/navigation";
+import { ASSIGNMENTS_PATH, DATA_PATH, POLLS_PATH } from "./domain/navigation";
+import { PollLocations, PollSurveys, PollVersions } from "./polls/collections";
+import { addPollTables } from "./polls/db";
+import { addMcpTables } from "./mcp/db";
+import { pollEndpoints } from "./polls/endpoints";
+import { donationWaitlistEndpoints } from "./public/donation-waitlist";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -92,6 +99,7 @@ const collections: CollectionConfig[] = [
   ContentHealth,
   VideoFacts,
   Notifications,
+  DonationWaitlist,
   People,
   Media,
   Sections,
@@ -103,6 +111,9 @@ const collections: CollectionConfig[] = [
   Redirects,
   Pages,
   Events,
+  EventPlans,
+  Meetings,
+  CalendarFeeds,
   LiveUpdates,
   Tasks,
   Sources,
@@ -114,7 +125,6 @@ const collections: CollectionConfig[] = [
   TranscriptSelections,
   FrontPageRevisions,
   DistributionItems,
-  Polls,
   SchoolYears,
   StaffMemberships,
   NewsroomRoles,
@@ -125,6 +135,9 @@ const collections: CollectionConfig[] = [
   DataDatasets,
   DataRecords,
   DataProjects,
+  PollSurveys,
+  PollVersions,
+  PollLocations,
   Users
 ];
 
@@ -146,7 +159,7 @@ export default buildConfig({
     : {}),
   collections: collections.map((collection) => withImportIdGuard(withPublicTracking(collection))),
   // The publication's public configuration (administrators; drafts stage changes, only the published Global is public).
-  globals: [Publication, DistributionSettings],
+  globals: [Publication, DistributionSettings, AnalyticsIntegration],
   // Camera originals are larger than Payload's 20 MB multipart default, and interview recordings larger still.
   // The multipart limit is the larger of the two; Media refuses anything over its own limit (collections/Media.ts).
   upload: { limits: { fileSize: Math.max(MEDIA_UPLOAD_MAX_BYTES, REPORTING_LIMITS.fileBytes) } },
@@ -159,11 +172,11 @@ export default buildConfig({
     migrationDir: path.resolve(dirname, "migrations"),
     // The WordPress import keeps existing IDs; `dropClientIds` stops anyone else choosing one.
     allowIDOnCreate: true,
-    beforeSchemaInit: [addPollVotesTable, addPublicationStateTable, addPresenceSessionsTable]
+    beforeSchemaInit: [addPublicationStateTable, addPresenceSessionsTable, addPollTables, addMcpTables]
   }),
   graphQL: { disable: true },
   // The newsroom screens' API (/api/byline/...); every handler re-checks the account.
-  endpoints: [...newsroomEndpoints, ...reportingEndpoints, ...fieldEndpoints, ...frontPageEndpoints, ...distributionEndpoints, ...dataEndpoints, ...googleEndpoints],
+  endpoints: [...donationWaitlistEndpoints, ...newsroomEndpoints, ...reportingEndpoints, ...fieldEndpoints, ...frontPageEndpoints, ...distributionEndpoints, ...dataEndpoints, ...pollEndpoints, ...googleEndpoints, ...analyticsEndpoints],
   admin: {
     user: Users.slug,
     // Payload's default asks gravatar.com for every signed-in staff member's picture, which sends a hash of their
@@ -204,20 +217,24 @@ export default buildConfig({
       header: ["/ui/shell/BylineAppHeader#BylineAppHeader"],
       views: {
         login: { Component: "/auth/BylineLogin#BylineLogin" },
-        dashboard: { Component: "/components/BylineHome#BylineHome" },
+        dashboard: { Component: "/components/BylineHome#BylineHome", meta: { title: "Home" } },
         // Byline Stories. Payload's raw Stories list stays at /collections/stories for administrators.
-        stories: { Component: "/components/BylineStories#BylineStories", path: "/stories" },
+        stories: { Component: "/components/BylineStories#BylineStories", path: "/stories", meta: { title: "Stories" } },
         // Byline Calendar: the newsroom schedule (Schedule-X), a destination of its own.
-        calendar: { Component: "/components/BylineCalendar#BylineCalendar", path: "/calendar" },
+        calendar: { Component: "/components/BylineCalendar#BylineCalendar", path: "/calendar", meta: { title: "Calendar" } },
         // Byline Media: the asset Library (Payload Media, folders) and production Work. Raw Media stays an administrator fallback.
         media: { Component: "/components/BylineMedia#BylineMedia", path: "/media", meta: { title: "Media" } },
         // Byline Collections: reporting projects, served at exactly /admin/collections by app/(payload)/admin/collections/page.tsx
         // (Payload refuses a custom view there); Payload's raw /collections/<slug> screens are untouched.
-        collections: { Component: "/components/BylineCollections#BylineCollections", path: COLLECTIONS_VIEW_PATH, exact: true, meta: { title: "Collections" } },
+        collections: { Component: "/components/BylineCollections#BylineCollections", path: COLLECTIONS_VIEW_PATH, exact: true, meta: { title: "Projects" } },
         people: { Component: "/components/BylinePeople#BylinePeople", path: "/people", exact: true, meta: { title: "People" } },
         // Byline Data: Datasets (the facts) and Projects (what readers see). Raw Data collections stay administrator fallback.
         data: { Component: "/components/BylineData#BylineData", path: DATA_PATH, exact: true, meta: { title: "Data" } },
+        // Wildcat Polls: Poll Studio and fieldwork setup (docs/wildcat-polls.md). Respondents never see it: the kiosk and
+        // public links are the separate /polls routes, without the admin.
+        polls: { Component: "/components/BylinePolls#BylinePolls", path: POLLS_PATH, exact: true, meta: { title: "Polls" } },
         reviewWorkflows: { Component: "/components/BylineWorkflows#BylineWorkflows", path: REVIEW_WORKFLOWS_PATH, exact: true, meta: { title: "Review workflows" } },
+        connectedApps: { Component: "/components/BylineConnectedApps#BylineConnectedApps", path: "/connected-apps", exact: true, meta: { title: "Connected apps" } },
         profile: { Component: "/components/BylineProfile#BylineProfile", path: "/profile", exact: true, meta: { title: "My profile" } },
         contentHealth: { Component: "/components/BylineContentHealth#BylineContentHealth", path: "/content-health", exact: true, meta: { title: "Content Health" } },
         site: { Component: "/components/BylineSite#BylineSite", path: "/site", exact: true, meta: { title: "Site" } },
@@ -225,9 +242,13 @@ export default buildConfig({
         field: { Component: "/components/BylineField#BylineField", path: "/field", exact: true, meta: { title: "Field" } },
         // Front Page Desk: editorial priority over the code-owned homepage (editors).
         frontPage: { Component: "/components/BylineFrontPage#BylineFrontPage", path: "/front-page", exact: true, meta: { title: "Front Page" } },
+        // Analytics: publication-wide audience reporting for editors (Google Analytics, docs/google-analytics.md).
+        analytics: { Component: "/components/BylineAnalytics#BylineAnalytics", path: "/analytics", exact: true, meta: { title: "Analytics" } },
         distribution: { Component: "/components/BylineDistribution#BylineDistribution", path: "/distribution", exact: true, meta: { title: "Distribution" } },
+        // Assignments: every assigned piece of work, read from the records that own it (docs/newsroom-coordination.md).
+        assignments: { Component: "/components/BylineAssignments#BylineAssignments", path: ASSIGNMENTS_PATH, exact: true, meta: { title: "Assignments" } },
         // Administrators only: the entry to Payload's raw collection screens.
-        system: { Component: "/components/SystemAdministration#SystemAdministration", path: "/system" }
+        system: { Component: "/components/SystemAdministration#SystemAdministration", path: "/system", meta: { title: "System administration" } }
       }
     }
   },
@@ -246,14 +267,13 @@ export default buildConfig({
       admin: { ...defaultJobsCollection.admin, group: "System", hidden: ({ user }) => !atLeast(newsroomUser(user), "administrator") }
     }),
     // Queue ownership: `media` → `jobs:media` (Phase 5), `publication` → `jobs:publication`
-    // (public snapshots + deploy hook), `default` → `jobs:scheduled` (Payload's scheduled publish),
-    // `reporting` → `jobs:reporting` (long transcriptions, kept apart so they never delay publication).
+    // (public snapshots + deploy hook), and `default` → `jobs:scheduled` (Payload's scheduled publish).
     tasks: [
       withFailureNotice(preparePublicationMediaTask, "Media preparation"),
       withFailureNotice(preparePublicSnapshotTask, "Public snapshot preparation"),
       withFailureNotice(deployPublicSiteTask, "Public site deployment"),
       advancePublicRevisionTask, contentHealthTask, refreshVideoFactsTask, deliverNotificationTask, sendDueDigestTask,
-      transcribeReportingFileTask, withFailureNotice(activateFrontPageTask, "Front Page activation")
+      withFailureNotice(activateFrontPageTask, "Front Page activation")
     ]
   },
   typescript: { outputFile: path.resolve(dirname, "payload-types.ts") },

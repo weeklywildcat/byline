@@ -4,7 +4,7 @@ import { APIError, type CollectionAfterChangeHook, type CollectionBeforeChangeHo
 import { canPublishLive, liveGate, livePublisherStories, storyIsPublic } from "../access/live-context";
 import { DESK_REASON_OPTIONS, PUBLISH_BLOCK_COPY } from "../domain/live-coverage";
 import { inIds, scopeManages, scopeParticipates, storyScope } from "../access/story-context";
-import { administratorsOnly, atLeast, editorsOnly, relationId, requestUser, sameId, signedIn } from "../access/user";
+import { administratorsOnly, atLeast, editorsOnly, editorsOnlyField, relationId, requestUser, sameId, signedIn } from "../access/user";
 import { proseEditor } from "../editor/prose";
 import { CORRECTION_TYPE_OPTIONS } from "../domain/vocabulary";
 import { legacyIdField, slugField } from "../fields/slug";
@@ -108,21 +108,21 @@ const storyIsPublished = storyIsPublic;
  */
 const guardPublicUpdate: CollectionBeforeChangeHook = async ({ data, originalDoc, req }) => {
   const user = requestUser(req);
-  if (!user || atLeast(user, "editor") || req.context?.bylineImport === true) return data;
+  if (!user || req.context?.bylineImport === true) return data;
   // An update never moves between Stories (a later hook restores the original), so every decision below is about the
   // Story the update is already on, never a Story named in the request: no permission or coverage check can be
   // satisfied by a different Story than the one that gets written.
-  const story = originalDoc ? originalDoc.story : data.story;
-  // The Story-level live grant publishes live updates on this Story only (access/live-context.ts), and only
-  // while the Story's coverage accepts public updates: the shared rule the live desk and Field use too.
-  if (await canPublishLive(req, story)) {
-    const becomesPublished = (data.state ?? originalDoc?.state ?? "published") === "published" && originalDoc?.state !== "published";
-    if (becomesPublished) {
-      const gate = await liveGate(req, story);
-      if (gate.block) throw new APIError(`Readers can't see a new live update right now: ${PUBLISH_BLOCK_COPY[gate.block]}. Send it to the desk as a draft instead.`, 403);
-    }
-    return data;
+  // Payload passes an empty originalDoc on create, so the Story comes from the request only when there is none.
+  const story = originalDoc?.story ?? data.story;
+  // No one, including editors, can make a new update public before coverage starts or
+  // after it ends. Editors may still correct or unpublish an already-published update.
+  // This guard applies to the collection API, not just Write and Field Mode.
+  const becomesPublished = (data.state ?? originalDoc?.state ?? "published") === "published" && originalDoc?.state !== "published";
+  if (becomesPublished) {
+    const gate = await liveGate(req, story);
+    if (gate.block) throw new APIError(`Readers can't see a new live update right now: ${PUBLISH_BLOCK_COPY[gate.block]}. Start or resume coverage before publishing.`, 403);
   }
+  if (atLeast(user, "editor") || (await canPublishLive(req, story))) return data;
   const state = data.state ?? originalDoc?.state ?? "published";
   if ((state === "published" || originalDoc?.state === "published") && (await storyIsPublished(req, story))) throw new APIError(PUBLIC_UPDATE, 403);
   return data;
@@ -188,7 +188,12 @@ export const LiveUpdates: CollectionConfig = {
       guardPublicUpdate,
       ({ data, operation, req, originalDoc }) => {
         if (operation === "create") {
-          data.author = data.author ?? requestUser(req)?.id ?? null;
+          const user = requestUser(req);
+          // Crediting someone else is an editor's call (Field's "Posting as", field/posting-as.ts); everyone else writes as themselves.
+          if (user && relationId(data.author) !== null && !sameId(data.author, user.id) && !atLeast(user, "editor") && req.context?.bylineImport !== true) {
+            throw new APIError("Only editors can post a live update for someone else.", 403);
+          }
+          data.author = data.author ?? user?.id ?? null;
           data.publishedAt = data.publishedAt ?? new Date().toISOString();
         } else if (relationId(data.story) !== null && relationId(data.story) !== relationId(originalDoc?.story)) {
           data.story = originalDoc?.story;
@@ -202,7 +207,7 @@ export const LiveUpdates: CollectionConfig = {
     { name: "headline", type: "text", maxLength: 200 },
     { name: "body", type: "richText", editor: proseEditor, required: true },
     { name: "photo", type: "upload", relationTo: "media" },
-    { name: "author", type: "relationship", relationTo: "users", admin: { readOnly: true } },
+    { name: "author", type: "relationship", relationTo: "users", admin: { readOnly: true }, access: { update: editorsOnlyField } },
     { name: "state", type: "select", defaultValue: "published", options: [{ value: "draft", label: "Draft" }, { value: "published", label: "Published" }], index: true },
     { name: "publishedAt", type: "date", index: true },
     { name: "pinned", type: "checkbox", defaultValue: false, admin: { description: "Pinning replaces the previous key update." } },

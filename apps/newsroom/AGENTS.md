@@ -26,7 +26,17 @@ Byline is being generalized; see the [plan](../../docs/generalization-plan.md). 
   timezone (`BYLINE_NEWSROOM_TIMEZONE`), never the browser's.
 - **IDs:** only the controlled import (`context.bylineImport`) may choose an ID;
   run `advanceIdSequences` after importing. Sequences never move backwards.
-- **Votes** live in `byline_poll_votes` (`src/db/poll-votes.ts`), never a collection.
+- **Wildcat Polls** ([docs/wildcat-polls.md](../../docs/wildcat-polls.md)) is `/admin/polls` (Poll Studio) plus the
+  respondent routes `/poll` (device setup by pairing code or a Byline login that hands off to kiosk), `/poll/<key>` (web link; `/polls/s/<key>` still works) and `/polls/kiosk`
+  (their own root layout, never the admin). Definitions are
+  Payload collections (`poll-surveys`, immutable `poll-versions`, `poll-locations`); sessions, events and answers
+  live in `byline_poll_*` tables (`src/polls/db.ts`), never collections, and never in a public projection or
+  `public/tracking.ts`. Decide access only in `src/polls/access.ts`. A kiosk holds a session-scoped credential and
+  no Byline session: pairing (`claimPairing`, a single-use six-digit code stored only as an HMAC, throttled) gives an
+  anonymous device that credential, and `startKiosk` ends the account's session in the same response. Never execute anything from an
+  uploaded workbook; the parser and expression engine in `src/polls/engine` are the only readers. Questions and
+  Logic share the Build draft and revision fence. The Logic Map projects the existing question and section
+  `relevant` expressions. Its node positions belong in Payload Preferences.
 - **Nothing private enters a public projection.** Public snapshot/live/poll
   projections use explicit allowlists.
 - **Byline UI, Payload underneath.** Payload owns infrastructure and the
@@ -56,12 +66,41 @@ Byline is being generalized; see the [plan](../../docs/generalization-plan.md). 
   their screen exists.
 - **Collections** (`/admin/collections`,
   [docs/collections-workspace.md](../../docs/collections-workspace.md)) are the
-  canonical private reporting projects. Coverage/Series is only optional
+  canonical private reporting projects, labelled **Projects** in every piece of
+  newsroom copy; keep the `collections` slug, routes and API paths. Milestones
+  and the append-only decision log change only through the locked endpoints in
+  `src/projects/records.ts`; Activity is derived, never stored. Coverage/Series is only optional
   `collections.publicPresentation`; never restore a separate `coverages`
   authority or a staff Coverage destination. `collections.stories` owns ordered
   membership; interviews/resources are shared records and work uses `tasks`.
   Collection membership grants no Story access. Use `access/collection-context.ts`
   for decisions; contacts and tasks retain their narrower access.
+- **Meetings** (`meetings`, `src/meetings/`) live on the Calendar
+  (`?meeting=`), with no navigation item of their own. The agenda is read live
+  as the reader and never stored; action items are `tasks` with `meeting` set,
+  never a separate record. Decisions reuse `appendDecisions`; notes saves send
+  `expectedUpdatedAt`. Keep meetings out of public projections.
+- **Assignments** (`/admin/assignments`,
+  [docs/newsroom-coordination.md](../../docs/newsroom-coordination.md)) is a
+  read model over stories, tasks, appointments, interviews, production,
+  review runs and distribution items, loaded as the user. It owns no record:
+  every action goes through the owning collection with `overrideAccess: false`
+  under a row lock, one result per item. Map domain statuses to the shared
+  states in `assignments/model.ts`; never add a status field to it. Newsroom
+  tasks (no story, no Collection) are `tasks` rows with `createdBy`.
+  `acknowledgedBy` and `blockedReason` live on tasks, appointments and
+  production; `guardAcknowledgments` lets people change only their own
+  acknowledgment. Home's newsroom scope and `assignments_list` (MCP) read the
+  same model.
+- **Forward planning** (`event-plans`, Calendar `?plan=`,
+  [docs/newsroom-coordination.md](../../docs/newsroom-coordination.md)): a plan
+  points at a published `events` row (one plan per event, nothing copied) or
+  holds a private event's own title and time. Never put a private event in
+  `events`. Moves and cancellations are flagged from `seenStartAt` and
+  `seenStatus`, and appointments are never moved automatically. Editors plan;
+  a plan's lead may edit only notes and outputs. Calendar feeds
+  (`calendar-feeds`) store only token hashes, read as their owner, and carry
+  titles and times only.
 - **Collection shell:** the list keeps the global sidebar; an open Collection
   (`?collection=`, `&tab=`, `&interview=`) gets the rail plus flat project
   switcher at ≥1280px (340px total), otherwise Switch collection opens the same
@@ -111,9 +150,9 @@ Byline is being generalized; see the [plan](../../docs/generalization-plan.md). 
   `/api/byline/build/media/:sha256` with `BYLINE_BUILD_TOKEN`. Recipe numbers
   live in `recipe.ts`; changing one bumps `PUBLICATION_MEDIA_RECIPE_VERSION`.
 - **Live Preview** (`src/preview`): Payload owns
-  the pane, iframe, toolbar, devices, zoom, pop-out, transport and open state;
-  Byline owns the `/preview/story` page and the Preview button
-  (`useLivePreviewContext`). Configured once on `stories` with a static URL, never a
+  the toolbar, transport and live updates; Byline owns the `/preview/story` page and
+  the Preview button (`useLivePreviewContext`), which always opens a popup window and
+  never Payload's side-by-side pane (`useStoryPreview` switches the pane off). Configured once on `stories` with a static URL, never a
   function. Never add a second iframe, device/zoom/popup control, `message`
   listener, editable Story copy, preview-only renderer or autosave clock. Keep
   `useLivePreview`'s `initialData` and `requestHandler` referentially stable. The
@@ -209,6 +248,9 @@ Byline is being generalized; see the [plan](../../docs/generalization-plan.md). 
   editor-only through `changeLiveCoverage`; "may this go public now" is the one
   `publishBlock`/`canPublishLiveNow` rule shared by Write, Field and the
   `live-updates` guard. Write and Field share `src/ui/live`; do not fork the desk.
+  Readers' browsers poll `GET /api/byline/live/:id` while coverage is live
+  (`newsroom/public-live.ts`): anonymous, published-only, the same projection as
+  the snapshot. Its media route serves only files that projection names.
 - **Front Page** ([docs/front-page.md](../../docs/front-page.md)) is editorial
   priority, not design: placements (slot id → Story id) through the one
   resolver; revisions are activated only by Publish or the scheduled job, which
@@ -232,6 +274,16 @@ Byline is being generalized; see the [plan](../../docs/generalization-plan.md). 
   Stories embed from being unpublished or deleted (`data/usage.ts`); and keep
   the Data section collected before Story bodies are normalized in
   `collectPublicSnapshot`.
+- **Google Analytics** ([docs/google-analytics.md](../../docs/google-analytics.md)) is a
+  separate, read-only OAuth grant (never newsroom sign-in, never `analytics.edit`, no hosted-domain
+  rule), bound to the starting administrator. Credentials live only in the private
+  `analytics-integration` Global as an AES-256-GCM envelope under `BYLINE_INTEGRATIONS_SECRET`
+  (never `PAYLOAD_SECRET`); read and write it only through `analytics/connection.ts` after a
+  role check. Only `publication.analytics` (Measurement ID, `installTag`, consent mode) is public,
+  and only through `publishAnalyticsChoice`, never a raw Publication field. The browser never calls
+  Google or names a report: add reports to `analytics/reports.ts` and spell Google names only in
+  `analytics/model.ts`. Map Google rows to Stories only with `content-map.ts` (one row, one record).
+  Keep the Story endpoint on the Story's own visibility; the desk is editors+.
 - `src/payload-types.ts` is this app's internal type file. It must never become
   the public site's content contract.
 

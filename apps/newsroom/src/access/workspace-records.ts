@@ -1,4 +1,4 @@
-import { APIError, type Access, type CollectionBeforeChangeHook, type FieldAccess, type Where } from "payload";
+import { APIError, type Access, type CollectionBeforeChangeHook, type Field, type FieldAccess, type Where } from "payload";
 import { LIMITS } from "../domain/vocabulary";
 import { inIds, scopeManages, scopeParticipates, storyScope } from "./story-context";
 import { relationChanged, relationId, relationIds, requestUser, sameId } from "./user";
@@ -101,6 +101,47 @@ export async function assignedWorkGuard(
   if (data.assignees !== undefined) data.assignees = requested;
   return data;
 }
+
+/**
+ * Coordination facts every assigned record carries (docs/newsroom-coordination.md#assignments).
+ * `acknowledgedBy`: the assignees who have seen and accepted the work.
+ * `blockedReason`: what the work is waiting on; empty means not blocked.
+ */
+export const COORDINATION_LIMITS = { blockedReason: 280 } as const;
+
+export function coordinationFields(): Field[] {
+  return [
+    { name: "blockedReason", label: "Blocked by", type: "text", maxLength: COORDINATION_LIMITS.blockedReason },
+    { name: "acknowledgedBy", type: "relationship", relationTo: "users", hasMany: true, maxRows: LIMITS.assignees, admin: { readOnly: true } }
+  ];
+}
+
+/**
+ * Acknowledgment belongs to each assignee: someone may add or remove only
+ * themselves, and only while assigned. Whenever the assignees change, anyone
+ * no longer assigned is dropped. Imports and system writes are trusted.
+ * Runs after the assignee guard, so `data.assignees` is already normalized.
+ */
+export const guardAcknowledgments: CollectionBeforeChangeHook = ({ req, data, originalDoc }) => {
+  const assignees = relationIds(data.assignees !== undefined ? data.assignees : originalDoc?.assignees);
+  const before = relationIds(originalDoc?.acknowledgedBy);
+  const trusted = req.context?.bylineImport === true || req.context?.bylineSystem === true;
+  let next = before;
+  if (data.acknowledgedBy !== undefined) {
+    const asked = relationIds(data.acknowledgedBy);
+    if (!trusted) {
+      const user = requestUser(req);
+      const changed = [...asked.filter((id) => !before.some((other) => sameId(other, id))), ...before.filter((id) => !asked.some((other) => sameId(other, id)))];
+      if (changed.some((id) => !user || !sameId(id, user.id))) throw new APIError("You can acknowledge only your own assignments.", 403);
+      if (changed.length && !assignees.some((id) => user && sameId(id, user.id))) throw new APIError("Only an assignee can acknowledge this.", 403);
+    }
+    next = asked;
+  }
+  const pruned = next.filter((id, index) => assignees.some((other) => sameId(other, id)) && next.findIndex((other) => sameId(other, id)) === index);
+  if (data.acknowledgedBy !== undefined || pruned.length !== before.length) data.acknowledgedBy = pruned;
+  if (typeof data.blockedReason === "string") data.blockedReason = data.blockedReason.trim().slice(0, COORDINATION_LIMITS.blockedReason) || null;
+  return data;
+};
 
 /** Enforce a per-story maximum on create. */
 export function limitPerStory(collection: "sources" | "appointments" | "production-assignments" | "tasks", maximum: number, noun: string): CollectionBeforeChangeHook {

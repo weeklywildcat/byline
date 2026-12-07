@@ -2,8 +2,9 @@
  * The page Payload's Live Preview frames: its own root layout, separate from
  * Payload's admin, carrying the real Weekly Wildcat publication stylesheets
  * (the same files the public site's layout imports) but none of its SEO
- * shell. Nothing here is a site header, footer, canonical, Open Graph or
- * structured data.
+ * shell. The Story preview may draw the same reader-facing header chrome,
+ * but this layout never emits a footer, canonical, Open Graph or structured
+ * data.
  */
 import { weeklyWildcatTheme } from "@byline/theme-weekly-wildcat";
 import { themeTokensToCssVariables } from "@byline/ui";
@@ -16,7 +17,9 @@ import "@byline/ui/newsroom-blocks.css";
 import "@byline/ui/article.css";
 import "@byline/ui/hero-reveal.css";
 import "@byline/ui/immersive-article.css";
-import "../../../../web/views/fonts.css";
+import "@byline/ui/story-opening.css";
+import "@byline/ui/story-navigation.css";
+import "../../../../web/public/fonts/weekly-wildcat.css";
 import "../../../../web/views/globals.css";
 import "@byline/ui/contributor-profile.css";
 import "@byline/data-presentations/data-project.css";
@@ -27,7 +30,8 @@ export const metadata: Metadata = {
   title: "Story preview",
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } }
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+// `cover` so the Minimal site navigation can draw to the screen edge and clear the insets itself.
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function PreviewLayout({ children }: { children: ReactNode }) {
   const style = themeTokensToCssVariables(weeklyWildcatTheme.tokens) as CSSProperties;

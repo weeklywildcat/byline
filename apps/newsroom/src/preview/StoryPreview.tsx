@@ -2,8 +2,9 @@
 
 import { buildArticlePresentation, type ArticlePresentation, type PublicSeriesInput } from "@byline/content/story";
 import { useLivePreview } from "@payloadcms/live-preview-react";
-import { ArticleShareActionsView, NewsletterSignupView, ReaderFeedbackView, type ArticleViewSlots } from "@byline/ui";
-import { StoryArticle, renderRepositoryInteractive, renderRepositoryTracker, repositoryInteractiveRegistry, repositoryTrackerRegistry, resolveStoryPresentation, storyPresentationRegistry, type RepositoryInteractiveClient, type RepositoryInteractiveRegistry, type RepositoryTrackerRegistry } from "@byline/story-presentations";
+import { ArticleShareActionsView, NewsletterSignupView, ReaderFeedbackView, StoryNavigation, type ArticleViewSlots } from "@byline/ui";
+import { startStoryNavigation } from "@byline/ui/story-navigation-client";
+import { StoryArticle, renderRepositoryInteractive, renderRepositoryTracker, repositoryInteractiveRegistry, repositoryTrackerRegistry, resolveStoryChrome, resolveStoryLogoAlign, resolveStoryPresentation, storyPresentationRegistry, type RepositoryInteractiveClient, type RepositoryInteractiveRegistry, type RepositoryTrackerRegistry } from "@byline/story-presentations";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { STORY_LIVE_PREVIEW_DEPTH } from "./config";
 import { payloadPresentationContext, payloadPublicStory, payloadStorySummary, type PayloadImage } from "./payload-story";
@@ -123,7 +124,6 @@ function inertSlots(publication: PreviewPublication, interactives: RepositoryInt
       renderDataProject: (block) => <PreviewDataProject block={block} timeZone={publication.timeZone} locale={publication.locale} />
     },
     shareActions: <ArticleShareActionsView copyLabel="Copy link" copyIcon="ph:link" status="" />,
-    poll: null,
     feedback: <ReaderFeedbackView inert type="correction" message="" name="" email="" submitting={false} status={null} />,
     newsletter: (
       <NewsletterSignupView
@@ -255,6 +255,35 @@ function failureMessage(reason: PopulationFailure, detail: string): { title: str
   }
 }
 
+/* ---------------------------------------------------------------- site chrome */
+
+/** The public site's standard article header, using the same classes/styles but preview-safe links. */
+function PreviewStandardHeader({ publication }: { publication: PreviewPublication }) {
+  const navigation = publication.siteNavigation;
+  return (
+    <header className="site-header" data-preview-site-header>
+      <div className="site-utility site-utility--undated" aria-label="Publication details">
+        <span>{navigation.location}</span>
+        <div className="header-tools" aria-label="Site tools">
+          <a className="header-donate" href={`${publication.publicSite}/donate/`}>Donate</a>
+          <a className="search-button" href={navigation.searchHref} aria-label="Search" title="Search">
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+          </a>
+        </div>
+      </div>
+      <a className="masthead-logo" href={navigation.homeHref} aria-label={`${navigation.name} home`}>
+        <img src={navigation.logoUrl} alt={navigation.name} />
+      </a>
+      <nav aria-label="Sections" className="section-nav">
+        {navigation.sections.map((section) => <a key={`${section.label}-${section.url}`} href={section.url}>{section.label}</a>)}
+      </nav>
+    </header>
+  );
+}
+
 /* --------------------------------------------------------------------- page */
 
 function LivePreviewPage({ origin, publication, fixtures }: { origin: string; publication: PreviewPublication; fixtures: boolean }) {
@@ -284,6 +313,15 @@ function LivePreviewPage({ origin, publication, fixtures }: { origin: string; pu
   useKeepPreviewInPlace(publication.publicSite);
   useArticleEnhancements(presentation, interactives, trackers);
 
+  // The same rule the public page uses: resolve the story's Site navigation before render.
+  // Minimal stories get the overlay bar; Standard stories get the publication masthead and section row.
+  const minimalNavigation = presentation ? resolveStoryChrome(presentation, registry) === "minimal" : false;
+  const navigationReady = Boolean(presentation) && assets.ready;
+  useEffect(() => {
+    if (!minimalNavigation || !navigationReady) return;
+    return startStoryNavigation(document);
+  }, [minimalNavigation, navigationReady, resolution?.resolved]);
+
   const slots = useMemo(() => inertSlots(publication, interactives, trackers), [publication, interactives, trackers]);
   const onRetry = useCallback(() => reload(), []);
 
@@ -306,6 +344,17 @@ function LivePreviewPage({ origin, publication, fixtures }: { origin: string; pu
   return (
     <div className="byline-preview-page" data-presentation={resolution?.resolved} data-presentation-reason={resolution?.reason}>
       {stale || renderFailed ? <p className="byline-preview-stale" role="status">Preview may be out of date</p> : null}
+      {minimalNavigation ? (
+        <StoryNavigation
+          logoAlign={presentation ? resolveStoryLogoAlign(presentation, registry) : "center"}
+          publicationName={publication.siteNavigation.name}
+          logoUrl={publication.siteNavigation.logoUrl}
+          homeHref={publication.siteNavigation.homeHref}
+          searchHref={publication.siteNavigation.searchHref}
+          sections={publication.siteNavigation.sections}
+          secondary={publication.siteNavigation.secondary.filter((link) => !link.url.endsWith("/diversity-inclusion/"))}
+        />
+      ) : <PreviewStandardHeader publication={publication} />}
       <StoryArticle presentation={presentation} slots={slots} registry={registry} host={assets.host} />
     </div>
   );

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ListFilter, Plus, Search } from "lucide-react";
+import { ListFilter, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@byline/newsroom-ui/ui/badge";
 import { Button } from "@byline/newsroom-ui/ui/button";
+import { Card } from "@byline/newsroom-ui/ui/card";
 import { Field, FieldLabel } from "@byline/newsroom-ui/ui/field";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@byline/newsroom-ui/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@byline/newsroom-ui/ui/input-group";
 import { ItemGroup } from "@byline/newsroom-ui/ui/item";
 import { Popover, PopoverContent, PopoverTrigger } from "@byline/newsroom-ui/ui/popover";
 import { Tabs, TabsList, TabsTrigger } from "@byline/newsroom-ui/ui/tabs";
@@ -67,7 +68,7 @@ export function CollectionsPage({
   return (
     <>
       <PageHeader
-        title="Collections"
+        title="Projects"
         description="Reporting projects: related stories, shared interviews, tasks and resources."
         actions={
           canCreate ? (
@@ -80,7 +81,7 @@ export function CollectionsPage({
       />
       <div className="flex min-w-0 flex-col gap-3">
         <Tabs value={query.view} onValueChange={(view) => set({ view: view as CollectionView })}>
-          <TabsList aria-label="Collection views" className="max-w-full justify-start overflow-x-auto">
+          <TabsList aria-label="Project views" className="max-w-full justify-start overflow-x-auto">
             {Object.entries(collectionViews).map(([id, label]) => (
               <TabsTrigger key={id} value={id} className="min-h-9 px-3 pointer-coarse:min-h-11">
                 {label}
@@ -95,11 +96,12 @@ export function CollectionsPage({
             </InputGroupAddon>
             <InputGroupInput
               type="search"
-              aria-label="Search collections"
-              placeholder="Search collections…"
+              aria-label="Search projects"
+              placeholder="Search projects…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            {search ? <InputGroupAddon align="inline-end"><InputGroupButton type="button" size="icon-xs" aria-label="Clear project search" onClick={() => setSearch("")}><X /></InputGroupButton></InputGroupAddon> : null}
           </InputGroup>
           <Popover>
             <PopoverTrigger render={<Button variant="outline" className="pointer-coarse:min-h-11" aria-label={filters ? `Filters, ${filters} on` : "Filters"} />}>
@@ -131,24 +133,26 @@ export function CollectionsPage({
             </PopoverContent>
           </Popover>
           <div className="w-44">
-            <Choice label="Sort collections" value={query.sort} options={collectionSorts} onChange={(sort) => set({ sort: sort as CollectionSort })} />
+            <Choice label="Sort projects" value={query.sort} options={collectionSorts} onChange={(sort) => set({ sort: sort as CollectionSort })} />
           </div>
         </div>
         {list.isPending && !data ? (
           <RowSkeletons count={6} />
         ) : list.isError && !data ? (
-          <InlineAlert onAction={() => void list.refetch()}>{describeEditorialError(list.error, "Collections could not be loaded.")}</InlineAlert>
+          <InlineAlert onAction={() => void list.refetch()}>{describeEditorialError(list.error, "Projects could not be loaded.")}</InlineAlert>
         ) : data && data.collections.length ? (
           <>
-            <ItemGroup className="gap-0 rounded-xl border" aria-label={`${collectionViews[query.view]} collections`} aria-busy={list.isFetching || undefined}>
-              {data.collections.map((c) => (
-                <CollectionRow key={c.id} collection={c} timezone={data.timezone} onAction={onAction} />
-              ))}
-            </ItemGroup>
+            <Card className="gap-0 py-0">
+              <ItemGroup className="gap-0" aria-label={`${collectionViews[query.view]} projects`} aria-busy={list.isFetching || undefined}>
+                {data.collections.map((c) => (
+                  <CollectionRow key={c.id} collection={c} timezone={data.timezone} onAction={onAction} />
+                ))}
+              </ItemGroup>
+            </Card>
             {data.pages > 1 ? (
-              <nav aria-label="Collection pages" className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+              <nav aria-label="Project pages" className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
                 <span>
-                  {data.total} collections · page {query.page} of {data.pages}
+                  {data.total} projects · page {query.page} of {data.pages}
                 </span>
                 <span className="flex gap-2">
                   <Button variant="outline" size="sm" disabled={query.page <= 1} onClick={() => onQueryChange({ ...query, page: query.page - 1 })}>Previous</Button>
@@ -159,16 +163,16 @@ export function CollectionsPage({
           </>
         ) : (
           <CollectionEmpty
-            title={query.search || filters || query.view !== "active" ? "No matching collections" : "Your next reporting effort starts here"}
-            actions={canCreate && !query.search && !filters ? <Button onClick={host.createCollection}>New collection</Button> : undefined}
+            title={query.search || filters || query.view !== "active" ? "No matching projects" : "Your next reporting effort starts here"}
+            actions={canCreate && !query.search && !filters ? <Button onClick={host.createCollection}>New project</Button> : undefined}
           >
             {query.search || filters || query.view !== "active"
               ? "Try another view, search or filter."
-              : "A Collection coordinates related stories, shared interviews, tasks and resources."}
+              : "A Project coordinates related stories, shared interviews, tasks and resources."}
           </CollectionEmpty>
         )}
         <p role="status" aria-live="polite" className="sr-only">
-          {data ? `${data.total} ${data.total === 1 ? "collection" : "collections"}` : ""}
+          {data ? `${data.total} ${data.total === 1 ? "project" : "projects"}` : ""}
         </p>
       </div>
     </>
@@ -182,7 +186,7 @@ export function useArchiveCollection(onDone?: () => void) {
     mutationFn: (collection: Collection) =>
       host.api.update(collection.id, { status: collection.archived ? "planning" : "archived" }),
     onSuccess: (saved, before) => {
-      toast.success(saved.archived ? "Collection archived." : "Collection restored.", {
+      toast.success(saved.archived ? "Project archived." : "Project restored.", {
         action: {
           label: "Undo",
           onClick: () => {

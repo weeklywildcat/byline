@@ -10,6 +10,10 @@ The invariant:
 > those immutable files. The public site never needs Payload, PostgreSQL, R2,
 > an image proxy or camera originals at reader request time.
 
+One narrow exception: while a Story's coverage is live, its page may load a live
+update's photo or byline portrait from the newsroom by the same public path,
+until the deploy that carries it lands ([live-coverage.md](live-coverage.md#how-readers-get-updates)).
+
 ```text
 upload (private original) ──► artDirection intent (focal point, custom crops)
         │                              │
@@ -304,6 +308,17 @@ BYLINE_NEWSROOM_BUILD_MEDIA_URL=https://newsroom.example/api/byline/build/media 
 BYLINE_BUILD_TOKEN=… npm run materialize:publication-media --workspace @byline/web -- --descriptors media.json
 ```
 
+Verified blobs also persist in a content-addressed build cache,
+`apps/web/node_modules/.astro/byline-media/<sha256>` (override with
+`BYLINE_MEDIA_CACHE_DIR`), beside Astro's incremental cache. A build checks
+the SHA-256, re-verifies a cached blob (size, hash, type) before using it,
+downloads only what is missing, and hardlinks (or copies) each blob into
+`out/_byline/media`. Blobs the current snapshot no longer names are pruned. The
+log line reports downloaded, cached and pruned counts. On Cloudflare Workers
+Builds, `scripts/build-cloudflare.mjs` keeps `.astro` across `npm ci` and
+mirrors it to `node_modules/.astro` at the repository root, which is where
+Workers Builds saves the Astro cache.
+
 It runs inside the Astro build wrapper for a Payload snapshot (Phase 7): after
 Astro succeeds and before `postbuild`, the closed descriptor set named by the
 native snapshot's Media manifests is acquired from
@@ -357,10 +372,11 @@ build endpoint contract. It is not a runtime or public-delivery dependency.
 
 ## Garbage collection (later)
 
-Nothing deletes prepared objects today: a deployed or retained snapshot may
-reference an older generation. Snapshot retention is now defined (Phase 7: the current artifact, the four newest, a one-day reader grace, at most twenty), but blob deletion stays a separate, later operation. When it is built,
-a collector can delete objects referenced by no current manifest and no
-retained snapshot, after a grace period. Staging files older than an hour can
+Nothing deletes prepared objects today. A deployed or retained snapshot, or an
+immutable Wildcat Poll Version, may reference an older generation. Snapshot retention is now defined (Phase 7: the current artifact, the four newest, a one-day reader grace, at most twenty), but blob deletion stays a separate, later operation. When it is built,
+a collector can delete an object after a grace period once it is absent from
+current manifests, retained snapshots and every retained Poll Version media
+manifest. See [Choice images](wildcat-polls.md#choice-images). Staging files older than an hour can
 be cleared safely (`clearAbandonedStaging`).
 
 ## Deployment
@@ -395,8 +411,8 @@ After deploying Phase 5, run `payload migrate`, start the worker, then
 ## Body media discovery (Phase 9 blocks)
 
 `storyMediaRequirements` uses `collectMediaIds`, which reads one exhaustive
-`blockMediaIds` in `@byline/article-body`: Photo, Photo Gallery, Portrait + Text,
-Visual Chapter, Audio, Document, Chart / Map (fallback or static image),
+`blockMediaIds` in `@byline/article-body`: Photo, Photo Gallery, Feature Media,
+Chapter (not a text chapter), Audio, Document, Chart / Map (fallback or static image),
 Annotated Image and Before / After (both photographs). Video is external
 YouTube and never enters preparation. A related Story's thumbnail is Media in the
 body's table once references resolve. Snapshot v2 stores the full manifest in its Media dataset.

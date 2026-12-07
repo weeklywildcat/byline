@@ -1,9 +1,11 @@
 # Payload public build snapshots
 
-Payload projects its published records into the native **Public Snapshot v3**
+Payload projects its published records into the native **Public Snapshot v4**
 contract in `@byline/content`: Snapshot v2's content plus Byline Data's
-published projects and release descriptors ([Byline Data](byline-data.md#snapshot-v3)).
-Builds still read v2. The artifact is the complete content input for
+published projects and release descriptors ([Byline Data](byline-data.md#snapshot-v3)),
+and, from v4, `publication.analytics`, the public Google tag's Measurement ID and behavior
+([Google Analytics](google-analytics.md#public-contract)). Builds still read v2 and v3 and
+upgrade them with `analytics: null` (`validatePublicBuildSnapshot`). The artifact is the complete content input for
 the static Astro build. The renderer gets canonical public Stories, including
 their semantic bodies, and renders them with the same article presentation
 builder and components as Live Preview.
@@ -50,9 +52,11 @@ The version numbers serve separate purposes.
   immutable files.
 
 A completed pointer from another schema or producer version is treated as
-`byline_snapshot_not_ready`. The publication worker queues preparation on
-startup if it needs a current pointer. Replacing the pointer at the same
-content revision requires no publication-state migration or revision bump.
+`byline_snapshot_not_ready`. The publication worker reconciles publication
+state on startup: it queues preparation if the current pointer or immutable
+artifact is missing, and it repairs a missing deployment handoff for a verified
+current snapshot. Replacing the pointer at the same content revision requires
+no publication-state migration or revision bump.
 
 ## The revision fence
 
@@ -73,8 +77,8 @@ revision fence distinguishes such races from invalid public records.
 ## Immutable artifact
 
 ```text
-<BYLINE_PUBLICATION_MEDIA_DIR>/snapshots/v3/
-  snapshot-v3-r<R>-<sha256>.json
+<BYLINE_PUBLICATION_MEDIA_DIR>/snapshots/v4/
+  snapshot-v4-r<R>-<sha256>.json
 ```
 
 Data Releases use the same immutable artifact store
@@ -141,7 +145,7 @@ them under `out/_byline/media`.
 ## Native datasets
 
 The envelope contains `schemaVersion`, `revision`, `generatedAt`,
-`publication`, `datasets`, `counts`, optional `frontPage` and (v3) `data`. The JSON Schema documents the wire
+`publication`, `datasets`, `counts`, optional `frontPage` and (v3+) `data`. The JSON Schema for the current wire format is `schemas/public-build-snapshot-v4.schema.json`. The JSON Schema documents the wire
 format and `validatePublicBuildSnapshotV2` checks its runtime invariants. In v3 a Story body's
 `dataProject` block must name a project in the same snapshot's `data` section
 ([Story embeds](byline-data.md#story-embeds)); `collectPublicSnapshot` collects
@@ -212,6 +216,10 @@ before bytes can be promoted or served directly.
 - `npm run publication:snapshot:prepare --workspace @byline/newsroom` runs
   the same builder and promotion as the worker. A not-ready outcome identifies
   the missing prepared asset. A stale outcome means a newer revision won.
+- `npm run publication:deploy:now --workspace @byline/newsroom` is the
+  event-night recovery path. It verifies that the current promoted snapshot
+  artifact exists, then calls the configured deploy hook immediately with the
+  same revision/digest fence used by the queued deployment task.
 
 The Phase 9 gate is `apps/newsroom/scripts/payload-snapshot-parity.ts`. Use an
 empty migrated PostgreSQL database, disposable original and publication

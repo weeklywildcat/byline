@@ -1,5 +1,6 @@
+import { sql, type PostgresAdapter } from "@payloadcms/db-postgres";
 import { APIError, type Where } from "payload";
-import { canChangeMaterial, canSeeMaterial, reportingAudience, type ReportingAudience } from "../access/reporting-context";
+import { canChangeMaterial, reportingAudience, type ReportingAudience } from "../access/reporting-context";
 import { atLeast, relationId } from "../access/user";
 import { inTransaction, lockRow } from "../db/locks";
 import { groundRuleLabel, normalizeGroundRules, quoteUse, REPORTING_LIMITS, type GroundRulesSnapshot, type QuoteUse } from "../domain/reporting";
@@ -17,8 +18,6 @@ import {
 import { recordStoryActivity } from "../newsroom/story-activity";
 import type { ScreenContext } from "../newsroom/screen-models";
 import { existingCapture, resolveCaptureContext } from "./context";
-import { queueTranscription } from "./transcription/queue";
-import { transcriptionStatus } from "./transcription/provider";
 
 /**
  * Transcripts, selections and verified quotes on the server
@@ -76,9 +75,6 @@ export type TranscriptDetail = {
   model: string | null;
   language: string | null;
   durationMs: number | null;
-  failure: string | null;
-  progressPercent: number | null;
-  progressMessage: string | null;
   updatedAt: string;
   editedAt: string | null;
   segments: TranscriptSegment[];
@@ -90,7 +86,6 @@ export type TranscriptDetail = {
   selections: SelectionView[];
   canEdit: boolean;
   canOverrideOffRecord: boolean;
-  transcription: { available: boolean; automatic: boolean; message: string };
 };
 
 async function namesFor(ctx: ScreenContext, ids: number[]) {
@@ -171,9 +166,6 @@ export async function transcriptDetail(ctx: ScreenContext, id: number): Promise<
     model: row.model ?? null,
     language: row.language ?? null,
     durationMs: row.durationMs ?? file.durationMs ?? null,
-    failure: row.failure ?? null,
-    progressPercent: typeof row.progressPercent === "number" ? row.progressPercent : null,
-    progressMessage: row.progressMessage ?? null,
     updatedAt: row.updatedAt,
     editedAt: row.editedAt ?? null,
     segments,
@@ -184,8 +176,7 @@ export async function transcriptDetail(ctx: ScreenContext, id: number): Promise<
     groundRules: normalizeGroundRules(row.groundRules),
     selections: await selectionViews(ctx, audience, selections.docs as unknown as SelectionRow[], new Map([[file.id, { url: file.kind === "audio" ? file.url ?? null : null }]])),
     canEdit: canChangeMaterial(audience, row, row.createdBy),
-    canOverrideOffRecord: atLeast(ctx.user, "editor"),
-    transcription: transcriptionStatus()
+    canOverrideOffRecord: atLeast(ctx.user, "editor")
   };
 }
 
@@ -232,20 +223,10 @@ export async function editTranscript(ctx: ScreenContext, id: number, input: Tran
   });
 }
 
-/** Starts (or retries) machine transcription for a recording the person may change. */
-export async function requestTranscription(ctx: ScreenContext, fileId: number) {
-  const audience = await audienceOf(ctx);
-  const found = await ctx.req.payload.find({ collection: "reporting-files", where: { id: { equals: fileId } }, limit: 1, ...as(ctx) });
-  const file = found.docs[0];
-  if (!file) throw new APIError("That recording is not available.", 404);
-  if (!canSeeMaterial(audience, file, file.createdBy)) throw new APIError("That recording is not available.", 404);
-  return { transcriptId: await queueTranscription(ctx.req, fileId, { requestedBy: ctx.user.id }) };
-}
-
 /**
- * Imports a transcript (.txt, .srt, .vtt). Attached to a recording when one is
+ * Imports a reporter-provided transcript (.txt, .srt, .vtt). Attached to a recording when one is
  * named; otherwise the transcript file itself is kept as the private reporting
- * document the transcript belongs to. Either way it is MANUAL TRANSCRIPT.
+ * document the transcript belongs to. Either way it is an uploaded transcript.
  */
 export async function importTranscript(ctx: ScreenContext, storyId: number, input: { fileId?: unknown; sourceId?: unknown; appointmentId?: unknown; confidential?: unknown; replace?: unknown; clientKey?: unknown }) {
   const upload = ctx.req.file;
@@ -261,16 +242,21 @@ export async function importTranscript(ctx: ScreenContext, storyId: number, inpu
   const { payload } = ctx.req;
   let fileId = Number(relationId(input.fileId)) || 0;
   let file: Record<string, unknown> | null = null;
+  let replayedStandalone = false;
   if (fileId) {
     const found = await payload.find({ collection: "reporting-files", where: { id: { equals: fileId } }, limit: 1, ...as(ctx) });
     file = (found.docs[0] ?? null) as unknown as Record<string, unknown> | null;
     if (!file || num(file.story) !== storyId) throw new APIError("That recording is not on this story.", 404);
+    if (file.kind !== "audio") throw new APIError("A transcript can only be attached to an interview recording.", 400);
   } else {
     // A transcript without its recording: the imported file is the reporting document it belongs to.
     const context = await resolveCaptureContext(ctx.req, { storyId, sourceId: input.sourceId, appointmentId: input.appointmentId });
     const existing = await existingCapture(ctx.req, "reporting-files", input.clientKey, "createdBy");
-    if (existing) file = existing;
-    else {
+    if (existing) {
+      if (num(existing.story) !== storyId) throw new APIError("That capture key is already in use.", 409);
+      file = existing;
+      replayedStandalone = true;
+    } else {
       file = (await payload.create({
         collection: "reporting-files",
         data: { story: storyId, source: context.source?.id ?? null, appointment: context.appointment?.id ?? null, confidential: input.confidential === true, groundRules: context.groundRules, ...(typeof input.clientKey === "string" ? { clientKey: input.clientKey } : {}) } as never,
@@ -281,26 +267,31 @@ export async function importTranscript(ctx: ScreenContext, storyId: number, inpu
     fileId = Number(file.id);
   }
   const existingTranscript = (await payload.find({ collection: "reporting-transcripts", where: { file: { equals: fileId } }, limit: 1, ...as(ctx) })).docs[0];
+  // A lost-response retry of a standalone upload returns the canonical result,
+  // rather than treating its own earlier success as a replacement conflict.
+  if (replayedStandalone && existingTranscript?.state === "ready") {
+    return { transcriptId: existingTranscript.id, fileId, segments: normalizeSegments(existingTranscript.segments).length };
+  }
   if (existingTranscript && existingTranscript.state === "ready" && input.replace !== true) throw new APIError("This recording already has a transcript. Choose Replace to import over it.", 409);
   const system = { ...as(ctx), context: { ...ctx.req.context, bylineSystem: true } };
   const completedAt = new Date().toISOString();
   const data = {
     state: "ready" as const,
     origin: "manual" as const,
-    provider: "manual",
+    provider: null,
     model: null,
     language: parsed.language,
     durationMs: parsed.durationMs ?? (file?.durationMs as number | null) ?? null,
     segments: parsed.segments,
     completedAt,
     failure: null,
-    // A manual replacement owns the row immediately. Clearing the machine run
-    // token makes any worker that is still finishing the old recording stale.
+    // Replacing a legacy machine transcript clears obsolete automatic-run metadata while
+    // preserving the transcript row and quote snapshots that point at it.
     transcriptionRunToken: null,
     transcriptionStartedAt: null,
-    progressPercent: 100,
-    progressMessage: "Manual transcript imported",
-    lastProgressAt: completedAt
+    progressPercent: null,
+    progressMessage: null,
+    lastProgressAt: null
   };
   const saved = existingTranscript
     ? await payload.update({ collection: "reporting-transcripts", id: existingTranscript.id, data, ...system })
@@ -322,7 +313,7 @@ export type SelectionInput = { segmentIds?: unknown; text?: unknown; kind?: unkn
  * recording, Source, ground rules, confidentiality and timing from the
  * transcript; attribution is the Source's name and role only when the
  * material is on the record (Byline never writes attribution for background).
- * Machine transcript selections start unverified.
+ * Every saved quote starts unverified, regardless of where the transcript came from.
  */
 export async function createSelection(ctx: ScreenContext, transcriptId: number, input: SelectionInput): Promise<SelectionView> {
   const audience = await audienceOf(ctx);
@@ -330,7 +321,7 @@ export async function createSelection(ctx: ScreenContext, transcriptId: number, 
   const found = await payload.find({ collection: "reporting-transcripts", where: { id: { equals: transcriptId } }, limit: 1, ...as(ctx) });
   const transcript = found.docs[0];
   if (!transcript) throw new APIError("That transcript is not available.", 404);
-  if (transcript.state !== "ready") throw new APIError("Wait for transcription to finish before saving quotes or highlights.", 409);
+  if (transcript.state !== "ready") throw new APIError("This transcript is not ready for quotes or highlights. Upload a replacement transcript first.", 409);
   const ids = Array.isArray(input.segmentIds) ? (input.segmentIds as unknown[]).filter((id): id is string => typeof id === "string").slice(0, 200) : [];
   const picked = selectionFromSegments(normalizeSegments(transcript.segments), ids, typeof input.text === "string" ? input.text : undefined);
   if (!picked) throw new APIError("Select the words to save.", 400);
@@ -369,26 +360,58 @@ export async function updateSelection(ctx: ScreenContext, id: number, input: Sel
 }
 
 export async function deleteSelection(ctx: ScreenContext, id: number) {
+  // Collection hooks protect article-used provenance for every deletion path.
   await ctx.req.payload.delete({ collection: "transcript-selections", id, ...as(ctx) });
   return { id };
 }
 
 /**
  * Verification is deliberate: the reporter listened to the source audio and
- * says these are the words. Never automatic, never inferred from a machine
- * transcript; changing the words afterwards un-verifies them.
+ * says these are the words. Uploading or editing a transcript never verifies
+ * a quote; changing the saved words afterwards un-verifies them.
  */
 export async function verifySelection(ctx: ScreenContext, id: number, verified: boolean) {
+  const audience = await audienceOf(ctx);
   const { payload } = ctx.req;
   const found = await payload.find({ collection: "transcript-selections", where: { id: { equals: id } }, limit: 1, ...as(ctx) });
   const row = found.docs[0];
   if (!row) throw new APIError("That quote is not available.", 404);
-  // Update access is the check (creator, assigned editor, administrators, managers for normal material).
-  const updated = await payload.update({
-    collection: "transcript-selections", id,
-    data: verified ? { state: "verified", verifiedBy: ctx.user.id as number, verifiedAt: new Date().toISOString(), kind: "quote" } : { state: "saved", verifiedBy: null, verifiedAt: null },
-    ...as(ctx), context: { ...ctx.req.context, bylineVerification: true }
+  if (!canChangeMaterial(audience, row, row.createdBy)) throw new APIError("You cannot verify that quote.", 403);
+  if (verified) {
+    const file = (await payload.find({ collection: "reporting-files", where: { id: { equals: num(row.file) } }, limit: 1, select: { kind: true, filename: true, url: true }, ...as(ctx) })).docs[0];
+    // `url` is derived from `filename`, so a select that omits the filename would always read as missing.
+    if (!file || file.kind !== "audio" || !file.filename) throw new APIError("A recording is required to verify a quote. Add the recording and listen to it first.", 409);
+  }
+
+  const verifiedAt = verified ? new Date().toISOString() : null;
+  await inTransaction(ctx.req, async () => {
+    await lockRow(ctx.req, "transcript_selections", id);
+    const transactionID = await ctx.req.transactionID;
+    const session = transactionID ? (ctx.req.payload.db as unknown as PostgresAdapter).sessions[String(transactionID)] : null;
+    if (!session) throw new Error("Reporting verification transaction unavailable.");
+    if (verified) {
+      await session.db.execute(sql`
+        update "transcript_selections"
+        set "state" = 'verified',
+            "kind" = 'quote',
+            "verified_by_id" = ${ctx.user.id as number},
+            "verified_at" = ${verifiedAt},
+            "updated_at" = now()
+        where "id" = ${id}
+      `);
+    } else {
+      await session.db.execute(sql`
+        update "transcript_selections"
+        set "state" = 'saved',
+            "verified_by_id" = null,
+            "verified_at" = null,
+            "updated_at" = now()
+        where "id" = ${id}
+      `);
+    }
   });
+
+  const updated = await payload.findByID({ collection: "transcript-selections", id, overrideAccess: true, depth: 0, req: ctx.req });
   if (verified) await recordStoryActivity(ctx.req, row.story, "quote-verified", id);
   return { id, state: updated.state, verifiedAt: updated.verifiedAt ?? null };
 }

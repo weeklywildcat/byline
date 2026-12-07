@@ -9,6 +9,7 @@ import { tsImport } from "tsx/esm/api";
 
 const totalStartedAt = Date.now();
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const astroCacheDirectory = path.join(projectRoot, "node_modules/.astro");
 const require = createRequire(import.meta.url);
 const astroCommand = path.join(path.dirname(require.resolve("astro/package.json")), "bin", "astro.mjs");
 const astroArguments = process.argv.slice(2);
@@ -18,7 +19,7 @@ async function loadFixturePublication() {
   if (process.env.BYLINE_PUBLICATION_JSON) return JSON.parse(process.env.BYLINE_PUBLICATION_JSON);
   const file = process.env.BYLINE_PUBLICATION_FILE || "tests/fixtures/weekly-wildcat-publication.json";
   const value = JSON.parse(await readFile(path.resolve(projectRoot, file), "utf8"));
-  if (value?.schemaVersion !== 1) throw new Error("Unsupported fixture publication schema version.");
+  if (value?.schemaVersion !== 1 && value?.schemaVersion !== 2) throw new Error("Unsupported fixture publication schema version.");
   return value;
 }
 
@@ -47,7 +48,7 @@ async function sourceFingerprint() {
 }
 
 async function invalidateIncrementalBuildWhenSourcesChange() {
-  const cacheDirectory = path.join(projectRoot, "node_modules/.astro");
+  const cacheDirectory = astroCacheDirectory;
   const marker = path.join(cacheDirectory, "byline-source-fingerprint");
   const current = await sourceFingerprint();
   const previous = await readFile(marker, "utf8").catch(() => "");
@@ -178,10 +179,12 @@ if (isBuild && publicationMediaDescriptors.length) {
     endpoint,
     token: process.env.BYLINE_BUILD_TOKEN ?? "",
     outDir: path.join(projectRoot, "out"),
+    // Verified blobs persist by SHA-256 beside Astro's incremental cache (which Workers Builds restores).
+    cacheDir: process.env.BYLINE_MEDIA_CACHE_DIR?.trim() ? path.resolve(process.env.BYLINE_MEDIA_CACHE_DIR) : path.join(astroCacheDirectory, "byline-media"),
     concurrency: Math.min(16, Math.max(1, Number(process.env.BYLINE_MEDIA_CONCURRENCY) || 8))
   });
   publicationMediaMetrics = { descriptors: publicationMediaDescriptors.length, ...result, ms: performance.now() - started };
-  console.log(`[byline] Publication media: ${result.written} written, ${result.unchanged} unchanged, ${(result.bytes / 1024 / 1024).toFixed(1)} MB in ${publicationMediaDescriptors.length} files.`);
+  console.log(`[byline] Publication media: ${publicationMediaDescriptors.length} files, ${(result.bytes / 1024 / 1024).toFixed(1)} MB; ${result.downloaded} downloaded (${(result.downloadedBytes / 1024 / 1024).toFixed(1)} MB), ${result.fromCache} from cache, ${result.unchanged} already in place, ${result.pruned} stale cache entries pruned.`);
 }
 
 // The exact verified release bytes, public at /_byline/data/<sha256>.json for presentations' optional client code.

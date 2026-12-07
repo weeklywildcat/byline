@@ -28,10 +28,16 @@ export type CollectionHost = {
   openCalendar?: (collectionId: number) => void;
   /** Choosing files from the host's media library (artwork, resources). */
   media?: MediaPicker;
-  /** WordPress keeps a Collection activity list; Payload has none yet. */
+  /** The host serves a Project's Activity with its detail. */
   activity?: boolean;
   /** The host's global Create for a Collection (one flow, one dialog). */
   createCollection?: () => void;
+  /**
+   * Work the host links to this Collection from its own tools (Payload: the
+   * polls Poll Studio links here), shown on the Overview. The host decides what
+   * the account may see; the screen only places it.
+   */
+  linkedWork?: (collectionId: number) => ReactNode;
 };
 
 const CollectionHostContext = createContext<CollectionHost | null>(null);
@@ -42,6 +48,6 @@ export function CollectionHostProvider({ value, children }: { value: CollectionH
 
 export function useCollectionHost(): CollectionHost {
   const host = use(CollectionHostContext);
-  if (!host) throw new Error("Collection screens need a CollectionHostProvider.");
+  if (!host) throw new Error("Project screens need a CollectionHostProvider.");
   return host;
 }

@@ -21,10 +21,9 @@ import { PlanningProperties } from "@byline/newsroom-screens/workspace/DetailsSe
 import { useOptionalWorkspace } from "@byline/newsroom-screens/workspace/StoryWorkspace";
 import { useDocumentInfo, useForm, useFormBackgroundProcessing, useFormModified, useFormProcessing } from "@payloadcms/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, ChevronLeft, Ellipsis, Eye, History, List, SlidersHorizontal, Smartphone } from "lucide-react";
+import { ArrowRight, ChartColumn, Check, ChevronLeft, Ellipsis, History, List, SlidersHorizontal, Smartphone } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { IMMERSIVE_ALIGNMENT_OPTIONS, STORY_PRESENTATION_OPTIONS } from "../../domain/vocabulary";
 import { editorialReadiness } from "../../domain/story-readiness";
 import { LiveBadge } from "../live/LiveCoverageSection";
 import { useLiveCoverage } from "../live/LiveCoverageProvider";
@@ -39,7 +38,8 @@ import { PhaseBadge } from "./PhaseBadge";
 import { usePublicationActions } from "./PublicationActions";
 import { blockingLines } from "./publication-readiness-model";
 import { StoryMediaReadinessNotice, useStoryMediaReadiness } from "./publication-readiness";
-import { PresentationStatus, useStoryPresentationResolution, useStoryPreview } from "./StoryPreviewControl";
+import { StoryOpeningSettings } from "./StoryOpening";
+import { PresentationStatus, StoryPreviewButton, useStoryPresentationResolution, useStoryPreview } from "./StoryPreviewControl";
 import type { StoryScreenContext } from "./StoryScreen";
 import { StoryURL, useStoryURL } from "./StoryURL";
 
@@ -77,8 +77,8 @@ export function peopleLine(names: string[]): string {
 
 export type HeaderProps = {
   context: StoryScreenContext;
-  /** Opens a focused view: Review (the submitted version and its pipeline) or History. */
-  onOpen: (view: "review" | "history") => void;
+  /** Opens a focused view: Review (the submitted version and its pipeline), History or Performance (the Story's audience). */
+  onOpen: (view: "review" | "history" | "performance") => void;
 };
 
 type Transition = "accept-pitch" | "start-drafting" | "put-on-hold" | "drop" | "resume";
@@ -107,8 +107,6 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
   const contributors = useStoryField<unknown>("contributors");
   const format = useStoryField<string>("format");
   const videoUrl = useStoryField<string>("video.url");
-  const presentation = useStoryField<string>("presentation");
-  const alignment = useStoryField<string>("immersiveAlignment");
   const liveCoverage = useLiveCoverage();
   const editorial = editorialReadiness({ headline: headline.value, section: section.value, contributors: contributors.value, format: format.value, videoUrl: videoUrl.value });
   const [readinessOpen, setReadinessOpen] = useState(false);
@@ -160,6 +158,8 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
   const stale = Boolean(run && run.steps.some((step) => step.state === "stale"));
   const waitingFor = run?.status === "active" ? run.steps.find((step) => step.state === "active")?.waitingFor ?? null : null;
   const due = planned?.deadline && !hasPublishedDoc ? `Due ${relativeDay(planned.deadline, { now: new Date(), timeZone: context.timeZone })}` : null;
+  // A missed deadline says so in the header, as it does in the brief: "Overdue · due Nov 8".
+  const overdue = Boolean(due && planned?.deadline && planned.deadline.slice(0, 10) < newsroomToday(context.timeZone));
   const sidelined = phase === "on-hold" || phase === "dropped";
   const preview = useStoryPreview();
   // Schedule, Unpublish and Move to trash are not lifecycle steps. Trash is Payload's recoverable delete, distinct from editorial Drop, and stays reachable in every phase.
@@ -222,9 +222,10 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
   }
   // Publish & go live runs exactly this action (its readiness checks, nothing weaker).
   if (liveCoverage) liveCoverage.publishRef.current = publish;
+  const publishFromHeader = () => liveCoverage?.desk?.mode === "live" && !hasPublishedDoc ? liveCoverage.publishForLater() : publish();
   const startPublish = () => {
     if (changedPath) setConfirmURL(true);
-    else void publish();
+    else void publishFromHeader();
   };
 
   /** Submit or resubmit: wait for Payload's autosave so the sealed version is what the writer sees. */
@@ -256,6 +257,9 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
     });
   }
 
+  // Live coverage is time-sensitive: editors may publish its Story shell directly after publication
+  // checks instead of moving it through the ordinary review lifecycle first.
+  const liveDraft = liveCoverage?.desk?.mode === "live" && !hasPublishedDoc;
   // Exactly one primary lifecycle action for this reader, now.
   const busy = actions.submit.isPending || actions.lifecycle.isPending;
   let primary: { label: string; run: () => void } | null = null;
@@ -299,8 +303,8 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
     }
   }
   const canMove = Boolean(primary) || sidelineActions.length > 0 || canJump;
-  const showPublish = canEditPublication && (phase === "ready" || hasPublishedDoc);
-  const statusLine = changesRequested ? "Changes requested" : waitingFor ? `Waiting for ${waitingFor}` : stale && phase === "ready" ? "Changed since approval" : phase === "pitch" && !storyEditor ? "Waiting for an editor" : null;
+  const showPublish = canEditPublication && (phase === "ready" || hasPublishedDoc || liveDraft);
+  const statusLine = liveDraft ? "Live story · review optional" : changesRequested ? "Changes requested" : waitingFor ? `Waiting for ${waitingFor}` : stale && phase === "ready" ? "Changed since approval" : phase === "pitch" && !storyEditor ? "Waiting for an editor" : null;
   const phaseContent = <>
     <PhaseBadge phase={phase} />
     {statusLine && !run ? <span className="text-sm text-muted-foreground" data-story-status="">{statusLine}</span> : null}
@@ -353,23 +357,25 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
               {planned?.editor ? <span className="truncate text-muted-foreground max-xl:hidden">· Edited by {planned.editor.name}</span> : null}
             </div>
           ) : null}
-          {due ? <span className="text-sm text-muted-foreground">{due}</span> : null}
+          {due ? <span className={overdue ? "text-sm font-medium text-warning" : "text-sm text-muted-foreground"} data-story-due={overdue ? "overdue" : ""}>{overdue ? `Overdue · ${due.charAt(0).toLowerCase()}${due.slice(1)}` : due}</span> : null}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status" aria-live="polite">
+        <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full">
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:order-last max-sm:w-full max-sm:justify-end" role="status" aria-live="polite">
             {saving ? <Spinner className="size-3" /> : saveLabel === "Saved" ? <Check className="size-3" aria-hidden="true" /> : null}
             {saveLabel}
           </span>
+          {/* Preview is a frequent writing action: a direct button, never an overflow item (StoryPreviewControl). */}
+          <StoryPreviewButton preview={preview} />
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button ref={menuTrigger} type="button" variant="outline" size="icon-sm" aria-label="More story actions" />}>
               <Ellipsis aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
               <DropdownMenuGroup>
-                {preview.available ? <DropdownMenuItem onClick={preview.toggle} data-story-preview=""><Eye aria-hidden="true" />{preview.previewing ? "Close preview" : "Preview"}</DropdownMenuItem> : null}
                 <DropdownMenuItem onClick={() => setDetailsOpen(true)}><SlidersHorizontal aria-hidden="true" />Story details{publicationProblems && canEditPublication ? <Badge variant="destructive" className="ml-auto">{publicationProblems}</Badge> : null}</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onOpen("history")}><History aria-hidden="true" />View history</DropdownMenuItem>
+                {id != null ? <DropdownMenuItem onClick={() => onOpen("performance")}><ChartColumn aria-hidden="true" />Performance</DropdownMenuItem> : null}
                 {liveCoverage && id != null ? <DropdownMenuItem render={<ShellLink href={liveCoverage.fieldHref} />}><Smartphone aria-hidden="true" />Open in Field Mode</DropdownMenuItem> : null}
               </DropdownMenuGroup>
               {sidelineActions.length ? <>
@@ -389,16 +395,16 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
             </DropdownMenuContent>
           </DropdownMenu>
           {primary ? (
-            <Button type="button" size="sm" onClick={primary.run} disabled={busy} data-primary-action="">
+            <Button type="button" size="sm" className="max-sm:flex-1" onClick={primary.run} disabled={busy} data-primary-action="">
               {busy ? <Spinner data-icon="inline-start" /> : null}
               {primary.label}
               {busy ? null : <ArrowRight data-icon="inline-end" aria-hidden="true" />}
             </Button>
           ) : null}
           {showPublish ? (
-            <Button ref={publishTrigger} type="button" size="sm" onClick={startPublish} disabled={!canPublish || publishing || saving || Boolean(scheduledAt) || !url.config}>
+            <Button ref={publishTrigger} type="button" size="sm" className="max-sm:flex-1" onClick={startPublish} disabled={!canPublish || publishing || saving || Boolean(scheduledAt) || !url.config}>
               {publishing ? <Spinner /> : null}
-              {hasPublishedDoc ? "Publish changes" : "Publish"}
+              {hasPublishedDoc ? "Publish changes" : liveDraft ? "Publish for later" : "Publish"}
             </Button>
           ) : null}
         </div>
@@ -449,14 +455,9 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
             <section className="grid gap-3" aria-labelledby="details-appearance">
               <DetailsHeading id="details-appearance">Appearance</DetailsHeading>
               <FieldGroup className="gap-1">
-                <Property label="Presentation">
-                  <SettingSelect label="Presentation" options={STORY_PRESENTATION_OPTIONS} value={(presentation.value ?? "standard") as (typeof STORY_PRESENTATION_OPTIONS)[number]["value"]} onChange={(next) => presentation.setValue(next)} disabled={context.readOnly} />
+                <Property label="Story opening">
+                  <StoryOpeningSettings disabled={context.readOnly} />
                 </Property>
-                {presentation.value === "immersive" ? (
-                  <Property label="Headline position">
-                    <SettingSelect label="Headline position" options={IMMERSIVE_ALIGNMENT_OPTIONS} value={(alignment.value ?? "bottom-left") as (typeof IMMERSIVE_ALIGNMENT_OPTIONS)[number]["value"]} onChange={(next) => alignment.setValue(next)} disabled={context.readOnly} />
-                  </Property>
-                ) : null}
               </FieldGroup>
               {presentationResolution.custom || presentationResolution.requested !== presentationResolution.resolved
                 ? <dl className="text-sm"><PresentationStatus resolution={presentationResolution} /></dl>
@@ -505,7 +506,7 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
           </dl>
           <AlertDialogFooter>
             <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
-            <Button type="button" onClick={() => { setConfirmURL(false); void publish(); }}>Publish with redirect</Button>
+            <Button type="button" onClick={() => { setConfirmURL(false); void publishFromHeader(); }}>Publish with redirect</Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -521,6 +522,11 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
       </Dialog>
     </header>
   );
+}
+
+/** Today in the newsroom's timezone, as a date-only key ("2026-11-12"). */
+function newsroomToday(timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
 /** The editor's stage override: the server checks who may, closes any open review and records it in History. */

@@ -8,6 +8,7 @@ import { Ellipsis, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Role } from "../../domain/vocabulary";
 import { MorePanel } from "./MorePanel";
+import { tourAnchor } from "../onboarding/tour-targets";
 import { ADAPTIVE_NAVIGATION_QUERY, BOTTOM_NAVIGATION_QUERY } from "./shell-config";
 
 export type MoreAccount = { admin: string; role: Role; hasProfile: boolean; loginHref: string; logoutUrl: string };
@@ -52,7 +53,7 @@ export function MoreNavigation(account: MoreAccount) {
     setOpen(false);
   }
 
-  const trigger = <button type="button" aria-haspopup="dialog" className="byline-primary-link byline-more-trigger appearance-none bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-ring" />;
+  const trigger = <button type="button" aria-haspopup="dialog" {...tourAnchor("more")} className="byline-primary-link byline-more-trigger appearance-none bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-ring" />;
   const label = <><Ellipsis className="size-5 shrink-0" aria-hidden="true" />More</>;
   const panel = <MorePanel {...account} afterClose={afterClose} />;
 
@@ -61,7 +62,7 @@ export function MoreNavigation(account: MoreAccount) {
   return presentation === "drawer" ? (
     <Drawer open={open} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete} modal snapPoints={MORE_SNAP_POINTS} snapPoint={snapPoint} onSnapPointChange={setSnapPoint} snapToSequentialPoints>
       <DrawerTrigger render={trigger}>{label}</DrawerTrigger>
-      <DrawerContent className="h-dvh max-h-none shadow-none pt-[max(0px,calc(env(safe-area-inset-top,0px)-var(--drawer-snap-point-offset)))] pb-[calc(max(1rem,env(safe-area-inset-bottom,0px))+var(--drawer-snap-point-offset))] [transform:translateY(calc(var(--drawer-snap-point-offset)+var(--drawer-swipe-movement-y)))]">
+      <DrawerContent backdrop="steady" className="h-dvh max-h-none pt-[max(0px,calc(env(safe-area-inset-top,0px)-var(--drawer-snap-point-offset)))] pb-[calc(max(1rem,env(safe-area-inset-bottom,0px))+var(--drawer-snap-point-offset))] [transform:translateY(calc(var(--drawer-snap-point-offset)+var(--drawer-swipe-movement-y)))]">
         <DrawerHeader className="sticky top-0 z-10 flex-row items-center justify-between bg-popover py-0">
           <DrawerTitle>More</DrawerTitle>
           <DrawerDescription className="sr-only">Newsroom workspaces and account tools</DrawerDescription>

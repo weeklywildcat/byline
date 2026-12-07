@@ -8,6 +8,7 @@ import { ScheduleXCalendar, useCalendarApp } from "@schedule-x/react";
 import { InlineAlert } from "@byline/newsroom-ui/components/inline-alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@byline/newsroom-ui/ui/alert-dialog";
 import { Button } from "@byline/newsroom-ui/ui/button";
+import { Card } from "@byline/newsroom-ui/ui/card";
 import { ButtonGroup } from "@byline/newsroom-ui/ui/button-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@byline/newsroom-ui/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@byline/newsroom-ui/ui/sheet";
@@ -18,6 +19,7 @@ import { describePlanningError, planningCalendarEvents, type PlanningCalendarEve
 import { CALENDAR_COMPONENTS, CATEGORY_DOT_CLASSES } from "./calendar-events";
 import { CalendarDragPolicyContext, useCalendarDrop } from "./calendar-drag";
 import { calendarHeading, createCalendarController } from "./calendar-controller";
+import { SCHEDULE_X_FIRST_DAY } from "@byline/newsroom-ui/lib/week";
 import { compareCalendarEvents, mergeCalendarEvents, needsSchedulingItems, scheduleCalendarEvents, scheduleRangeFor, type CalendarLinks } from "./calendar-model";
 import { describeReschedule, moveEvent, rescheduleChange, type RescheduleChange, type RescheduleHost } from "./calendar-reschedule";
 import { selectedDay, viewForPreference } from "./calendar-workspace";
@@ -98,6 +100,8 @@ function CalendarSurface({ collectionId, stories, timezone, getSchedule, current
     // Order matters: on a narrow screen Schedule-X falls back to the first small-screen view, which should be the month agenda.
     views: [createViewMonthGrid(), createViewMonthAgenda(), createViewWeek(), createViewWeekAgenda(), createViewDay(), createViewList()],
     calendars: SCHEDULE_X_CALENDARS,
+    // The newsroom week (Home, the mini calendar, the date pickers) starts on Sunday; Schedule-X defaults to Monday.
+    firstDayOfWeek: SCHEDULE_X_FIRST_DAY,
     monthGridOptions: { nEventsPerDay: 4 },
     weekOptions: { gridHeight: 1100 },
     events: [],
@@ -189,7 +193,7 @@ function CalendarSurface({ collectionId, stories, timezone, getSchedule, current
   const legend = useMemo(() => Array.from(new Set(events.map((event) => CATEGORY_BY_EVENT_TYPE[event.type]))), [events]);
 
   return <div className="flex min-w-0 flex-col gap-3" data-calendar="" data-calendar-controls-placement={controls}>
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2" data-byline-tour="calendar-screen">
       <h2 className="mr-2 min-w-40 text-lg font-medium tracking-tight" aria-live="polite">{heading || <Skeleton className="h-6 w-40" />}</h2>
       <ButtonGroup aria-label="Calendar navigation">
         <Button variant="outline" onClick={() => workspace.today()}>Today</Button>
@@ -213,10 +217,12 @@ function CalendarSurface({ collectionId, stories, timezone, getSchedule, current
       {legend.map((category) => <li key={category} className="flex items-center gap-1.5"><span aria-hidden="true" className={`size-2 rounded-full ${CATEGORY_DOT_CLASSES[category]}`} />{CATEGORY_LABELS[category]}</li>)}
     </ul> : null}
 
-    <div ref={frameRef} className="min-w-0 overflow-hidden rounded-xl border" data-calendar-frame="">
-      <CalendarDragPolicyContext value={dragPolicy}>
-        <ScheduleXCalendar calendarApp={calendar} customComponents={CALENDAR_COMPONENTS} />
-      </CalendarDragPolicyContext>
+    <div ref={frameRef} className="min-w-0">
+      <Card className="gap-0 overflow-hidden py-0" data-calendar-frame="">
+        <CalendarDragPolicyContext value={dragPolicy}>
+          <ScheduleXCalendar calendarApp={calendar} customComponents={CALENDAR_COMPONENTS} />
+        </CalendarDragPolicyContext>
+      </Card>
     </div>
 
     <AlertDialog open={Boolean(confirming)} onOpenChange={(open) => { if (!open) setConfirming(null); }}>

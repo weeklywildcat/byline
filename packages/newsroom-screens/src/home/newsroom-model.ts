@@ -1,3 +1,4 @@
+import { WEEK_STARTS_ON } from "@byline/newsroom-ui/lib/week";
 import type { CollectionHref } from "../collections/collection-model";
 import type { EditorialTask, ContributorEntry } from "../editorial/editorial-model";
 import type { EditorialActivityRecord } from "../editorial/activity-model";
@@ -18,19 +19,32 @@ export type HomeVisualWork = {
   attachmentIds: number[];
 };
 
+/** One row of Home's Newsroom block: a link into the host's Assignments, never an action of its own. */
+export type HomeNewsroomItem = { id: string; title: string; detail: string; href: string; due: string | null; urgent: boolean };
+export type HomeNewsroomList = { count: number; items: HomeNewsroomItem[]; href: string };
+/**
+ * What needs an editor across the newsroom, computed by the host from its
+ * assignments read model (Payload: docs/newsroom-coordination.md). Only
+ * editors receive it; Home renders it in the Newsroom scope.
+ */
+export type HomeNewsroomDesk = { lists: Record<"overdue" | "unassigned" | "blocked" | "review", HomeNewsroomList>; assignmentsHref: string };
+
 export type HomeBootstrap = {
   currentUser: PlanningPerson;
   people?: ContributorEntry[];
   timezone: string;
   now: string;
-  capabilities: { review: boolean; createStory: boolean; uploadMedia: boolean };
+  /** `newsroomTasks`: tasks may stand alone, with no story or Collection (Payload host). */
+  capabilities: { review: boolean; createStory: boolean; uploadMedia: boolean; newsroomTasks?: boolean };
   stories: PlanningStory[];
   tasks: EditorialTask[];
   visualWork: HomeVisualWork[];
   /** The signed-in user's open appointments. Windows carry no instant; Home never invents one. */
   appointments: HomeAppointment[];
   activity: EditorialActivityRecord[];
-  errors: Partial<Record<"stories" | "tasks" | "visualWork" | "appointments" | "activity", string>>;
+  /** Editors only, on hosts with an assignments read model. */
+  newsroom?: HomeNewsroomDesk | null;
+  errors: Partial<Record<"stories" | "tasks" | "visualWork" | "appointments" | "activity" | "newsroom", string>>;
   limits: { stories: number; tasks: number; visualWork: number; appointments: number; activity: number };
 };
 
@@ -222,7 +236,8 @@ export function addDays(day: string, days: number): string {
 }
 
 /** 0 (Sunday) to 6 (Saturday) for a site day. */
-export const weekdayOf = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
+/** Days since the newsroom week started (`WEEK_STARTS_ON`), 0–6. */
+export const weekdayOf = (day: string) => (new Date(`${day}T12:00:00Z`).getUTCDay() - WEEK_STARTS_ON + 7) % 7;
 
 /** The ISO 8601 week number of a site day ("Week 45"). */
 export function isoWeek(day: string): number {
@@ -279,13 +294,20 @@ export function waitingForMe(data: HomeBootstrap, now = new Date(), collectionHr
   // Ordinary tasks are already first-class My Work items. These attention signals
   // are reserved for decisions, assignment or scheduling actions instead of
   // duplicating the same overdue task as a second kind of work.
-  data.stories.filter((s) => activeStory(s) && myStory(s, data.currentUser.id) && dayDistance(s.deadline, data.timezone, now) < 0).slice(0, 2).forEach((s) => items.push({ id: `late-story-${s.id}`, storyId: s.id, title: s.title, detail: "Story deadline has passed", urgent: true, reason: "late-story" }));
+  // Story Attention decides when a Story is late and whose it is (story/attention.ts); Home only lists it.
+  // Hosts without attention (WordPress) keep the plain deadline rule.
+  const late = (s: PlanningStory) => s.attention !== undefined && s.attention !== null
+    ? s.attention.signals.some((signal) => signal.kind === "deadline-overdue" && signal.mine)
+    : activeStory(s) && myStory(s, data.currentUser.id) && dayDistance(s.deadline, data.timezone, now) < 0;
+  data.stories.filter(late).slice(0, 2).forEach((s) => items.push({ id: `late-story-${s.id}`, storyId: s.id, title: s.title, detail: "Story deadline has passed", urgent: true, reason: "late-story" }));
   // A reporting appointment whose target window is about to open, is open, or only just lapsed.
   // An unscheduled idea or a far-off window never appears here.
   (data.appointments || []).flatMap((a) => { const need = schedulingNeed(a, data.timezone, now); return need ? [{ a, need }] : []; })
     .sort((x, y) => Number(y.need.urgent) - Number(x.need.urgent) || (x.a.windowStart || "").localeCompare(y.a.windowStart || "") || x.a.id.localeCompare(y.a.id)).slice(0, 2)
     .forEach(({ a, need }) => items.push({ id: `schedule-${a.id}`, storyId: a.storyId, title: a.title, detail: need.label, urgent: need.urgent, reason: "scheduling", ...(a.collectionId && collectionHref ? { href: collectionHref(a.collectionId, { interviewId: a.interviewId }) } : {}) }));
-  if (data.capabilities.review) {
+  // Unassigned work across the newsroom is the host's Newsroom block when it has one; `visualWork` holds only
+  // the reader's own assignments there, so this rule could never fire on such a host.
+  if (data.capabilities.review && data.newsroom === undefined) {
     data.visualWork.filter((v) => !v.assignee && v.status === "needed" && dayDistance(v.dueAt, data.timezone, now) <= 1).slice(0, 2).forEach((v) => items.push({ id: `unassigned-${v.story.id}-${v.id}`, storyId: v.story.id, title: mediaAssignmentTitle(v), detail: `${v.story.title} · urgent visual work needs an assignee`, urgent: true, reason: "unassigned-production" }));
   }
   // Urgent items first (stable), so a few scheduling nudges cannot push other decision work out of the bound.

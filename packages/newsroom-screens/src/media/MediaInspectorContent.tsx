@@ -371,7 +371,7 @@ function InspectorBody({ asset, fetchers, navigator, timezone, guardRef, onClose
                   ))}
                 </ItemGroup>
               ) : asset.hiddenUsageCount ? null : (
-                <p className="text-sm text-muted-foreground">Not linked from any story, assignment, Collection or profile.</p>
+                <p className="text-sm text-muted-foreground">No linked uses.</p>
               )}
               {asset.hiddenUsageCount ? <p className="text-xs text-muted-foreground">{asset.hiddenUsageCount} more {asset.hiddenUsageCount === 1 ? "record you can't open links" : "records you can't open link"} to this file.</p> : null}
               <p className="text-xs text-muted-foreground">Includes Byline article blocks. Imported HTML and older Story versions are not listed.</p>
@@ -415,7 +415,7 @@ function InspectorBody({ asset, fetchers, navigator, timezone, guardRef, onClose
           <AlertDialogHeader>
             <AlertDialogTitle>{usageCount ? "This file is still in use" : `Delete ${asset.filename}?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              {usageCount ? "Unlink it from every story, assignment, Collection and profile listed under Uses before deleting it." : "The original and its preview are removed from the newsroom. This can't be undone."}
+              {usageCount ? "Unlink it from every story, assignment, Project and profile listed under Uses before deleting it." : "The original and its preview are removed from the newsroom. This can't be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
