@@ -46,6 +46,18 @@ actions: Open full story, and for editors Set up live coverage, Manage direct
 publishers and End live coverage (an `AlertDialog`). The main live posting action is
 never in the menu. Private notes and public live updates are always labelled apart.
 
+While coverage is Live now the composer has an optional **Headline** line above the
+text, and people who may publish see **Pin as the key update**, which applies only to
+Publish now (a desk draft is never pinned). A headline kept with **Save note** stays
+at the top of the note.
+
+The timeline is the same desk as Write's (`ui/live/useLiveDeskControls.tsx`): each
+update has an actions menu with Edit (headline and text; photos are changed in
+Write), Publish or Unpublish, Pin as key update and Delete, offered by the same rules
+and decided again on the server. So an editor at the event can publish a student's
+desk draft or fix a typo without a laptop. Field mounts its own toaster for these and
+for coverage changes.
+
 Routing (`routeCapture`, docs/reporting.md):
 
 | Action | Goes to |
@@ -55,7 +67,8 @@ Routing (`routeCapture`, docs/reporting.md):
 | a photo chosen while writing a live update | Media, attached to that update (one asset) |
 | a photo otherwise | Media for the Story, linked to the person's open assignment when unambiguous (a Drawer asks when there are several) |
 | Record or upload a recording (from an appointment) | a private Reporting File with the Story, appointment and source |
-| Attach | a private Reporting File |
+| Attach (not an image) | a private Reporting File |
+| Attach (an image or HEIC) | asks "Is this a photo for the story?": **Photo for the story** takes the photo path above, **Private file** keeps it a Reporting File (a photographed document) |
 
 Photos record the uploader, Story, assignment, original file hash, the EXIF
 capture time (read in the newsroom zone, else the file time) and, for staff,
@@ -80,6 +93,66 @@ Offline at 9:51 tapping Publish now, coverage ended at 10:00, reconnect at 10:05
 update does not go public; it becomes a desk draft and Recent says so. An item with no
 recorded intent (queued by an older version) is a desk draft.
 
+## Shared phones
+
+A newsroom phone often gets passed around at an event while an editor stays signed
+in. While coverage is Live now, editors and administrators see **Live update by you ·
+Switch** under the text field. **Switch** opens a Drawer of people with their profile
+pictures (the Story's own people first, then every other active account). The chosen
+person is credited with each live update, and with the photo that goes with it (Media
+creator and credit), until someone switches back. Staff never see the switch.
+
+It changes attribution only (`newsroom/posting-as.ts`, the same switch Write's live
+desk has):
+
+- Publishing is still the signed-in account's right; Publish now / Send to desk work
+  exactly as above.
+- The outbox item freezes who it is by (`as`), like `delivery`, and the server checks it
+  again at send time: still an editor, and the person's account still active.
+- The Story's activity keeps the signed-in account as the actor, and the photo's
+  `uploadedBy` stays that account, so the record shows who credited whom.
+- Notes, recordings and files stay under the signed-in account.
+- The `live-updates` collection refuses any non-editor request naming another author,
+  and only editors may change an update's author.
+
+## Recording
+
+Field has one recorder (`ui/field/recording.tsx`), owned by Field itself rather
+than by the Record drawer or a Story screen. Once a recording starts, the reporter
+can close the drawer (**Keep recording and close**), type notes, take photos, go
+back to the assignments or open another Story: it keeps recording. While it runs,
+every Field screen shows a bar at the top (`REC 3:12 · Story`, with **Stop**; tapping
+it reopens the recorder), the Story's Record button reads `Recording 3:12`, the tab
+title starts with `● Recording`, and the screen is kept awake. The bar also says
+when the phone has paused the microphone (a call, another app).
+
+Recordings can't be lost:
+
+- **Saved as it records.** The recorder hands over a chunk every three seconds
+  (and immediately when Field goes to the background), and each chunk is written
+  to IndexedDB with a `recording` outbox item in one transaction. At most the
+  last few seconds are ever only in memory.
+- **Recovered after a crash.** If the page is lost mid-recording (a reload, a
+  crash, the phone closing the tab), the next time Field opens it rebuilds the
+  recording from its chunks, queues it and marks it "Recovered". A Web Lock held
+  for as long as the recording runs (or, without Web Locks, a chunk in the last 30
+  seconds) keeps recovery away from a recording another tab is still making.
+- **Interruptions save.** If the phone takes the microphone for good, or the
+  recorder errors, what was recorded is queued and Field says so.
+- **Leaving asks.** Links out of Field (Back to the story, Open full story,
+  Newsroom) ask first while recording: **Stop and save**, then continue. Closing
+  the tab gets the browser's own leave prompt.
+- **Storage full.** If the phone refuses a chunk, the take is kept in memory and
+  handed over whole on Stop; the recorder says to keep Field open, and the item
+  reads "Not safely queued" until it sends.
+- **Audio leaves the phone only when the server has it**, or when the reporter
+  deletes it: Discard asks first, and a failed recording (for example, larger than
+  the upload limit) offers **Save a copy to this phone**.
+
+The chunks are joined only to upload; the stored item never holds a second copy.
+The desktop Reporting tab's recorder (`ui/reporting/Recorder.tsx`) is separate and
+uploads directly.
+
 ## Outbox
 
 Every capture goes into one IndexedDB outbox per account first
@@ -99,6 +172,10 @@ stored it as published; a Publish now that could not publish reads, for example,
 - If the browser will not store a file (quota), the item says **Not safely
   queued — keep this page open**; it is never silently dropped.
 - Sent files are removed from the device; sent items are kept a day for Recent.
+- Recordings are stored as chunks beside their item (see Recording); files the
+  reporter deletes from Recent are confirmed first.
+- If the browser's database fails for any reason (Safari can lose its connection),
+  the outbox reopens it once, then keeps the capture in memory and says so.
 
 ## Layout
 
@@ -111,6 +188,6 @@ small mobile actions.
 ## Validation
 
 ```sh
-npx vitest run tests/field-outbox.test.ts tests/live-ui.test.tsx tests/live-coverage-domain.test.ts   # in apps/newsroom
+npx vitest run tests/field-outbox.test.ts tests/field-recorder.test.tsx tests/live-ui.test.tsx tests/live-coverage-domain.test.ts   # in apps/newsroom
 npx vitest run --config vitest.integration.config.ts tests/integration/field.test.ts tests/integration/live-coverage.test.ts tests/integration/live-workflow.test.ts tests/integration/live-story-mode-migration.test.ts
 ```

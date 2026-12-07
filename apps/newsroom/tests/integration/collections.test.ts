@@ -218,7 +218,10 @@ describe("Collection tasks in the canonical task engine", () => {
     const created = await call("post", "/byline/tasks", "writer", { data: { title: "Call the director", storyId: story.secret, priority: "normal" } });
     expect(created.status).toBe(200);
     expect(created.body.tasks[0]).toMatchObject({ storyId: story.secret, collectionId: null });
-    expect((await call("post", "/byline/tasks", "writer", { data: { title: "Nothing", priority: "normal" } })).status).toBe(400);
+    // No context is a newsroom task (docs/newsroom-coordination.md), kept for its creator.
+    const personal = await call("post", "/byline/tasks", "writer", { data: { title: "Nothing", priority: "normal" } });
+    expect(personal.status).toBe(200);
+    expect(personal.body.tasks[0]).toMatchObject({ storyId: null, collectionId: null });
   });
 
   it("a Collection's team adds Collection-only work; others can't", async () => {

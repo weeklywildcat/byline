@@ -1,8 +1,10 @@
+import { requestedPresentation, type StoryPresentationChoice } from "@byline/content/story";
 import { nativeStory, nativeStoryRoute } from "./native-snapshot";
 import { normalizeArtDirection, normalizeLiveCoverage, normalizePrimaryVideo, normalizeStoryFormat, type ImageArtDirection, type LiveCoverage as ArchiveLiveCoverage, type PrimaryVideo } from "@byline/core";
 import { assertPreparedBuildMode, getPreparedDatasets, hasPreparedSnapshot } from "./prepared-data";
 import { REDIRECTED_PAGE_SLUGS } from "@/lib/code-routes";
 import { BEHIND_THE_SCENES } from "@/lib/behind-the-scenes";
+import { THE_PROWLER } from "@/lib/the-prowler";
 import { stripHtml } from "@/lib/format";
 import { getPublicationConfig } from "@/lib/publication";
 import weeklyWildcatContent from "@/tests/fixtures/weekly-wildcat-content.json";
@@ -215,6 +217,9 @@ export type ArchivePostSettings = {
   gameScoreGameIds?: number[];
   presentation?: unknown;
   immersiveAlignment?: unknown;
+  featureWidth?: unknown;
+  splitImageSide?: unknown;
+  siteNavigation?: unknown;
   reportingNote?: unknown;
   /** "standard" or "video"; see packages/core/src/story-video.ts. */
   format?: unknown;
@@ -1273,7 +1278,9 @@ export function getPostHref(post: ArchivePost) {
 }
 
 export function getCategoryHref(category: ArchiveCategory) {
-  return category.slug === BEHIND_THE_SCENES.slug ? BEHIND_THE_SCENES.path : `/category/${category.slug}/`;
+  if (category.slug === BEHIND_THE_SCENES.slug) return BEHIND_THE_SCENES.path;
+  if (category.slug === THE_PROWLER.slug) return THE_PROWLER.path;
+  return `/category/${category.slug}/`;
 }
 
 export function getCoverageHref(coverage: Pick<ArchiveCoverage, "slug">) {
@@ -1324,12 +1331,21 @@ export function getPostLiveCoverage(post: ArchivePost): ArchiveLiveCoverage | nu
   return normalizeLiveCoverage([post.live, post.byline?.live, post.weeklyWildcat?.live].find(isRecord));
 }
 
-/** Missing presentation settings use the standard layout, bottom left. */
-export function getPostStoryPresentation(post: ArchivePost): { presentation: "standard" | "immersive"; immersiveAlignment: "bottom-left" | "center" } {
+/** Missing presentation settings use the standard layout, bottom left, standard navigation. */
+export function getPostStoryPresentation(post: ArchivePost): {
+  presentation: StoryPresentationChoice;
+  immersiveAlignment: "bottom-left" | "center";
+  featureWidth: "wide" | "full";
+  splitImageSide: "left" | "right";
+  siteNavigation: "standard" | "minimal";
+} {
   const settings = post.byline ?? post.weeklyWildcat;
   return {
-    presentation: settings?.presentation === "immersive" ? "immersive" : "standard",
-    immersiveAlignment: settings?.immersiveAlignment === "center" ? "center" : "bottom-left"
+    presentation: requestedPresentation(settings?.presentation),
+    immersiveAlignment: settings?.immersiveAlignment === "center" ? "center" : "bottom-left",
+    featureWidth: settings?.featureWidth === "full" ? "full" : "wide",
+    splitImageSide: settings?.splitImageSide === "left" ? "left" : "right",
+    siteNavigation: settings?.siteNavigation === "minimal" ? "minimal" : "standard"
   };
 }
 

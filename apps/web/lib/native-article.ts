@@ -4,6 +4,7 @@ import type { PublicStorySnapshot } from "@byline/content";
 import { largestNaturalImage } from "@byline/content";
 import type { ArticleRenderHost } from "@byline/ui/article-body";
 import { decodeHtml } from "./format";
+import { attachLiveSource } from "./live-coverage";
 import { getNativeSnapshot, nativeMedia, nativeStory, nativeStoryIndex } from "./native-snapshot";
 
 function displayTerm(term: PublicTerm): PublicTerm {
@@ -20,6 +21,8 @@ export function nativeImage(id: number, usage: StoryImageUsage) {
   if (asset?.manifest.kind !== "image") return null;
   const { manifest } = asset;
   const crop = usage.shape && usage.shape !== "social" ? manifest.crops[usage.shape] : undefined;
+  // An art-directed alternative exists only where the editor made the crop.
+  if (usage.cropOnly && !crop) return null;
   const ladder = usage.shape === "social" ? [manifest.social] : crop?.renditions ?? manifest.natural;
   const fallback = ladder[ladder.length - 1];
   const { x, y } = manifest.focalPoint;
@@ -36,10 +39,21 @@ export function nativeArticleDate(iso: string) {
   return new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: timezone }).format(new Date(iso));
 }
 
-export const nativeBodyImage: ArticleRenderHost["imageSources"] = (asset) => {
+/**
+ * Prepared files for a body image. A story block that fills a frame (a photo
+ * Chapter, a Spotlight) may ask for a crop `shape`: it gets the editor's
+ * explicit crop for that shape, or nothing, in which case the natural files
+ * at the focal point serve (automatic crops are never generated).
+ */
+export const nativeBodyImage: ArticleRenderHost["imageSources"] = (asset, _sizes, shape) => {
   const item = nativeMedia(Number(asset.id));
   if (item?.manifest.kind !== "image") return undefined;
   const manifest = item.manifest;
+  if (shape) {
+    const renditions = manifest.crops[shape]?.renditions;
+    if (!renditions?.length) return undefined;
+    return { src: renditions[renditions.length - 1]!.publicPath, srcSet: renditions.map((file) => `${file.publicPath} ${file.width}w`).join(", ") };
+  }
   return { src: largestNaturalImage(manifest).publicPath, srcSet: manifest.natural.map((file) => `${file.publicPath} ${file.width}w`).join(", ") };
 };
 
@@ -60,7 +74,12 @@ export function nativeArticlePresentation(story: PublicStorySnapshot) {
       complete: entry.status === "past" || entry.status === "archived", stories: entry.stories.map((id) => nativeStory(id)!)
     }))
   });
-  return presentation;
+  const live = attachLiveSource(presentation.live, story.id, {
+    cms: publication.urls.cms,
+    locale: publication.locale,
+    timeZone: publication.timezone
+  });
+  return live === presentation.live ? presentation : { ...presentation, live };
 }
 
 export function nativeArticleCard(story: PublicStorySnapshot, usage: Pick<StoryImageUsage, "shape" | "sizes">) {

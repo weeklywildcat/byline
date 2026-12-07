@@ -1,11 +1,10 @@
-import { APIError, type CollectionAfterChangeHook, type CollectionBeforeChangeHook, type CollectionConfig, type Field, type FieldAccess, type PayloadRequest } from "payload";
+import { APIError, type CollectionAfterChangeHook, type CollectionBeforeChangeHook, type CollectionBeforeDeleteHook, type CollectionConfig, type Field, type FieldAccess, type PayloadRequest } from "payload";
 import { changeReporting, createReporting, readReporting } from "../access/reporting-context";
 import { atLeast, newsroomUser, relationChanged, relationId, requestUser, sameId } from "../access/user";
 import { lockRow } from "../db/locks";
 import { normalizeGroundRules, REPORTING_FILE_MIME_TYPES, REPORTING_LIMITS, reportingFileKind } from "../domain/reporting";
 import { recordStoryActivity } from "../newsroom/story-activity";
 import { privateReportingDir } from "../reporting/paths";
-import { queueTranscriptionAfterUpload } from "../reporting/transcription/queue";
 import { transcriptSearchText } from "../domain/transcript";
 
 /**
@@ -19,7 +18,7 @@ import { transcriptSearchText } from "../domain/transcript";
  * - `reporting-files`: private uploads (interview recordings, PDFs,
  *   documents), stored apart from Media and served only through Payload's
  *   access-checked file route.
- * - `reporting-transcripts`: one transcript per recording, provider-neutral.
+ * - `reporting-transcripts`: one uploaded transcript per recording (legacy machine transcripts remain readable).
  * - `transcript-selections`: highlights and quotes, stored as snapshots.
  *
  * Access is `access/reporting-context.ts`: normal material follows the
@@ -130,13 +129,82 @@ const describeUpload: CollectionBeforeChangeHook = ({ data, operation, req }) =>
   return data;
 };
 
-/** Removing a recording removes what was derived from it (its transcript and selections). */
-const removeDerived = async ({ doc, req }: { doc: { id: unknown }; req: PayloadRequest }) => {
-  const transcripts = await req.payload.find({ collection: "reporting-transcripts", where: { file: { equals: doc.id } }, depth: 0, pagination: false, overrideAccess: true, select: {}, req });
-  const ids = transcripts.docs.map((row) => row.id);
+const isUsedSelection = (row: { usedIn?: unknown }) => Array.isArray(row.usedIn) && row.usedIn.length > 0;
+
+async function selectionsForTranscripts(req: PayloadRequest, transcriptIds: number[]) {
+  if (!transcriptIds.length) return [];
+  return (await req.payload.find({
+    collection: "transcript-selections",
+    where: { transcript: { in: transcriptIds } },
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+    select: { usedIn: true },
+    req
+  })).docs;
+}
+
+async function lockSelectionRows(req: PayloadRequest, ids: number[]) {
+  for (const id of [...new Set(ids)].sort((a, b) => a - b)) await lockRow(req, "transcript_selections", id);
+}
+
+async function lockedSelectionsForTranscripts(req: PayloadRequest, transcriptIds: number[]) {
+  const initial = await selectionsForTranscripts(req, transcriptIds);
+  await lockSelectionRows(req, initial.map((row) => Number(row.id)).filter((id) => Number.isSafeInteger(id) && id > 0));
+  return selectionsForTranscripts(req, transcriptIds);
+}
+
+function assertNoUsedSelections(rows: Array<{ usedIn?: unknown }>, noun: "recording" | "transcript") {
+  const used = rows.filter(isUsedSelection);
+  if (!used.length) return;
+  const quotes = used.length === 1 ? "A saved quote" : `${used.length} saved quotes`;
+  throw new APIError(`${quotes} from this ${noun} ${used.length === 1 ? "is" : "are"} used in an article. Remove ${used.length === 1 ? "it" : "them"} from the article before deleting the ${noun}.`, 409);
+}
+
+/**
+ * Remove derived rows before the recording itself so PostgreSQL relationship
+ * constraints cannot block the parent delete. A quote already used in an
+ * article is provenance, not disposable scratch data: refuse to orphan it.
+ *
+ * A permanent Story delete removes selections/transcripts first, so this hook
+ * sees no derived rows in that cascade and does not block the Story deletion.
+ */
+const removeDerived: CollectionBeforeDeleteHook = async ({ id, req }) => {
+  const transcripts = await req.payload.find({ collection: "reporting-transcripts", where: { file: { equals: id } }, depth: 0, pagination: false, overrideAccess: true, select: {}, req });
+  const ids = transcripts.docs.map((row) => Number(row.id)).filter((value) => Number.isSafeInteger(value) && value > 0).sort((a, b) => a - b);
   if (!ids.length) return;
+
+  // Selection creation locks its transcript first. Take the same parent locks so
+  // no new quote can appear after we enumerate the children, then lock every
+  // child before re-reading usedIn and deleting.
+  for (const transcriptId of ids) await lockRow(req, "reporting_transcripts", transcriptId);
+  const selections = await lockedSelectionsForTranscripts(req, ids);
+  assertNoUsedSelections(selections, "recording");
   await req.payload.delete({ collection: "transcript-selections", where: { transcript: { in: ids } }, overrideAccess: true, req });
   await req.payload.delete({ collection: "reporting-transcripts", where: { id: { in: ids } }, overrideAccess: true, req });
+};
+
+/** Direct transcript deletion follows the same provenance rule as deleting its recording. */
+const removeTranscriptSelections: CollectionBeforeDeleteHook = async ({ id, req }) => {
+  const transcriptId = Number(id);
+  if (!Number.isInteger(transcriptId) || transcriptId <= 0) return;
+  await lockRow(req, "reporting_transcripts", transcriptId);
+  const selections = await lockedSelectionsForTranscripts(req, [transcriptId]);
+  assertNoUsedSelections(selections, "transcript");
+  if (selections.length) {
+    await req.payload.delete({ collection: "transcript-selections", where: { transcript: { equals: transcriptId } }, overrideAccess: true, req });
+  }
+};
+
+/** A selection referenced by an article is immutable provenance until that reference is removed. */
+const protectUsedSelectionDelete: CollectionBeforeDeleteHook = async ({ id, req }) => {
+  const selectionId = Number(id);
+  if (!Number.isSafeInteger(selectionId) || selectionId <= 0) return;
+  await lockRow(req, "transcript_selections", selectionId);
+  const found = await req.payload.find({ collection: "transcript-selections", where: { id: { equals: selectionId } }, limit: 1, depth: 0, overrideAccess: true, select: { usedIn: true }, req });
+  if (found.docs[0] && isUsedSelection(found.docs[0])) {
+    throw new APIError("This saved quote is used in an article. Remove it from the article before deleting it.", 409);
+  }
 };
 
 export const ReportingFiles: CollectionConfig = {
@@ -164,8 +232,8 @@ export const ReportingFiles: CollectionConfig = {
   access: { read: readReporting(), create: createReporting, update: changeReporting(), delete: changeReporting() },
   hooks: {
     beforeChange: [stampCreator, sameStoryContext, describeUpload],
-    afterChange: [logConfidentiality("reporting-files"), queueTranscriptionAfterUpload],
-    afterDelete: [removeDerived]
+    afterChange: [logConfidentiality("reporting-files")],
+    beforeDelete: [removeDerived]
   },
   fields: [
     storyField,
@@ -214,7 +282,7 @@ export const ReportingTranscripts: CollectionConfig = {
   admin: { ...reportingAdmin, useAsTitle: "id", defaultColumns: ["id", "story", "state", "origin", "updatedAt"] },
   lockDocuments: false,
   access: { read: readReporting(), create: createReporting, update: changeReporting(), delete: changeReporting() },
-  hooks: { beforeChange: [stampCreator, projectSearchText] },
+  hooks: { beforeChange: [stampCreator, projectSearchText], beforeDelete: [removeTranscriptSelections] },
   fields: [
     storyField,
     { name: "file", type: "relationship", relationTo: "reporting-files", required: true, unique: true, index: true, access: { update: () => false } },
@@ -223,8 +291,8 @@ export const ReportingTranscripts: CollectionConfig = {
     { name: "appointment", type: "relationship", relationTo: "appointments", index: true, access: { update: systemWrite } },
     { ...confidentialField, access: { update: systemWrite } } as Field,
     groundRulesField,
-    { name: "state", type: "select", required: true, defaultValue: "queued", index: true, options: transcriptState, access: { update: systemWrite } },
-    { name: "origin", type: "select", required: true, defaultValue: "machine", options: [{ value: "machine", label: "Machine transcript" }, { value: "manual", label: "Manual transcript" }], access: { update: systemWrite } },
+    { name: "state", type: "select", required: true, defaultValue: "ready", index: true, options: transcriptState, access: { update: systemWrite } },
+    { name: "origin", type: "select", required: true, defaultValue: "manual", options: [{ value: "machine", label: "Legacy machine transcript" }, { value: "manual", label: "Uploaded transcript" }], access: { update: systemWrite } },
     { name: "provider", type: "text", maxLength: 80, access: { update: systemWrite } },
     { name: "model", type: "text", maxLength: 120, access: { update: systemWrite } },
     { name: "language", type: "text", maxLength: 16 },
@@ -234,9 +302,9 @@ export const ReportingTranscripts: CollectionConfig = {
     { name: "searchText", type: "textarea", admin: { hidden: true }, access: { create: systemWrite, update: systemWrite, read: readTranscriptText } },
     { name: "failure", type: "text", maxLength: 400, access: { update: systemWrite } },
     { name: "attempts", type: "number", defaultValue: 0, admin: { hidden: true }, access: { create: systemWrite, update: systemWrite } },
-    // One logical run keeps the same token across Payload retries, so Whisper can reattach instead of duplicating CPU work.
+    // Legacy automatic-transcription metadata stays only so pre-retirement rows remain readable and replaceable.
     { name: "transcriptionRunToken", type: "text", maxLength: 64, admin: { hidden: true }, access: { create: systemWrite, update: systemWrite } },
-    // Persist lightweight progress so every newsroom screen can explain what the background worker is doing.
+    // These progress fields are legacy compatibility data; new uploaded transcripts are immediately ready.
     { name: "progressPercent", type: "number", min: 0, max: 100, admin: { hidden: true }, access: { create: systemWrite, update: systemWrite } },
     { name: "progressMessage", type: "text", maxLength: 160, admin: { hidden: true }, access: { create: systemWrite, update: systemWrite } },
     { name: "transcriptionStartedAt", type: "date", admin: { hidden: true }, access: { create: systemWrite, update: systemWrite } },
@@ -262,6 +330,23 @@ export const TranscriptSelections: CollectionConfig = {
     beforeChange: [
       stampCreator,
       async ({ data, originalDoc, operation, req }) => {
+        const verificationAllowed = verificationWrite({ req });
+        // Verification provenance is server-owned. Keep these fields in the
+        // collection shape so system writes are deterministic, but ignore any
+        // direct form/API attempt to set or clear them. The verify endpoint
+        // marks its request with bylineVerification; system/import writes use
+        // the existing privileged contexts.
+        if (!verificationAllowed) {
+          if (operation === "create") {
+            data.state = "saved";
+            data.verifiedBy = null;
+            data.verifiedAt = null;
+          } else if (originalDoc) {
+            if (data.state !== undefined) data.state = originalDoc.state;
+            if (data.verifiedBy !== undefined) data.verifiedBy = originalDoc.verifiedBy ?? null;
+            if (data.verifiedAt !== undefined) data.verifiedAt = originalDoc.verifiedAt ?? null;
+          }
+        }
         const transcriptId = relationId(data.transcript);
         if (operation === "create" && transcriptId !== null) {
           await lockRow(req, "reporting_transcripts", transcriptId);
@@ -274,9 +359,33 @@ export const TranscriptSelections: CollectionConfig = {
             req
           });
           if (!transcript) throw new APIError("That transcript is not available.", 404);
-          if (transcript.state !== "ready") throw new APIError("Wait for transcription to finish before saving quotes or highlights.", 409);
+          if (transcript.state !== "ready") throw new APIError("This transcript is not ready for quotes or highlights. Upload a replacement transcript first.", 409);
         }
         if (operation === "update" && originalDoc && data.transcript !== undefined && relationChanged(data.transcript, originalDoc.transcript)) throw new APIError("A selection cannot move to another transcript.", 400);
+        if (operation === "update" && originalDoc) {
+          const changesSnapshot =
+            (data.text !== undefined && data.text !== originalDoc.text) ||
+            (data.attribution !== undefined && data.attribution !== originalDoc.attribution) ||
+            (data.kind !== undefined && data.kind !== originalDoc.kind);
+          if (changesSnapshot) {
+            const selectionId = Number(originalDoc.id);
+            if (Number.isSafeInteger(selectionId) && selectionId > 0) {
+              await lockRow(req, "transcript_selections", selectionId);
+              const fresh = await req.payload.findByID({
+                collection: "transcript-selections",
+                id: selectionId,
+                overrideAccess: true,
+                disableErrors: true,
+                depth: 0,
+                select: { usedIn: true },
+                req
+              });
+              if (fresh && isUsedSelection(fresh)) {
+                throw new APIError("This saved quote is used in an article. Remove it from the article before changing its words or attribution.", 409);
+              }
+            }
+          }
+        }
         // Changing the words un-verifies them: verification is of exact words against the audio.
         if (operation === "update" && originalDoc?.state === "verified" && data.text !== undefined && data.text !== originalDoc.text) {
           data.state = "saved";
@@ -285,7 +394,8 @@ export const TranscriptSelections: CollectionConfig = {
         }
         return data;
       }
-    ]
+    ],
+    beforeDelete: [protectUsedSelectionDelete]
   },
   fields: [
     storyField,
@@ -303,9 +413,9 @@ export const TranscriptSelections: CollectionConfig = {
     { name: "note", label: "Private note", type: "textarea", maxLength: 2000 },
     groundRulesField,
     { ...confidentialField, access: { update: systemWrite } } as Field,
-    { name: "state", type: "select", required: true, defaultValue: "saved", index: true, options: [{ value: "saved", label: "Saved" }, { value: "verified", label: "Verified" }], access: { create: verificationWrite, update: verificationWrite } },
-    { name: "verifiedBy", type: "relationship", relationTo: "users", admin: { readOnly: true }, access: { create: verificationWrite, update: verificationWrite } },
-    { name: "verifiedAt", type: "date", admin: { readOnly: true }, access: { create: verificationWrite, update: verificationWrite } },
+    { name: "state", type: "select", required: true, defaultValue: "saved", index: true, admin: { readOnly: true }, options: [{ value: "saved", label: "Saved" }, { value: "verified", label: "Verified" }] },
+    { name: "verifiedBy", type: "relationship", relationTo: "users", admin: { readOnly: true } },
+    { name: "verifiedAt", type: "date", admin: { readOnly: true } },
     {
       // An editor's explicit, audited decision to allow public use of off-the-record words.
       name: "offRecordOverride",

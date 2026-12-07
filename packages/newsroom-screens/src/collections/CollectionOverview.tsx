@@ -9,6 +9,8 @@ import { shortDateTime } from "../home/newsroom-model";
 import { CollectionBrief } from "./CollectionBrief";
 import { CollectionProperties } from "./CollectionProperties";
 import { CollectionTasks } from "./CollectionTasks";
+import { ProjectDecisions } from "./ProjectDecisions";
+import { ProjectMilestones } from "./ProjectMilestones";
 import { CollectionEmpty, InterviewRow } from "./collection-ui";
 import { useCollectionHost } from "./collection-host";
 import type { CollectionDetail, CollectionTab } from "./collection-model";
@@ -98,6 +100,9 @@ export function CollectionOverview({
             </a>
           ) : null}
         </section>
+        <div className="order-3 @min-[960px]/collection:order-none">
+          <ProjectMilestones detail={detail} actions={actions} timezone={timezone} editable={c.canEdit && Boolean(host.api.saveMilestone)} />
+        </div>
         <section className="order-4 @min-[960px]/collection:order-none" aria-labelledby="collection-progress">
           <h2 id="collection-progress" className="mb-3 text-base font-semibold">
             Story progress <span className="ml-1 text-sm font-normal text-muted-foreground">{detail.stories.length} total</span>
@@ -117,7 +122,7 @@ export function CollectionOverview({
               title="No stories yet"
               actions={c.canEdit ? <><Button size="sm" onClick={() => onAdd("story")}>New story</Button><Button size="sm" variant="outline" onClick={() => onAdd("existing")}>Add existing story</Button></> : undefined}
             >
-              Add existing reporting or start a new story for this Collection.
+              Add existing reporting or start a new story for this Project.
             </CollectionEmpty>
           )}
           {detail.stories.length ? (
@@ -159,6 +164,10 @@ export function CollectionOverview({
           <CollectionTasks detail={detail} people={people} timezone={timezone} refresh={() => actions.refresh({ tasks: true, schedule: true })} preview />
           {detail.tasks.filter((t) => t.state === "open").length > 5 ? more("tasks", "All tasks") : null}
         </section>
+        <div className="order-6 @min-[960px]/collection:order-none">
+          <ProjectDecisions detail={detail} actions={actions} timezone={timezone} editable={c.canEdit && Boolean(host.api.addDecision)} />
+        </div>
+        {host.linkedWork ? <div className="order-6 empty:hidden @min-[960px]/collection:order-none">{host.linkedWork(c.id)}</div> : null}
         <section className="order-7 @min-[960px]/collection:order-none" aria-labelledby="collection-public-summary">
           <h2 id="collection-public-summary" className="mb-2 text-base font-semibold">Public presentation</h2>
           <p className="text-sm text-muted-foreground">

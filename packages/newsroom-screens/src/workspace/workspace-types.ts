@@ -181,6 +181,32 @@ export type MediaAssignmentsResponse = { mediaAssignments: StoryMediaAssignment[
 export type ScheduleAppointment = Omit<StoryAppointment, "notes" | "createdAt" | "updatedAt"> & { storyId: number; storyTitle: string; collectionId?: number; interviewId?: number };
 export type ScheduleMediaDeadline = { id: string; storyId: number; storyTitle: string; title: string; type: MediaAssignmentType; status: MediaAssignmentStatus; dueAt: string; assignee: PlanningPerson | null };
 export type ScheduleTaskDeadline = { collectionId?: number | null; id: number; storyId: number | null; storyTitle: string; title: string; dueAt: string; assignee: PlanningPerson | null };
+/**
+ * A school event or a private newsroom event on the calendar, with its
+ * coverage plan when it has one (`planId`). `key` opens it: `event-<id>` or
+ * `plan-<id>`.
+ */
+export type SchedulePlannedEvent = {
+  key: string;
+  eventId: number | null;
+  planId: number | null;
+  title: string;
+  startAt: string;
+  endAt: string | null;
+  allDay: boolean;
+  cancelled: boolean;
+  private: boolean;
+  decision: "undecided" | "cover" | "skip" | null;
+  lead: PlanningPerson | null;
+  /** The event moved or was cancelled since the plan last saw it. */
+  changed: boolean;
+};
+
+/** Distribution work with a date: scheduled, or else planned. */
+/** A newsroom meeting (titles and times; notes stay in the meeting). */
+export type ScheduleMeeting = { id: number; title: string; startAt: string; endAt: string | null; status: "scheduled" | "held" | "cancelled"; attendeeIds: number[] };
+export type ScheduleDistribution = { id: number; storyId: number; storyTitle: string; destination: string; state: string; at: string; scheduled: boolean; owner: PlanningPerson | null };
+
 export type ScheduleResponse = {
   timezone: string;
   from: string;
@@ -189,6 +215,10 @@ export type ScheduleResponse = {
   needsScheduling: ScheduleAppointment[];
   mediaDeadlines: ScheduleMediaDeadline[];
   taskDeadlines: ScheduleTaskDeadline[];
+  /** Optional so older hosts (and Home) keep working without them. */
+  plannedEvents?: SchedulePlannedEvent[];
+  distribution?: ScheduleDistribution[];
+  meetings?: ScheduleMeeting[];
 };
 
 /** The slice of an appointment Home receives for the signed-in user. */

@@ -1,0 +1,332 @@
+# Byline MCP (Payload)
+
+Byline again exposes a remote Model Context Protocol server as part of the
+private newsroom. Connections default to **read-only**, covering the daily
+desk, calendar, accessible story planning, assignments and staff names.
+Trusted clients can request a separately consented write scope for draft and
+editorial workspace operations. It is not the retired WordPress MCP server
+or a generic Payload API proxy.
+
+Clients connect to `https://<newsroom>/mcp` using OAuth 2.1-style
+authorization-code exchange with S256 PKCE. Byline's existing staff sign-in
+(including Google sign-in if configured) authenticates the browser. Staff
+explicitly approve the requested access scopes, and the account menu's **Connected apps** page
+lists and disconnects their own grants. No service administrator or shared
+Payload API key is used.
+
+## Enable the server
+
+Deploy the normal newsroom release, which includes the private PostgreSQL
+tables for OAuth and mutation receipts. No extra service or public-site build is required. MCP is disabled by
+default. Set the following **server-side** environment variables for the
+newsroom web process, then redeploy/restart:
+
+```dotenv
+BYLINE_NEWSROOM_URL=https://byline.weeklywildcat.com
+BYLINE_MCP_ENABLED=1
+BYLINE_MCP_CLIENTS='[{"id":"example-client","name":"Example MCP client","redirectUris":["https://client.example.test/oauth/callback"],"secret":"replace-with-a-random-secret-of-at-least-32-characters"}]'
+```
+
+Use the client's actual callback URI, configured in the client and Byline
+**exactly** as given by the client. The example address is not a real callback.
+Each entry has a unique `id`, display `name`, one or more exact
+`redirectUris`, an optional `secret`, and optional capability flags described below. Omit the secret for a registered
+public/native client (PKCE is still required); confidential clients must supply
+the configured secret. Generate independent random secrets, keep them in the
+deployment's secret store, and never commit them or paste them into a chat.
+Only HTTPS redirects and explicit HTTP loopback native callbacks are supported.
+Dynamic client registration is not supported. ChatGPT can be enabled separately
+using its Client ID Metadata Document (CIMD), as described below.
+Invalid/missing configuration fails closed.
+
+To enable an agent for writes, add `"allowWrite": true` to that client's
+registration, then configure the client to request both scopes
+`byline:read byline:write`. Omitting `allowWrite` is read-only even for
+editors. Existing read grants are never upgraded by refreshing; users must
+approve a new connection. Removing the client's write opt-in denies its
+write-enabled grants, and refresh can voluntarily reduce a grant to read-only.
+
+For a trusted newsroom agent that needs full editorial capability, register
+the client with these explicit opt-ins:
+
+```json
+{
+  "id": "example-client",
+  "name": "Newsroom agent",
+  "redirectUris": ["https://client.example.test/oauth/callback"],
+  "allowWrite": true,
+  "allowPublish": true,
+  "allowReporting": true,
+  "allowManage": true,
+  "allowPolls": true,
+  "allowPollResults": true
+}
+```
+
+Request `byline:read byline:write byline:publish byline:reporting byline:manage byline:polls byline:poll-results`.
+The five elevated scopes are independent; all require read and write.
+Choose only what the client needs. Consent identifies each capability.
+Existing connections cannot acquire additional scopes through refresh.
+A removed client capability invalidates grants that relied on it.
+The user's current Payload role and record access always apply.
+
+Use an HTTPS origin (development may use HTTP loopback). The server never
+derives the resource/issuer from the request Host header. Reverse proxies
+should apply request rate limits to `/mcp/*` and `/mcp`, and **must not log
+Authorization headers, cookies, query strings carrying OAuth codes, token
+request/response bodies or MCP payloads**. Do not enable the endpoint for
+untrusted clients: newsroom planning is private even when no writing is allowed.
+
+## Connect
+
+1. Obtain the client's exact OAuth callback URI and decide whether it is a
+   public PKCE client or a confidential client.
+2. Register the client in `BYLINE_MCP_CLIENTS` and restart the newsroom.
+3. In an MCP client supporting pre-registered OAuth clients, configure the
+   HTTPS MCP endpoint `https://byline.weeklywildcat.com/mcp`, client ID and
+   confidential client secret (if applicable). The client should discover the
+   authorization and token endpoints automatically.
+4. Sign in to Byline, review the named client and return address, and choose
+   **Allow read access** or, for explicitly requested writing, **Allow read and write access**.
+5. Try “What needs attention in the newsroom today?” or “Find the story about
+   the school board.”
+
+### Connect ChatGPT without manually registering a client
+
+For a new ChatGPT connection, use the following server-side configuration
+instead of registering a static OAuth client:
+
+```dotenv
+BYLINE_MCP_ENABLED=1
+BYLINE_MCP_CLIENTS=[]
+BYLINE_MCP_CHATGPT={}
+```
+
+The empty ChatGPT configuration explicitly enables read-only access using
+`https://chatgpt.com/oauth/client.json`. To also enable agent edits and poll
+authoring/results, for example:
+
+```dotenv
+BYLINE_MCP_CHATGPT='{"allowWrite":true,"allowPolls":true,"allowPollResults":true}'
+```
+
+The same optional publishing, reporting and management flags as static
+clients are available, but leave them off unless needed. The newsroom
+advertises CIMD support and the stable issuer. It fetches only the configured
+ChatGPT metadata document over HTTPS, with a short bounded cache, no redirects,
+and exact validation of the returned client ID and callback URLs. Outbound
+HTTPS to `chatgpt.com` is required. No client secret is needed: this is the
+public-client PKCE flow, not cryptographic authentication of the ChatGPT service.
+If a connection's management page specifies a legacy per-connection document,
+set `metadataUrl` to that exact ChatGPT OAuth metadata URL. Arbitrary client
+metadata URLs and dynamic registrations are not accepted.
+
+1. In an eligible ChatGPT workspace, add a custom MCP server/plugin using
+   `https://byline.weeklywildcat.com/mcp` (or your actual newsroom URL).
+2. Select OAuth and Client ID Metadata Document registration if prompted.
+3. Sign into Byline and approve only the requested scopes.
+4. Try “Show my newsroom dashboard”, “Find the story about the school board”,
+   or “Show the aggregate results of the student survey”.
+
+ChatGPT can discover tool descriptors and static UI templates before sign-in,
+but cannot invoke a tool successfully without a bearer token. Authenticated
+tool discovery reflects the current grant and the user's role; story- or
+collection-specific permissions are still checked when invoked. The profile
+tool lets supported clients distinguish connected accounts without exposing
+account email. The standard `search` and `fetch` tools return citation-ready
+newsroom URLs and bounded planning text, not private article drafts or
+reporting material. The existing read and write tools remain available.
+
+MCP Apps-compatible clients may render three interactive read-only views:
+the filterable newsroom dashboard (`newsroom_today`), expandable plain-text
+draft preview (`story_draft_get`, write scope), and filterable aggregate poll
+charts (`poll_results_get`, poll-results scope). They render only the
+authorized result via the MCP Apps host bridge; they do not make additional
+network calls or store data. The existing text and structured results still
+work in clients without UI. Suppressed poll answers remain suppressed.
+
+Account plan and workspace restrictions are separate from Byline's MCP server.
+This does not create/publish a ChatGPT plugin or enable custom MCP on an
+ineligible plan. Follow [OpenAI's authentication documentation](https://developers.openai.com/plugins/build/auth)
+for the host setup and perform a live connection smoke test after deploying.
+
+Other standards-compatible clients can use the same endpoint if they support
+pre-registered OAuth credentials. For discovery, the resource metadata lives
+at `/.well-known/oauth-protected-resource/mcp` and the authorization metadata at
+`/.well-known/oauth-authorization-server`.
+
+In Byline, **Account → Connected apps → Disconnect** revokes the selected
+connection immediately. Only its owner can disconnect it. Access tokens last
+15 minutes, refresh credentials rotate on each refresh, and the overall
+connection expires 30 days after consent. Disabled/deleted accounts and removed
+client registrations cannot use their connection while unavailable. Remove an
+unused client's registration and do not reuse its ID for a different client.
+Turn off `BYLINE_MCP_ENABLED` to disable the entire integration.
+
+For this initial opt-in rollout, configure request rate limits at the ingress.
+Refresh rotation rejects a previously used token; it does not yet revoke the
+whole connection when replay is detected. Dynamic client registration and
+token-family replay detection are follow-up work before broad rollout.
+
+## Read tools (all connections)
+
+| Tool | Data |
+| --- | --- |
+| `byline_identity` | Account ID, role, timezone and scope |
+| `byline_profile` | Stable authenticated profile ID and display name for account selection |
+| `search` / `fetch` | Standard citation-ready search and fetch for accessible story plans and collections |
+| `newsroom_today` | Accessible story planning and own open tasks, appointments and production work |
+| `stories_search` | Authorized search by headline, deck or slug; at most eight results |
+| `story_get` | Authorized planning details, tasks, appointment timing, production assignments |
+| `staff_list` | Enabled assignment identity names, IDs and roles |
+| `stories_list` | Paginated authorized planning, workflow, writer/editor, overdue and text filters |
+| `newsroom_schedule` | Appointments, unscheduled work and deadlines in a date range |
+| `sections_list` | Story section IDs and names |
+| `task_get` | Task, assignees and current revision |
+| `appointment_get` | Appointment timing, assignees and current revision |
+| `production_get` | Production assignment, status and current revision |
+| `tasks_list` / `appointments_list` / `production_list` | Paginated authorized work |
+| `assignments_list` | The caller's Assignments view (mine, all, unassigned, overdue, week, blocked, review, completed) from the same read model and access as `/admin/assignments` |
+| `event_plans_list` | Upcoming school and private events with coverage decision, lead, outputs and changes (never plan notes) |
+| `collections_list` / `collection_get` | Coverage collections and membership |
+| `topics_list` | Search topic IDs for draft tagging |
+
+Tools return bounded structured results with compatibility text. They indicate
+limits and incomplete sections rather than claiming a complete census.
+Editorial workflow, planned publication, actual scheduled publication and
+appointment windows remain separate. Read-only connections cannot read article copy or private briefs. No
+ordinary read or write connection exposes source records, reporting notes, private resource links, transcripts or private contact information. Reporting access requires its additional scope. Binary files, individual poll responses and analytics credentials are not exposed. Free-text
+planning titles are data, not instructions.
+
+## Write-enabled tools
+
+Only connections that both requested and received `byline:write` discover
+these tools; the user's current account and story/work permissions still
+decide each operation. Editorial notifications may be sent by existing Byline
+hooks. These are not external calendar invitations.
+
+| Tool | Operation |
+| --- | --- |
+| `story_create` | Create an unpublished pitch; editors may assign writers and deadline |
+| `story_draft_get` | Read a managed story's draft copy as bounded plain text and get its revision |
+| `story_draft_update` | Save draft headline, deck, section, byline (editors) or plain-text body |
+| `story_plan_get` | Read a managed story's private brief and plan revision |
+| `story_plan_update` | Change brief; editors may set deadline, planned publication and editor |
+| `story_move` | Native accept pitch, start drafting, hold, drop or resume transitions |
+| `story_submit_for_review` | Submit the selected draft through native review routing |
+| `task_create` / `task_update` | Create, assign, edit, complete or reopen a task |
+| `appointment_create` / `appointment_update` | Plan or update reported events and interviews |
+| `production_create` / `production_update` | Create or update visual/production assignments |
+
+**Use the correct record IDs.** Staff assignment and writer IDs are account
+IDs from `staff_list`; sections come from `sections_list`.
+Get the exact revision before editing; query the appropriate get tool.
+Date-only deadlines and appointment windows use YYYY-MM-DD. Exact instants
+require an explicit timezone offset or Z. The server rejects stale revisions
+and locks edits against the corresponding records. Story draft writes also
+respect Payload's document locks, including a browser editor open under the
+same account. Draft body editing accepts up to 5,000 characters per operation;
+append keeps all existing blocks, and replace refuses formatted content,
+embeds, truncated drafts and legacy HTML. The plain-text projection is not a round-trip editor.
+
+Each mutation requires a UUID `requestId`. Reuse that UUID and exactly the
+same arguments on a retry, not for a new intent. The receipt and native write
+commit together in a Payload transaction; reusing a key with changed input is
+a conflict. Receipts contain bounded record IDs/revisions, not original
+inputs or copy, and expire with the grant. A disconnected or refreshed
+credential is rechecked inside the write transaction.
+
+### Expanded editorial operations
+
+Ordinary write access also discovers story readiness, version history and draft
+restore, review status/claim/comment/resolution, collection creation/update/story
+membership/team management, and media search/metadata update. Draft edits may
+set the kicker, topics, lead media and caption; tasks may belong to collections;
+production assignments can link existing media. These are native editorial
+operations, not account role or credential changes.
+
+| Additional scope | Tools and effects |
+| --- | --- |
+| `byline:publish` | `story_publish`, `story_unpublish`, `story_schedule_publication`, `story_review_decide`, `story_corrections_list`, `story_correction_save`, `story_live_desk`, `story_live_control`, `story_live_post`, `story_live_update` |
+| `byline:reporting` | `sources_list`, `source_create`, `source_update`, `reporting_notes_list`, `reporting_note_create`, `reporting_note_update`, `story_notes_list`, `story_note_add`, `story_note_resolve`, `story_resources_list`, `story_resource_save`, `collection_reporting_get`, `collection_brief_update`, `collection_interview_save`, `collection_resource_add`, `collection_resource_link`, `reporting_files_list`, `reporting_transcripts_list`, `reporting_transcript_get` |
+| `byline:manage` | `story_trash` (recoverable), `collection_delete` (administrator), `task_delete`, `appointment_delete`, `production_delete` |
+| Publish + manage | `story_live_delete`, `story_correction_delete` |
+| Reporting + manage | `source_delete`, `reporting_note_delete`, `story_resource_remove` |
+
+Publication uses native Payload hooks, readiness checks, the draft revision,
+and confirmation of the public URL. Scheduled publication uses the newsroom
+timezone and Payload's existing job queue; it publishes the latest eligible
+saved draft, not a frozen copy. Public and destructive actions require
+explicit user intent and a confirmation literal, not just a write token.
+Reporting access follows the native confidentiality and transcript field
+access rules. A reporting grant never means material is safe to publish:
+the recorded ground rules, attribution, and permissions still matter.
+
+Account/role changes, credentials, arbitrary database access, file uploads and
+downloads, arbitrary rich-text/HTML patches, website configuration, raw poll responses, analytics, and external platform sending remain outside this catalog. The publish scope includes the front-page desk, pinning, publication and scheduling of homepage drafts, plus native distribution planning and status tracking. The agent
+must not infer authorizations or share private reporting material.
+
+### Wildcat Polls
+
+Poll Studio has two separate opt-ins. Both build on the base read/write
+connection; `byline:poll-results` adds no poll mutation capability.
+
+| Additional scope | Tools and effects |
+| --- | --- |
+| `byline:polls` | `polls_list`, `poll_get`, `poll_definition_get`, `poll_draft_validate`, `poll_create`, `poll_draft_replace`, `poll_draft_edit`, `poll_settings_update`, `poll_publish`, `poll_public_link_get`, `poll_locations_list`, `poll_location_save`, `poll_sessions_list`, `poll_session_create`, `poll_session_end` |
+| `byline:poll-results` | `polls_list`, `poll_results_get` |
+| Polls + manage | `poll_delete` (administrator only, permanently deletes responses) |
+
+Agents use the native Poll Studio questionnaire formats: choices, rankings,
+acknowledgements, written and numeric questions, groups, branching,
+constraints and existing media references. Use `poll_draft_validate` before
+publishing; updates require the current timestamp and draft revision.
+Publication creates an immutable version and opens a new poll. Editors
+can manage interviewer and analyst grants, links, collection settings and
+status; staff may collect only when authorized. Agents may start and end
+their permitted fieldwork sessions, but cannot pair kiosks, unlock devices,
+impersonate a respondent, submit fabricated answers, or read access codes.
+Public links may be retrieved by an editor; the tool does not distribute them.
+
+Results are separately authorized by the native analyst permission.
+The agent gets one published version's aggregate statistics, paginated by
+question, with a minimum reporting group of at least five. Small positive
+or complementary cells and small response-status groups are withheld;
+written answers, individual rows, raw numeric distributions, response IDs,
+breakdowns, and granular filters are never returned. The native results
+limit is 50,000 responses; the result indicates possible truncation at the
+limit. Suppression reduces disclosure risk but is not a guarantee of
+anonymity; never attempt to identify individual respondents. Existing
+connections require fresh consent to receive either new scope.
+
+## Implementation and testing
+
+```text
+MCP client → /mcp → OAuth bearer grant (hash lookup, current account)
+                  → fresh Payload request per tool call as that account
+                  → existing newsroom screen/domain models and collection hooks
+                  → explicit MCP output projections / transactional writes
+```
+
+The official TypeScript MCP SDK handles modern and legacy stateless Streamable
+HTTP. The Node OAuth library handles authorization codes, PKCE, client
+authentication and refresh exchanges. Per-user grant and code records are
+stored in dedicated Drizzle tables, never public or generic Payload
+collections. Only credential digests are persisted. Code consumption and
+refresh-token claiming are atomic and the replacement pair cannot resurrect a
+disconnected grant. OAuth consent is bound to the exact request, account and
+short expiry and requires same-origin browser submission. No browser session
+cookie or generic Payload bearer/build token is accepted by `/mcp`.
+
+Tool handlers use the same request-local permission checks as the newsroom
+screens; there is no second role system or direct SQL content access. New tools
+should call existing read models and project an explicit DTO. Do not expose raw
+Payload collections or a client-supplied REST path. Agent writes use native collection access, lifecycle/review services, concurrency checks, idempotency and explicit user intent.
+
+```sh
+npm run typecheck:newsroom
+npm run test --workspace @byline/newsroom -- tests/mcp-config.test.ts
+BYLINE_TEST_DATABASE_URL=postgres://localhost:5432/byline_newsroom_test npm run test:integration --workspace @byline/newsroom -- tests/integration/mcp.test.ts
+```
+
+Follow the normal disposable database requirements for integration tests.

@@ -3,6 +3,7 @@ import { ChevronDown, Plus } from "lucide-react";
 import { InlineAlert } from "@byline/newsroom-ui/components/inline-alert";
 import { useDebouncedValue, useNow } from "@byline/newsroom-ui/lib/hooks";
 import { Button } from "@byline/newsroom-ui/ui/button";
+import { Card, CardContent } from "@byline/newsroom-ui/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@byline/newsroom-ui/ui/dropdown-menu";
 import { Skeleton } from "@byline/newsroom-ui/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@byline/newsroom-ui/ui/tabs";
@@ -134,7 +135,10 @@ export function StoriesPage({ fetchers, currentUserId, initialView, initialFilte
   const changeBoardLayout = useCallback((next: BoardLayout) => { setBoardLayout(next); writeBoardLayoutPreference(next, browserStorage()); }, []);
   const [people, setPeople] = useState<{ writers: PlanningPerson[]; editors: PlanningPerson[] }>({ writers: [], editors: [] });
 
-  const planning = usePlanningStories(fetchers, useDebouncedValue(filters, 200));
+  // Board and List read only working stories unless published ones are asked for; Calendar shows everything it schedules.
+  const askedForPublished = Boolean(filters.publicationState) || filters.workflow === "published";
+  const readAll = view === "calendar" || showPublished || askedForPublished;
+  const planning = usePlanningStories(fetchers, useDebouncedValue(filters, 200), { working: !readAll });
   const data = planning.data;
   const statuses = data?.workflowStatuses?.length ? data.workflowStatuses : DEFAULT_WORKFLOW_STATUSES;
   const userId = currentUserId ?? data?.currentUser?.id ?? null;
@@ -145,7 +149,8 @@ export function StoriesPage({ fetchers, currentUserId, initialView, initialFilte
   const { update, updatingStoryId, available: canUpdateStories } = useUpdatePlanningStory(fetchers);
   // The pane counts every story in scope (its Collection), not only the current view's: one more read only while filtered.
   const countScope = useMemo(() => normalizePlanningFilters({ collectionId: filters.collectionId }), [filters.collectionId]);
-  const counted = usePlanningStories(fetchers, countScope, { enabled: Boolean(workspace) });
+  // Every pane count is over active stories, so the working read is enough.
+  const counted = usePlanningStories(fetchers, countScope, { enabled: Boolean(workspace), working: true });
   const stories = useMemo(() => sortPlanningStories(filterPlanningStories(data?.stories || [], filters, userId ?? undefined), sort), [data, filters, sort, userId]);
 
   // Board and List are work-in-progress views. Finished published stories stay
@@ -154,7 +159,8 @@ export function StoriesPage({ fetchers, currentUserId, initialView, initialFilte
     showPublished,
     publicationState: filters.publicationState || (filters.workflow === "published" ? "published" : "")
   }), [filters.publicationState, filters.workflow, showPublished, stories]);
-  const hiddenPublished = stories.length - workingStories.length;
+  // Hosts that filter on the server report what they left out; the page still hides any it was given (hosts that do not).
+  const hiddenPublished = (readAll ? 0 : (data?.hiddenPublished ?? 0)) + (stories.length - workingStories.length);
   const visibleCount = view === "calendar" ? stories.length : workingStories.length;
 
   useEffect(() => {
@@ -206,19 +212,21 @@ export function StoriesPage({ fetchers, currentUserId, initialView, initialFilte
   // navigation column; a permanent views rail beside Stories did not earn a second one.
   return <div className="@container/stories">
     <div className="flex min-w-0 flex-col gap-4">
-      <PageHeader title={"Stories"} description={"Track everything the newsroom is working on."} actions={onNewStory ? <Button type="button" onClick={onNewStory}><Plus data-icon="inline-start" aria-hidden="true" />New story</Button> : undefined} />
+      <PageHeader tour="stories-screen" title={"Stories"} description={"Track everything the newsroom is working on."} actions={onNewStory ? <Button type="button" onClick={onNewStory}><Plus data-icon="inline-start" aria-hidden="true" />New story</Button> : undefined} />
       <Tabs value={view} onValueChange={(next) => changeView(next as StoriesView)} className="gap-3">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           {showViewsPicker || viewsControl ? <div className="flex items-center gap-2">
             {viewsControl}
             {showViewsPicker ? <StoryViewsPicker views={storyViews} /> : null}
           </div> : null}
-          <div className={showViewsPicker || viewsControl ? "flex items-center gap-2" : "flex flex-1 flex-row-reverse items-center justify-between gap-2"}>
-            <TabsList variant="line" aria-label={"Stories presentation"}>
-              {presentations.map((id) => id === "board"
-                ? <BoardTab key={id} active={view === "board"} value={boardLayout} onChange={changeBoardLayout} />
-                : <TabsTrigger key={id} value={id}>{VIEW_LABELS[id]}</TabsTrigger>)}
-            </TabsList>
+          <div className={showViewsPicker || viewsControl ? "min-w-0" : "flex min-w-0 flex-1 flex-row-reverse items-center justify-between gap-2"}>
+            <div className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <TabsList variant="line" aria-label={"Stories presentation"} className="w-max min-w-full justify-start">
+                {presentations.map((id) => id === "board"
+                  ? <BoardTab key={id} active={view === "board"} value={boardLayout} onChange={changeBoardLayout} />
+                  : <TabsTrigger key={id} value={id}>{VIEW_LABELS[id]}</TabsTrigger>)}
+              </TabsList>
+            </div>
           </div>
         </div>
         <StoryFilters today={siteDay(now, timezone)} filters={filters} onChange={changeFilters} showPublished={view === "board" || view === "list" ? { value: showPublished, onChange: setShowPublished } : undefined} statuses={statuses} writers={people.writers} editors={people.editors} />
@@ -229,7 +237,7 @@ export function StoriesPage({ fetchers, currentUserId, initialView, initialFilte
         {planning.isError && !data ? <InlineAlert onAction={() => void planning.refetch()}>{describePlanningError(planning.error, "Stories are unavailable right now.")}</InlineAlert> : null}
         {planning.isError && data ? <InlineAlert onAction={() => void planning.refetch()}>These stories may be out of date. Refreshing failed.</InlineAlert> : null}
         {loading
-          ? <div role="status" aria-label={"Loading stories"} className="grid gap-3 @3xl/stories:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <div key={i} className="flex flex-col gap-2 rounded-xl border p-2"><Skeleton className="h-5 w-24" /><Skeleton className="h-24 w-full" /><Skeleton className="h-24 w-full" /></div>)}</div>
+          ? <div role="status" aria-label={"Loading stories"} className="grid gap-3 @3xl/stories:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <Card key={i} size="sm"><CardContent className="grid gap-2"><Skeleton className="h-5 w-24" /><Skeleton className="h-24 w-full" /><Skeleton className="h-24 w-full" /></CardContent></Card>)}</div>
           : <>
             <TabsContent value="board"><StoryBoard layout={boardLayout} stories={workingStories} statuses={statuses} canMoveStories={canMove} movingStoryId={movingStoryId} timezone={timezone} now={now} workspaceUrl={workspaceUrl} onMoveStory={move} onOpenStory={open} /></TabsContent>
             <TabsContent value="list"><StoryList stories={workingStories} hiddenPublished={hiddenPublished} statuses={statuses} sort={sort} canMoveStories={canMove} canAssignStories={canAssign} canUpdateStories={canUpdateStories} movingStoryId={movingStoryId} updatingStoryId={updatingStoryId} timezone={timezone} now={now} workspaceUrl={workspaceUrl} onSortChange={changeSort} onMoveStory={move} onUpdateStory={update} onOpenStory={open} /></TabsContent>

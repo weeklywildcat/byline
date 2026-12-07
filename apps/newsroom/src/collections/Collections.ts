@@ -100,7 +100,7 @@ const normalizeCollection: CollectionBeforeChangeHook = async ({ data, originalD
     if (relationId(data.lead) === null && user) data.lead = user.id;
   }
   if (typeof data.name === "string") data.name = data.name.replace(/\s+/g, " ").trim().slice(0, LIMITS.collectionName);
-  if (data.name !== undefined && !data.name) throw new APIError("Give the Collection a name.", 400);
+  if (data.name !== undefined && !data.name) throw new APIError("Give the Project a name.", 400);
   if (typeof data.brief === "string") data.brief = data.brief.replace(/\r\n?/g, "\n").slice(0, LIMITS.brief);
 
   // Calendar dates, never instants: no timezone can move them.
@@ -115,10 +115,13 @@ const normalizeCollection: CollectionBeforeChangeHook = async ({ data, originalD
 
   if (!trusted && originalDoc) {
     const archiving = data.status !== undefined && data.status !== originalDoc.status && (data.status === "archived" || originalDoc.status === "archived");
-    if (archiving && !collectionCanArchive(user)) throw new APIError("Only an editor can archive or restore a Collection.", 403);
+    if (archiving && !collectionCanArchive(user)) throw new APIError("Only an editor can archive or restore a Project.", 403);
     const teamChanged = (data.lead !== undefined && !sameId(data.lead, originalDoc.lead)) || (data.members !== undefined && !idsEqual(data.members, originalDoc.members));
-    if (teamChanged && !collectionCanManageTeam(await collectionScope(req), originalDoc.id)) throw new APIError("Only the Collection's lead or an editor can change its team.", 403);
+    if (teamChanged && !collectionCanManageTeam(await collectionScope(req), originalDoc.id)) throw new APIError("Only the Project's lead or an editor can change its team.", 403);
   }
+
+  if (data.milestones !== undefined) data.milestones = normalizeMilestones(data.milestones, originalDoc?.milestones, user?.id ?? null, trusted);
+  if (data.decisions !== undefined) data.decisions = appendDecisions(data.decisions, originalDoc?.decisions, user?.id ?? null, trusted);
 
   if (data.members !== undefined) data.members = unique(relationIds(data.members)).filter((id) => !sameId(id, data.lead ?? originalDoc?.lead));
   const team = [relationId(data.lead !== undefined ? data.lead : originalDoc?.lead), ...relationIds(data.members !== undefined ? data.members : [])].filter((id): id is number | string => id !== null);
@@ -130,21 +133,21 @@ const normalizeCollection: CollectionBeforeChangeHook = async ({ data, originalD
   const before = (originalDoc?.publicPresentation ?? {}) as Presentation;
   const asked = (data.publicPresentation ?? before) as Presentation;
   const explicit = !trusted && data.publicPresentation !== undefined && JSON.stringify(normalizePresentation(asked)) !== JSON.stringify(normalizePresentation(before));
-  if (explicit && !collectionCanManagePublic(user)) throw new APIError("Only an editor can change a Collection's public presentation.", 403);
+  if (explicit && !collectionCanManagePublic(user)) throw new APIError("Only an editor can change a Project's public presentation.", 403);
   const next = normalizePresentation(asked);
   const member = (id: unknown) => stories.some((story) => sameId(story, id));
   if (explicit && (next.storyOrder.some((id) => !member(id)) || (next.featuredStory !== null && !member(next.featuredStory)))) {
-    throw new APIError("Choose stories that belong to this Collection.", 400);
+    throw new APIError("Choose stories that belong to this Project.", 400);
   }
   // A story leaving the Collection leaves its public order and lead too.
   next.storyOrder = next.storyOrder.filter(member);
   if (next.featuredStory !== null && !member(next.featuredStory)) next.featuredStory = null;
-  if (next.enabled && (!next.title || !next.slug)) throw new APIError("Add a public title and URL slug before making the Collection public.", 400);
+  if (next.enabled && (!next.title || !next.slug)) throw new APIError("Add a public title and URL slug before making the Project public.", 400);
   if (next.slug) {
     if (!isSlug(next.slug)) throw new APIError("Use lowercase letters, numbers and hyphens in the URL slug.", 400);
     const where: Where = { and: [{ "publicPresentation.slug": { equals: next.slug } }, ...(originalDoc?.id ? [{ id: { not_equals: originalDoc.id } }] : [])] };
     const { totalDocs } = await req.payload.count({ collection: "collections", where, ...asSystem(req) });
-    if (totalDocs > 0) throw new APIError("That public URL is already used by another Collection.", 409);
+    if (totalDocs > 0) throw new APIError("That public URL is already used by another Project.", 409);
   }
   if (next.artwork !== null && explicit) {
     const media = await req.payload.find({ collection: "media", where: { id: { equals: next.artwork } }, depth: 0, limit: 1, select: { mimeType: true }, ...asSystem(req) });
@@ -153,6 +156,55 @@ const normalizeCollection: CollectionBeforeChangeHook = async ({ data, originalD
   data.publicPresentation = next;
   return data;
 };
+
+type MilestoneRow = { id?: string | null; label?: unknown; day?: unknown; done?: unknown; doneAt?: unknown; doneBy?: unknown };
+type DecisionRow = { id?: string | null; text?: unknown; decidedBy?: unknown; decidedAt?: unknown };
+const rows = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
+
+/**
+ * Milestones are calendar days, never instants. Reaching one records when and
+ * by whom, once; un-ticking it clears that.
+ */
+export function normalizeMilestones(value: unknown, stored: unknown, userId: number | string | null, trusted = false): MilestoneRow[] {
+  const next = rows<MilestoneRow>(value);
+  if (next.length > LIMITS.milestones) throw new APIError(`A Project can have at most ${LIMITS.milestones} milestones.`, 400);
+  const before = rows<MilestoneRow>(stored);
+  const now = new Date().toISOString();
+  return next.map((row) => {
+    const label = typeof row.label === "string" ? row.label.replace(/\s+/g, " ").trim().slice(0, LIMITS.line) : "";
+    if (!label) throw new APIError("Give each milestone a name.", 400);
+    let day: string;
+    try { day = dateOnly(row.day); } catch { throw new APIError("Give each milestone a date like 2026-11-12.", 400); }
+    if (!day) throw new APIError("Give each milestone a date like 2026-11-12.", 400);
+    const done = row.done === true;
+    const previous = row.id ? before.find((other) => other.id === row.id) : undefined;
+    if (trusted && row.doneAt !== undefined) return { ...row, label, day, done };
+    if (!done) return { ...(row.id ? { id: row.id } : {}), label, day, done, doneAt: null, doneBy: null };
+    if (previous?.done === true) return { ...(row.id ? { id: row.id } : {}), label, day, done, doneAt: previous.doneAt ?? now, doneBy: relationId(previous.doneBy) };
+    return { ...(row.id ? { id: row.id } : {}), label, day, done, doneAt: now, doneBy: userId };
+  });
+}
+
+/**
+ * The decision log is append-only: earlier decisions keep their text, author
+ * and time, in order. A change of mind is a new decision. Who and when are
+ * always the server's, never the client's.
+ */
+export function appendDecisions(value: unknown, stored: unknown, userId: number | string | null, trusted = false): DecisionRow[] {
+  const next = rows<DecisionRow>(value);
+  if (trusted) return next;
+  const before = rows<DecisionRow>(stored);
+  if (next.length > LIMITS.decisions) throw new APIError("This Project's decision log is full.", 400);
+  const kept = before.every((row, index) => next[index] && next[index].id === row.id && next[index].text === row.text);
+  if (next.length < before.length || !kept) throw new APIError("Decisions can't be changed or removed. Record a new decision instead.", 403);
+  const now = new Date().toISOString();
+  const added = next.slice(before.length).map((row) => {
+    const text = typeof row.text === "string" ? row.text.replace(/\r\n?/g, "\n").trim().slice(0, LIMITS.notes) : "";
+    if (!text) throw new APIError("Write the decision down before recording it.", 400);
+    return { text, decidedBy: userId, decidedAt: now };
+  });
+  return [...before.map((row) => ({ id: row.id, text: row.text, decidedBy: relationId(row.decidedBy), decidedAt: row.decidedAt })), ...added];
+}
 
 function normalizePresentation(value: Presentation) {
   return {
@@ -170,7 +222,7 @@ function normalizePresentation(value: Presentation) {
 
 export const Collections: CollectionConfig = {
   slug: "collections",
-  labels: { singular: "Collection", plural: "Collections" },
+  labels: { singular: "Project", plural: "Projects" },
   admin: {
     useAsTitle: "name",
     defaultColumns: ["name", "type", "status", "lead"],
@@ -218,13 +270,37 @@ export const Collections: CollectionConfig = {
       { name: "startDate", type: "text", index: true, validate: validDay },
       { name: "endDate", label: "Target / end date", type: "text", validate: validDay }
     ] },
-    { name: "stories", type: "relationship", relationTo: "stories", hasMany: true, index: true, admin: { description: "Membership. A story's Collections are derived from here." } },
+    { name: "stories", type: "relationship", relationTo: "stories", hasMany: true, index: true, admin: { description: "Membership. A story's Projects are derived from here." } },
+    {
+      name: "milestones",
+      type: "array",
+      maxRows: LIMITS.milestones,
+      admin: { description: "Dated checkpoints (calendar days). Reaching one records who and when." },
+      fields: [
+        { name: "label", type: "text", required: true, maxLength: LIMITS.line },
+        { name: "day", type: "text", required: true, validate: validDay },
+        { name: "done", type: "checkbox", defaultValue: false },
+        { name: "doneAt", type: "date", admin: { readOnly: true } },
+        { name: "doneBy", type: "relationship", relationTo: "users", admin: { readOnly: true } }
+      ]
+    },
+    {
+      name: "decisions",
+      type: "array",
+      maxRows: LIMITS.decisions,
+      admin: { description: "Append-only. Earlier decisions can't be edited or removed." },
+      fields: [
+        { name: "text", type: "textarea", required: true, maxLength: LIMITS.notes },
+        { name: "decidedBy", type: "relationship", relationTo: "users", admin: { readOnly: true } },
+        { name: "decidedAt", type: "date", admin: { readOnly: true, description: "Set by the server." } }
+      ]
+    },
     {
       name: "publicPresentation",
       label: "Public presentation",
       type: "group",
       access: { create: editorsOnlyField, update: editorsOnlyField },
-      admin: { description: "Optional. A Collection is newsroom-only until an editor presents it as public coverage or a series." },
+      admin: { description: "Optional. A Project is newsroom-only until an editor presents it as public coverage or a series." },
       fields: [
         { name: "enabled", label: "Public", type: "checkbox", defaultValue: false, index: true },
         { name: "format", type: "select", defaultValue: "coverage", options: [...PUBLIC_PRESENTATION_FORMAT_OPTIONS] },
@@ -283,7 +359,7 @@ const contactAccess: FieldAccess = async ({ req, doc, data }) => collectionCanMa
 
 async function collectionStories(req: PayloadRequest, collectionId: unknown): Promise<Array<number | string>> {
   const found = await req.payload.find({ collection: "collections", where: { id: { equals: relationId(collectionId) } }, depth: 0, limit: 1, select: { stories: true }, ...asSystem(req) });
-  if (!found.docs[0]) throw new APIError("That Collection no longer exists.", 404);
+  if (!found.docs[0]) throw new APIError("That Project no longer exists.", 404);
   return relationIds(found.docs[0].stories);
 }
 
@@ -305,7 +381,7 @@ const normalizeInterview: CollectionBeforeChangeHook = async ({ data, originalDo
   if (data.stories !== undefined) {
     data.stories = unique(relationIds(data.stories));
     const members = await collectionStories(req, collectionId);
-    if (relationIds(data.stories).some((id) => !members.some((story) => sameId(story, id)))) throw new APIError("Add the story to this Collection before linking it to an interview.", 400);
+    if (relationIds(data.stories).some((id) => !members.some((story) => sameId(story, id)))) throw new APIError("Add the story to this Project before linking it to an interview.", 400);
   }
   if (data.interviewers !== undefined) {
     data.interviewers = unique(relationIds(data.interviewers));
@@ -316,7 +392,7 @@ const normalizeInterview: CollectionBeforeChangeHook = async ({ data, originalDo
     data.resources = unique(relationIds(data.resources));
     if (data.resources.length) {
       const linked = await req.payload.count({ collection: "collection-resources", where: { and: [{ id: { in: data.resources } }, { collections: { in: [relationId(collectionId)] } }] }, ...asSystem(req) });
-      if (linked.totalDocs !== data.resources.length) throw new APIError("Add the resource to this Collection before attaching it to an interview.", 400);
+      if (linked.totalDocs !== data.resources.length) throw new APIError("Add the resource to this Project before attaching it to an interview.", 400);
     }
   }
   return data;
@@ -329,7 +405,7 @@ const normalizeInterview: CollectionBeforeChangeHook = async ({ data, originalDo
  */
 export const CollectionInterviews: CollectionConfig = {
   slug: "collection-interviews",
-  labels: { singular: "Collection interview", plural: "Collection interviews" },
+  labels: { singular: "Project interview", plural: "Project interviews" },
   admin: { useAsTitle: "interviewee", defaultColumns: ["interviewee", "collection", "status", "scheduleMode"], group: "System", hidden: ({ user }) => !atLeast(newsroomUser(user), "administrator") },
   access: { read: signedIn, create: createInCollection, update: managedRecords, delete: managedRecords },
   hooks: { beforeChange: [normalizeInterview] },
@@ -387,7 +463,7 @@ const normalizeResource: CollectionBeforeChangeHook = async ({ data, originalDoc
     data.collections = unique(relationIds(data.collections));
     const before = relationIds(originalDoc?.collections);
     const changed = [...relationIds(data.collections).filter((id) => !before.some((other) => sameId(other, id))), ...before.filter((id) => !relationIds(data.collections).some((other) => sameId(other, id)))];
-    if (changed.some((id) => !collectionCanManage(scope, id))) throw new APIError("You can only add or remove resources in Collections you work on.", 403);
+    if (changed.some((id) => !collectionCanManage(scope, id))) throw new APIError("You can only add or remove resources in Projects you work on.", 403);
   }
   if (data.stories !== undefined) {
     data.stories = unique(relationIds(data.stories));
@@ -396,7 +472,7 @@ const normalizeResource: CollectionBeforeChangeHook = async ({ data, originalDoc
     const members = found.docs.flatMap((doc) => relationIds(doc.stories));
     const before = relationIds(originalDoc?.stories);
     const added = relationIds(data.stories).filter((id) => !before.some((other) => sameId(other, id)));
-    if (added.some((id) => !members.some((story) => sameId(story, id)))) throw new APIError("Add the story to the Collection before linking the resource to it.", 400);
+    if (added.some((id) => !members.some((story) => sameId(story, id)))) throw new APIError("Add the story to the Project before linking the resource to it.", 400);
   }
   return data;
 };
@@ -410,7 +486,7 @@ const normalizeResource: CollectionBeforeChangeHook = async ({ data, originalDoc
  */
 export const CollectionResources: CollectionConfig = {
   slug: "collection-resources",
-  labels: { singular: "Collection resource", plural: "Collection resources" },
+  labels: { singular: "Project resource", plural: "Project resources" },
   admin: { useAsTitle: "label", defaultColumns: ["label", "kind", "collections"], group: "System", hidden: ({ user }) => !atLeast(newsroomUser(user), "administrator") },
   access: { read: signedIn, create: createResource, update: updateResource, delete: editorsOnly },
   hooks: {
@@ -420,7 +496,7 @@ export const CollectionResources: CollectionConfig = {
         if (system(req)) return;
         const found = await req.payload.find({ collection: "collection-resources", where: { id: { equals: id } }, depth: 0, limit: 1, select: { collections: true }, ...asSystem(req) });
         const interviews = await req.payload.count({ collection: "collection-interviews", where: { resources: { in: [id] } }, ...asSystem(req) });
-        if (relationIds(found.docs[0]?.collections).length || interviews.totalDocs) throw new APIError("This resource is still used by a Collection or an interview. Remove it there first.", 409);
+        if (relationIds(found.docs[0]?.collections).length || interviews.totalDocs) throw new APIError("This resource is still used by a Project or an interview. Remove it there first.", 409);
       }
     ]
   },

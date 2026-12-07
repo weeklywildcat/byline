@@ -14,6 +14,8 @@ import { publicEditorialPosts } from "@/tests/fixtures/public-editorial-content"
 const OVERRIDE_ID = 6;
 const VISUAL_ID = 10;
 const IMMERSIVE_ID = 8;
+// What a story with no explicit opening settings reads as.
+const DEFAULT_OPENING = { featureWidth: "wide", splitImageSide: "right", siteNavigation: "standard" } as const;
 const OverrideFixtureStory = fixtureStoryPresentations[OVERRIDE_ID];
 const VisualFixtureStory = fixtureStoryPresentations[VISUAL_ID];
 
@@ -45,7 +47,6 @@ function basePresentation(overrides: Partial<ArticlePresentation> = {}): Article
 const slots: ArticleViewSlots = {
   metadata: <script id="newsarticle-json-ld" type="application/ld+json" />,
   shareActions: <div className="article-share-actions" data-slot="share" />,
-  poll: <div data-slot="poll" />,
   feedback: <div data-slot="feedback" />,
   newsletter: <div data-slot="newsletter" />
 };
@@ -119,12 +120,12 @@ describe("WordPress story presentation settings", () => {
   const post = (byline?: Record<string, unknown>, legacy?: Record<string, unknown>) => ({ ...publicEditorialPosts[0], ...(byline ? { byline } : {}), ...(legacy ? { weeklyWildcat: legacy } : {}) }) as unknown as ArchivePost;
 
   it("reads the choice from the Byline settings, then the legacy alias", () => {
-    expect(getPostStoryPresentation(post({ presentation: "immersive", immersiveAlignment: "center" }))).toEqual({ presentation: "immersive", immersiveAlignment: "center" });
-    expect(getPostStoryPresentation(post(undefined, { presentation: "immersive" }))).toEqual({ presentation: "immersive", immersiveAlignment: "bottom-left" });
+    expect(getPostStoryPresentation(post({ presentation: "immersive", immersiveAlignment: "center" }))).toEqual({ ...DEFAULT_OPENING, presentation: "immersive", immersiveAlignment: "center" });
+    expect(getPostStoryPresentation(post(undefined, { presentation: "immersive" }))).toEqual({ ...DEFAULT_OPENING, presentation: "immersive", immersiveAlignment: "bottom-left" });
   });
 
   it("defaults to Standard and Bottom left for older stories and anything unrecognized", () => {
-    const standard = { presentation: "standard", immersiveAlignment: "bottom-left" };
+    const standard = { ...DEFAULT_OPENING, presentation: "standard", immersiveAlignment: "bottom-left" };
     expect(getPostStoryPresentation(post())).toEqual(standard);
     expect(getPostStoryPresentation(post({ primaryGameId: 4 }))).toEqual(standard);
     expect(getPostStoryPresentation(post({ presentation: "fullbleed", immersiveAlignment: "right" }))).toEqual(standard);
@@ -218,7 +219,7 @@ describe("an immersive story", () => {
     expect(document.querySelector(".article-tip-callout")).not.toBeNull();
     expect(document.querySelector('.article-meta-block [data-slot="share"]')).not.toBeNull();
     expect(document.querySelectorAll("#newsarticle-json-ld")).toHaveLength(1);
-    for (const slot of ["poll", "feedback", "newsletter"]) expect(document.querySelectorAll(`[data-slot="${slot}"]`)).toHaveLength(1);
+    for (const slot of ["feedback", "newsletter"]) expect(document.querySelectorAll(`[data-slot="${slot}"]`)).toHaveLength(1);
     expect(order(document)).toEqual(order(defaults));
   });
 
@@ -231,7 +232,7 @@ describe("an immersive story", () => {
     expect(hero.nextElementSibling).toBe(surface);
     expect(hero.parentElement).toBe(surface.parentElement);
     expect(hero.parentElement!.tagName).toBe("MAIN");
-    expect(hero.querySelector(`a.hero-reveal-scroll[href="#${surface.id}"]`)).not.toBeNull();
+    expect(hero.querySelector("a.hero-reveal-scroll")).toBeNull();
     expect(shell.contains(document.querySelector(".article-body"))).toBe(true);
     expect(shell.contains(document.querySelector(".article-after"))).toBe(true);
   });
@@ -337,7 +338,7 @@ describe("a flagship visual story", () => {
     expect(text(document.querySelector(".article-update-notice"))).toContain("Updated after publication.");
     expect(document.querySelector(".article-tip-callout")).not.toBeNull();
     expect(document.querySelector('.article-meta-block [data-slot="share"]')).not.toBeNull();
-    for (const slot of ["poll", "feedback", "newsletter"]) expect(document.querySelectorAll(`[data-slot="${slot}"]`)).toHaveLength(1);
+    for (const slot of ["feedback", "newsletter"]) expect(document.querySelectorAll(`[data-slot="${slot}"]`)).toHaveLength(1);
     // The narrative sits where the body would: after the header, before the footer.
     const order = [...document.querySelectorAll(".article-header, .story-visual-fixture-narrative, .article-correction-notices, .article-after")].map((element) => element.className.split(" ").at(-1));
     expect(order).toEqual(["article-header", "story-visual-fixture-narrative", "article-correction-notices", "article-after"]);
@@ -388,7 +389,7 @@ describe("HeroReveal", () => {
     expect(image.getAttribute("srcset")).toBe("/a-1.jpg 1w");
     expect(image.getAttribute("sizes")).toBe("100vw");
     expect(image.getAttribute("alt")).toBe("Alt");
-    expect(image.getAttribute("style")).toContain("object-position:40% 20%");
+    expect(image.getAttribute("style")).toContain("--hero-reveal-natural-position:40% 20%");
     expect(text(hero.querySelector(".hero-reveal-copy"))).toBe("Words");
     expect(text(hero.querySelector("a.hero-reveal-scroll"))).toBe("Read on");
     expect(document.querySelector("#below.hero-reveal-content")).not.toBeNull();

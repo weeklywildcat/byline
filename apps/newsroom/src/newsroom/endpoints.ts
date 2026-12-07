@@ -2,7 +2,9 @@ import { body, handle, idParam, json } from "./http";
 import { relatedSuggestions } from "./related-suggestions";
 import { changeStoryNote, storyNotePreviews, storyNotes } from "./story-notes";
 import { inbox, markNotificationsRead } from "./notifications";
-import { changeLiveCoverage, changeLiveUpdate, deleteLiveUpdate, liveCandidates, liveDesk, postLiveUpdate, publicLiveFeed } from "./live-coverage";
+import { changeLiveCoverage, changeLiveUpdate, deleteLiveUpdate, liveCandidates, liveDesk, postLiveUpdate } from "./live-coverage";
+import { forgetPublicLive, publicLiveEndpoints } from "./public-live";
+import { postingAsPeople } from "./posting-as";
 import { contentHealth, healthDisposition, startHealthScan } from "./health/content-health";
 import { pageContext } from "./site-pages";
 import { publicationSettings, savePublicationSettings, saveSiteRow, sectionImpact, siteGroup, siteRows } from "./site";
@@ -74,12 +76,25 @@ import { effectiveWorkflow, workflowToStore } from "../domain/workflow";
 import { moveLifecycle } from "./lifecycle";
 import { previewRouting, removeAssignment, rolesOverview, saveAssignment, saveRole, saveWorkflow, workflowsOverview, type RoleInput, type WorkflowInput } from "./newsroom-roles";
 import { workload } from "./workload";
+import { assignmentsPayload, runAssignmentAction } from "../assignments/server";
+import { acknowledgeChange, createPlan, deletePlan, forwardPlanning, forwardRange, plannedEventDetail, updatePlan } from "../forward-planning/server";
+import { feedResponse, feedStatus, revokeFeed, rotateFeed } from "../forward-planning/feeds";
+import { addDecision, removeMilestone, saveMilestone, type MilestoneInput } from "../projects/records";
+import { addActionItem, addMeetingDecision, createMeeting, deleteMeeting, meetingDetail, scheduleNext, updateMeeting } from "../meetings/server";
+import type { ActionItemInput, MeetingInput } from "../meetings/model";
+
+/** A Payload array row id (24 hex characters), never anything else. */
+function milestoneParam(req: PayloadRequest): string {
+  const value = String(req.routeParams?.milestoneId ?? "");
+  if (!/^[a-f0-9]{24}$/.test(value)) throw new APIError("That milestone doesn't exist.", 404);
+  return value;
+}
 import { activateYear, discardYear, planYear, previewRollover, yearsOverview } from "./school-years";
 import type { AssignmentInput } from "../domain/role-admin";
 import { addReviewComment, cancelOpenRun, changeReviewComment, claimReview, decideReview, reviewState, submitForReview, submittedVersion } from "./review";
 import { relationId, sameId } from "../access/user";
 import { parsePreviewContextQuery, storyPreviewContext } from "../preview/context";
-import { createPerson, ownProfile, peopleList, personDetail, savePersonAccess, updatePerson } from "./people";
+import { createPerson, ownProfile, peopleList, personDetail, restartPersonOnboarding, savePersonAccess, updatePerson } from "./people";
 import { presenceHeartbeat, presenceSnapshot } from "./presence";
 import { peopleQuery, type NewPerson, type PersonAccessInput, type PersonPatch } from "@byline/newsroom-screens/people/people-model";
 
@@ -225,14 +240,16 @@ async function taskPayload(ctx: ScreenContext, taskIds: Array<number | string>, 
 
 async function createTask(ctx: ScreenContext, req: PayloadRequest) {
   const input = await body<TaskInput>(req);
-  if (!input.storyId && !input.collectionId) throw new APIError("Choose a story for this task.", 400);
+  // No story and no Collection is a newsroom task (docs/newsroom-coordination.md). Staff keep those for themselves.
+  const standalone = !input.storyId && !input.collectionId;
+  const assigneeId = input.assigneeId ? Number(input.assigneeId) : standalone && !atLeast(ctx.user, "editor") ? Number(ctx.user.id) : null;
   const task = await req.payload.create({
     collection: "tasks",
     data: {
       story: input.storyId ? Number(input.storyId) : null,
       collection: input.collectionId ? Number(input.collectionId) : null,
       title: String(input.title ?? "").trim(),
-      assignees: input.assigneeId ? [Number(input.assigneeId)] : [],
+      assignees: assigneeId === null ? [] : [assigneeId],
       due: instantOrNull(input.dueAt, ctx.timeZone),
       priority: input.priority ?? "normal",
       state: "open"
@@ -502,7 +519,7 @@ async function createCollectionStory(ctx: ScreenContext, req: PayloadRequest) {
   try {
     await addStory(ctx, id, created.story.id);
   } catch {
-    return { ...created, template: { ...created.template, errors: [...created.template.errors, "The story was created but couldn't be added to the Collection. Add it from the Collection's Stories."] } };
+    return { ...created, template: { ...created.template, errors: [...created.template.errors, "The story was created but couldn't be added to the Project. Add it from the Project's Stories."] } };
   }
   return created;
 }
@@ -521,6 +538,11 @@ const collectionEndpoints: Endpoint[] = [
   { path: "/byline/collections/:id/stories/:storyId", method: "delete", handler: handle((ctx, req) => removeStory(ctx, idParam(req), idParam(req, "storyId"))) },
   { path: "/byline/collections/:id/members", method: "post", handler: handle(async (ctx, req) => setMember(ctx, idParam(req), Number((await body<{ userId?: number }>(req)).userId), true)) },
   { path: "/byline/collections/:id/members/:userId", method: "delete", handler: handle((ctx, req) => setMember(ctx, idParam(req), idParam(req, "userId"), false)) },
+  // Project milestones and decisions (docs/newsroom-coordination.md#phase-3).
+  { path: "/byline/collections/:id/milestones", method: "post", handler: handle(async (ctx, req) => { await saveMilestone(ctx, idParam(req), null, await body<MilestoneInput>(req)); return collectionDetail(ctx, idParam(req)); }) },
+  { path: "/byline/collections/:id/milestones/:milestoneId", method: "patch", handler: handle(async (ctx, req) => { await saveMilestone(ctx, idParam(req), milestoneParam(req), await body<MilestoneInput>(req)); return collectionDetail(ctx, idParam(req)); }) },
+  { path: "/byline/collections/:id/milestones/:milestoneId", method: "delete", handler: handle(async (ctx, req) => { await removeMilestone(ctx, idParam(req), milestoneParam(req)); return collectionDetail(ctx, idParam(req)); }) },
+  { path: "/byline/collections/:id/decisions", method: "post", handler: handle(async (ctx, req) => { await addDecision(ctx, idParam(req), (await body<{ text?: unknown }>(req)).text); return collectionDetail(ctx, idParam(req)); }) },
   { path: "/byline/collections/:id/interviews", method: "post", handler: handle(async (ctx, req) => saveInterview(ctx, idParam(req), await body<InterviewInput>(req), null)) },
   { path: "/byline/collections/:id/interviews/:interviewId", method: "patch", handler: handle(async (ctx, req) => saveInterview(ctx, idParam(req), await body<InterviewInput>(req), idParam(req, "interviewId"))) },
   { path: "/byline/collections/:id/resources", method: "post", handler: handle(async (ctx, req) => {
@@ -536,24 +558,28 @@ const collectionEndpoints: Endpoint[] = [
 
 /* ----------------------------------------------------------- endpoints */
 
+/**
+ * A live desk write, then the Story's public projection is dropped so readers' next check sees it: a live update
+ * is not a public revision while coverage runs, so nothing else would tell the public feed's short cache.
+ */
+async function liveWrite<T>(req: PayloadRequest, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } finally {
+    forgetPublicLive(idParam(req));
+  }
+}
+
 export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/stories/:id/live", method: "get", handler: handle((ctx, req) => liveDesk(ctx, idParam(req))) },
-  { path: "/byline/stories/:id/live", method: "post", handler: handle(async (ctx, req) => postLiveUpdate(ctx, idParam(req), await body(req))) },
-  { path: "/byline/stories/:id/live/coverage", method: "post", handler: handle(async (ctx, req) => changeLiveCoverage(ctx, idParam(req), await body(req))) },
+  { path: "/byline/stories/:id/live", method: "post", handler: handle((ctx, req) => liveWrite(req, async () => postLiveUpdate(ctx, idParam(req), await body(req)))) },
+  { path: "/byline/stories/:id/live/coverage", method: "post", handler: handle((ctx, req) => liveWrite(req, async () => changeLiveCoverage(ctx, idParam(req), await body(req)))) },
+  { path: "/byline/stories/:id/live/people", method: "get", handler: handle(async (ctx, req) => ({ people: await postingAsPeople(ctx, idParam(req)) })) },
   { path: "/byline/stories/:id/live/publishers", method: "get", handler: handle(async (ctx, req) => ({ people: await liveCandidates(ctx, idParam(req)) })) },
-  { path: "/byline/stories/:id/live/:update", method: "patch", handler: handle(async (ctx, req) => changeLiveUpdate(ctx, idParam(req), idParam(req, "update"), await body(req))) },
-  { path: "/byline/stories/:id/live/:update", method: "delete", handler: handle((ctx, req) => deleteLiveUpdate(ctx, idParam(req), idParam(req, "update"))) },
-  // Public, read-only, published-only: what the Worker serves at /api/live/<id> between builds. No credentials, no cookies.
-  { path: "/byline/live/:id", method: "get", handler: async (req) => {
-    try {
-      const id = Number((req.routeParams as { id?: string } | undefined)?.id);
-      const feed = Number.isSafeInteger(id) && id > 0 ? await publicLiveFeed(req.payload, id) : null;
-      return feed ? json(feed, 200, { "Cache-Control": "no-store" }) : json({ message: "Coverage not found." }, 404, { "Cache-Control": "no-store" });
-    } catch (error) {
-      req.payload.logger.error({ err: error, msg: "Public live feed failed" });
-      return json({ message: "Live coverage is unavailable." }, 502, { "Cache-Control": "no-store" });
-    }
-  } },
+  { path: "/byline/stories/:id/live/:update", method: "patch", handler: handle((ctx, req) => liveWrite(req, async () => changeLiveUpdate(ctx, idParam(req), idParam(req, "update"), await body(req)))) },
+  { path: "/byline/stories/:id/live/:update", method: "delete", handler: handle((ctx, req) => liveWrite(req, () => deleteLiveUpdate(ctx, idParam(req), idParam(req, "update")))) },
+  // Public, read-only, published-only: what a reader's browser polls while coverage is live, and the photos it names. No credentials, no cookies.
+  ...publicLiveEndpoints,
   { path: "/byline/notifications", method: "get", handler: handle((ctx, req) => inbox(ctx, { unreadOnly: req.searchParams.get("unread") === "1", limit: Number(req.searchParams.get("limit")) || 20 })) },
   { path: "/byline/notifications/read", method: "post", handler: handle(async (ctx, req) => {
     const input = await body<{ ids?: unknown; all?: unknown }>(req);
@@ -608,18 +634,42 @@ export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/school-years/:id/preview", method: "post", handler: handle(async (ctx, req) => previewRollover(ctx, idParam(req), await body(req))) },
   { path: "/byline/school-years/:id/activate", method: "post", handler: handle(async (ctx, req) => activateYear(ctx, idParam(req), await body(req))) },
   { path: "/byline/workload", method: "get", handler: handle((ctx) => workload(ctx)) },
+  // Assignments: one read model over every assigned record; actions go through each record's own collection.
+  { path: "/byline/assignments", method: "get", handler: handle((ctx) => assignmentsPayload(ctx)) },
+  { path: "/byline/assignments/actions", method: "post", handler: handle(async (ctx, req) => runAssignmentAction(ctx, await body(req))) },
+  // Forward planning and private calendar feeds (docs/newsroom-coordination.md#phase-2).
+  { path: "/byline/forward-planning", method: "get", handler: handle((ctx, req) => forwardPlanning(ctx, forwardRange(ctx, req.searchParams.get("days")))) },
+  { path: "/byline/event-plans", method: "post", handler: handle(async (ctx, req) => createPlan(ctx, await body(req))) },
+  { path: "/byline/event-plans/:key", method: "get", handler: handle((ctx, req) => plannedEventDetail(ctx, String(req.routeParams?.key ?? ""))) },
+  { path: "/byline/event-plans/:id", method: "patch", handler: handle(async (ctx, req) => updatePlan(ctx, idParam(req), await body(req))) },
+  { path: "/byline/event-plans/:id", method: "delete", handler: handle((ctx, req) => deletePlan(ctx, idParam(req))) },
+  { path: "/byline/event-plans/:id/acknowledge-change", method: "post", handler: handle((ctx, req) => acknowledgeChange(ctx, idParam(req))) },
+  // Meetings (docs/newsroom-coordination.md#phase-3). They live on the Calendar.
+  { path: "/byline/meetings", method: "post", handler: handle(async (ctx, req) => createMeeting(ctx, await body<MeetingInput>(req))) },
+  { path: "/byline/meetings/:id", method: "get", handler: handle((ctx, req) => meetingDetail(ctx, idParam(req))) },
+  { path: "/byline/meetings/:id", method: "patch", handler: handle(async (ctx, req) => updateMeeting(ctx, idParam(req), await body<MeetingInput>(req))) },
+  { path: "/byline/meetings/:id", method: "delete", handler: handle(async (ctx, req) => { await deleteMeeting(ctx, idParam(req)); return new Response(null, { status: 204 }); }) },
+  { path: "/byline/meetings/:id/decisions", method: "post", handler: handle(async (ctx, req) => addMeetingDecision(ctx, idParam(req), (await body<{ text?: unknown }>(req)).text)) },
+  { path: "/byline/meetings/:id/action-items", method: "post", handler: handle(async (ctx, req) => addActionItem(ctx, idParam(req), await body<ActionItemInput>(req))) },
+  { path: "/byline/meetings/:id/next", method: "post", handler: handle((ctx, req) => scheduleNext(ctx, idParam(req))) },
+  { path: "/byline/calendar-feed", method: "get", handler: handle((ctx) => feedStatus(ctx)) },
+  { path: "/byline/calendar-feed", method: "post", handler: handle((ctx) => rotateFeed(ctx)) },
+  { path: "/byline/calendar-feed", method: "delete", handler: handle((ctx) => revokeFeed(ctx)) },
+  // No session: the unguessable token is the credential, and the feed is read as its owner.
+  { path: "/byline/ical/:token", method: "get", handler: async (req) => feedResponse(req.payload, String(req.routeParams?.token ?? "").replace(/\.ics$/, "")) },
   { path: "/byline/people", method: "get", handler: handle((ctx, req) => peopleList(ctx, peopleQuery(req.searchParams))) },
   { path: "/byline/people", method: "post", handler: handle(async (ctx, req) => createPerson(ctx, await body<NewPerson>(req))) },
   { path: "/byline/people/:id", method: "get", handler: handle((ctx, req) => personDetail(ctx, idParam(req))) },
   { path: "/byline/people/:id", method: "patch", handler: handle(async (ctx, req) => updatePerson(ctx, idParam(req), await body<PersonPatch>(req))) },
   { path: "/byline/people/:id/access", method: "put", handler: handle(async (ctx, req) => savePersonAccess(ctx, idParam(req), await body<PersonAccessInput>(req))) },
+  { path: "/byline/people/:id/onboarding/restart", method: "post", handler: handle((ctx, req) => restartPersonOnboarding(ctx, idParam(req))) },
   { path: "/byline/profile", method: "get", handler: handle((ctx) => ownProfile(ctx)) },
   { path: "/byline/home", method: "get", handler: handle((ctx) => homeBootstrap(ctx)) },
   { path: "/byline/command-search", method: "get", handler: handle((ctx, req) => commandSearch(ctx, req.searchParams.get("query") ?? "")) },
   { path: "/byline/home/search", method: "get", handler: handle((ctx, req) => searchStories(ctx, String(req.searchParams.get("query") ?? ""))) },
   { path: "/byline/presets", method: "get", handler: handle(presetsPayload) },
   // The Stories collection (Board and List). Board moves and inline edits use /stories/:id/workflow.
-  { path: "/byline/planning", method: "get", handler: handle((ctx, req) => planningResponse(ctx, parsePlanningFilterParams(req.searchParams))) },
+  { path: "/byline/planning", method: "get", handler: handle((ctx, req) => planningResponse(ctx, parsePlanningFilterParams(req.searchParams), { working: req.searchParams.get("scope") === "working" })) },
   // The sidebar's open-work counts (Stories, Media, Collections and the promoted Stories views).
   { path: "/byline/navigation-counts", method: "get", handler: handle((ctx) => navigationCounts(ctx)) },
   { path: "/byline/schedule", method: "get", handler: handle((ctx, req) => scheduleResponse(ctx, parseScheduleQuery(req.searchParams, scheduleToday(ctx)))) },

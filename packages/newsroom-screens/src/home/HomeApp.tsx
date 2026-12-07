@@ -1,7 +1,7 @@
 import { useCollectionLinks } from "../collections/collection-links";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { QueryClientProvider, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { CalendarDays, ChevronLeft, ChevronRight, Globe, KanbanSquare, ListTodo, Newspaper, Plus, Search } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Globe, KanbanSquare, ListTodo, Newspaper, Plus, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { describeEditorialError, setTaskCompletionState, type EditorialTask } from "../editorial/editorial-model";
 import { cn } from "@byline/newsroom-ui/lib/utils";
@@ -25,7 +25,7 @@ import { StoryPeek } from "../story/StoryPeek";
 import { StoryHoverProvider } from "../story/StoryHoverCard";
 import type { StoryWorkspace } from "../workspace/workspace-types";
 import { AttentionRow, MediaAssignmentRow, ReviewRow } from "./components/rows";
-import { BudgetTable, cardLink, DeskStages, GroupHeading, HomeCard, Quiet, SiteRows, siteIcons, WeekStrip, type SiteRow } from "./components/sections";
+import { BudgetTable, cardLink, DeskStages, GroupHeading, HomeCard, NewsroomAttention, Quiet, SiteRows, siteIcons, WeekStrip, type SiteRow } from "./components/sections";
 import { RowSkeletons, TaskRow } from "../story/rows";
 import { useUpdateTask } from "../story/use-update-task";
 import { TaskEditDialog } from "../story/TaskEditDialog";
@@ -43,6 +43,8 @@ export type HomeShell = {
   openCreate: (kind: "story" | "task", options?: { storyId?: number | null }) => void;
   /** While Home is mounted, stories picked in the shell's search open in Home's Story Peek. */
   setStoryOpener?: (open: ((storyId: number) => void) | null) => void;
+  /** Warm the Story route and workspace data when Home shows intent to open it. */
+  preloadStory?: (storyId: number) => void;
 };
 
 const SCOPE_ITEM_CLASS = "aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground";
@@ -128,6 +130,7 @@ function HomeWorkspace({ fetchers, actionUrls, shell, preferences }: HomeAppProp
   }, [createKind, shell]);
 
   function openStory(id: number) {
+    shell?.preloadStory?.(id);
     if (!peekId) setOrigin(document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setPeekId(id);
     setRecentIds((ids) => [id, ...ids.filter((item) => item !== id)].slice(0, 8));
@@ -260,9 +263,10 @@ function HomeWorkspace({ fetchers, actionUrls, shell, preferences }: HomeAppProp
   const budgetShown = budget ? (budgetExpanded ? budget[budgetTab] : budget[budgetTab].slice(0, BUDGET_LIMIT)) : [];
 
   // In a host shell, Home's muted canvas fills the content area; in wp-admin it lines up with the admin gutter.
-  return <StoryHoverProvider fetchers={fetchers}><main className={cn("@container/home", shell && "min-h-full w-full bg-muted")}>
+  return <StoryHoverProvider fetchers={fetchers} preloadStory={shell?.preloadStory}><main className={cn("@container/home", shell && "min-h-full w-full bg-muted")}>
     <div className={cn("mx-auto flex max-w-[1320px] flex-col gap-5", shell ? "px-4 py-6 sm:px-7" : "mt-6 mb-8 pr-5 pl-1")}>
-    <header className="flex items-start justify-between gap-3">
+    {/* data-byline-tour: the newsroom's welcome tour points here (apps/newsroom/src/ui/onboarding). */}
+    <header className="flex items-start justify-between gap-3" data-byline-tour="home-screen">
       <div className="min-w-0">
         <h1 className="font-heading text-2xl font-semibold tracking-tight">Today</h1>
         <p className="text-sm text-muted-foreground">{new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", timeZone: timezone }).format(now)}{data ? <span className="whitespace-nowrap"> · Week {isoWeek(today)}</span> : null}</p>
@@ -315,6 +319,11 @@ function HomeWorkspace({ fetchers, actionUrls, shell, preferences }: HomeAppProp
         </HomeCard> : null}
       </div> : null}
     </div>
+
+    {scope === "newsroom" && data?.newsroom ? <HomeCard icon={Users} title="Across the newsroom" description="Work that needs an editor: overdue, unassigned, blocked or waiting on a decision"
+      action={cardLink(data.newsroom.assignmentsHref, "Assignments", "Open all assignments")}>
+      <NewsroomAttention desk={data.newsroom} timezone={timezone} />
+    </HomeCard> : scope === "newsroom" && data?.errors.newsroom ? <InlineAlert title="Newsroom work isn't available">{data.errors.newsroom}</InlineAlert> : null}
 
     <Tabs value={budgetTab} onValueChange={(value) => { setBudgetTab(value as BudgetTab); setBudgetExpanded(false); }}>
       <HomeCard icon={Newspaper} title="Budget" description={scope === "mine" ? "Your stories: what publishes when" : "What the newsroom publishes when"}
