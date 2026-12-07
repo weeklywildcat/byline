@@ -73,7 +73,7 @@ async function locationResolver(ctx: ScreenContext, locations: (PresenceLocation
       if (!names.has(location.targetId)) return GENERIC;
       return {
         label: names.get(location.targetId) || "Untitled collection",
-        detail: "Collection workspace", href: `${ctx.admin}${COLLECTIONS_PATH}?collection=${location.targetId}`, location
+        detail: "Project workspace", href: `${ctx.admin}${COLLECTIONS_PATH}?collection=${location.targetId}`, location
       };
     }
     if (location.kind === "system" && canAdministerSystem(ctx.user.role)) {

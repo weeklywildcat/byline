@@ -143,11 +143,11 @@ afterEach(async () => {
 /* --------------------------------------------------------------- tests */
 
 describe("Collections in the newsroom", () => {
-  it("is the destination after Media, named Collections, never Coverage", () => {
-    expect(NAVIGATION.filter((item) => !item.group).map((item) => item.key)).toEqual(["home", "stories", "calendar", "media", "collections", "data", "polls", "people"]);
+  it("is the destination after Media, named Projects, never Coverage", () => {
+    expect(NAVIGATION.filter((item) => !item.group).map((item) => item.key)).toEqual(["home", "stories", "assignments", "calendar", "media", "collections", "data", "polls", "people"]);
     // Editors' coordination desks follow in their own Publish group.
-    expect(NAVIGATION.filter((item) => item.group === "publish").map((item) => item.key)).toEqual(["front-page", "distribution", "content-health"]);
-    expect(NAVIGATION.find((item) => item.key === "collections")).toMatchObject({ label: "Collections", path: "/collections", exact: true });
+    expect(NAVIGATION.filter((item) => item.group === "publish").map((item) => item.key)).toEqual(["front-page", "distribution", "content-health", "analytics"]);
+    expect(NAVIGATION.find((item) => item.key === "collections")).toMatchObject({ label: "Projects", path: "/collections", exact: true });
     expect(JSON.stringify(NAVIGATION)).not.toMatch(/coverage/i);
     expect(ADMINISTRATION.find((item) => item.key === "raw-collections")).toMatchObject({ path: "/collections/collections", minimumRole: "administrator" });
     expect(ADMINISTRATION.some((item) => item.path.includes("coverages"))).toBe(false);
@@ -160,7 +160,7 @@ describe("Collections in the newsroom", () => {
     expect(activeNavKey(sidebarProps.items, "/admin/collections/media", "/admin")).toBeNull();
     expect(activeNavKey(sidebarProps.items, "/admin/collections/collections", "/admin")).toBeNull();
     expect(activeNavKey(sidebarProps.items, "/admin/collections/stories/4", "/admin")).toBe("stories");
-    expect(locationFor("/admin/collections", "/admin")).toEqual([{ label: "Collections" }]);
+    expect(locationFor("/admin/collections", "/admin")).toEqual([{ label: "Projects" }]);
   });
 
   it("is created by editors, after Story and Task, through the one Create controller", () => {
@@ -232,7 +232,7 @@ describe("the one sidebar on Collections", () => {
     expect(sidebarWidth()).toBe("256px");
     expect($("[data-composition]")!.dataset.composition).toBe("default");
     expect($("[data-byline-collection-pane]")).toBeNull();
-    expect($("nav[aria-label=Byline] a[aria-current=page]")!.textContent).toBe("Collections");
+    expect($("nav[aria-label=Byline] a[aria-current=page]")!.textContent).toBe("Projects");
   });
 
   it("an open Collection is sidebar-09: the icon rail and the Collection switcher, the open one current", async () => {
@@ -243,7 +243,7 @@ describe("the one sidebar on Collections", () => {
     expect($("[data-composition]")!.dataset.composition).toBe("collection-workspace");
     expect($("[data-byline-rail]")).not.toBeNull();
     const pane = $("[data-byline-collection-pane]")!;
-    expect(pane.querySelector("input[type=search]")!.getAttribute("aria-label")).toBe("Search collections");
+    expect(pane.querySelector("input[type=search]")!.getAttribute("aria-label")).toBe("Search projects");
     const current = pane.querySelector<HTMLAnchorElement>("a[aria-current=page]")!;
     expect(current.dataset.collectionId).toBe("1");
     expect(current.getAttribute("href")).toBe("/admin/collections?collection=1");
@@ -274,12 +274,12 @@ describe("the one sidebar on Collections", () => {
     });
     await settle(250);
     const pane = () => $("[data-byline-collection-pane]")!;
-    expect(pane().textContent).toContain("Current collection");
+    expect(pane().textContent).toContain("Current project");
     env.search = "collection=2";
     await rerender();
     expect($<HTMLInputElement>("[data-byline-collection-pane] input[type=search]")!.value).toBe("election");
     expect(pane().querySelector<HTMLElement>("a[aria-current=page]")!.dataset.collectionId).toBe("2");
-    expect(pane().textContent).not.toContain("Current collection");
+    expect(pane().textContent).not.toContain("Current project");
   });
 
   it("a narrower screen keeps the ordinary sidebar and reserves no switcher", async () => {
@@ -288,6 +288,6 @@ describe("the one sidebar on Collections", () => {
     await render();
     expect(sidebarWidth()).toBe("256px");
     expect($("[data-byline-collection-pane]")).toBeNull();
-    expect($("nav[aria-label=Byline] a[aria-current=page]")!.textContent).toBe("Collections");
+    expect($("nav[aria-label=Byline] a[aria-current=page]")!.textContent).toBe("Projects");
   });
 });

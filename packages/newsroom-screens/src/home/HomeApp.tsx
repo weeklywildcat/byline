@@ -1,7 +1,7 @@
 import { useCollectionLinks } from "../collections/collection-links";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { QueryClientProvider, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { CalendarDays, ChevronLeft, ChevronRight, Globe, KanbanSquare, ListTodo, Newspaper, Plus, Search } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Globe, KanbanSquare, ListTodo, Newspaper, Plus, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { describeEditorialError, setTaskCompletionState, type EditorialTask } from "../editorial/editorial-model";
 import { cn } from "@byline/newsroom-ui/lib/utils";
@@ -25,7 +25,7 @@ import { StoryPeek } from "../story/StoryPeek";
 import { StoryHoverProvider } from "../story/StoryHoverCard";
 import type { StoryWorkspace } from "../workspace/workspace-types";
 import { AttentionRow, MediaAssignmentRow, ReviewRow } from "./components/rows";
-import { BudgetTable, cardLink, DeskStages, GroupHeading, HomeCard, Quiet, SiteRows, siteIcons, WeekStrip, type SiteRow } from "./components/sections";
+import { BudgetTable, cardLink, DeskStages, GroupHeading, HomeCard, NewsroomAttention, Quiet, SiteRows, siteIcons, WeekStrip, type SiteRow } from "./components/sections";
 import { RowSkeletons, TaskRow } from "../story/rows";
 import { useUpdateTask } from "../story/use-update-task";
 import { TaskEditDialog } from "../story/TaskEditDialog";
@@ -319,6 +319,11 @@ function HomeWorkspace({ fetchers, actionUrls, shell, preferences }: HomeAppProp
         </HomeCard> : null}
       </div> : null}
     </div>
+
+    {scope === "newsroom" && data?.newsroom ? <HomeCard icon={Users} title="Across the newsroom" description="Work that needs an editor: overdue, unassigned, blocked or waiting on a decision"
+      action={cardLink(data.newsroom.assignmentsHref, "Assignments", "Open all assignments")}>
+      <NewsroomAttention desk={data.newsroom} timezone={timezone} />
+    </HomeCard> : scope === "newsroom" && data?.errors.newsroom ? <InlineAlert title="Newsroom work isn't available">{data.errors.newsroom}</InlineAlert> : null}
 
     <Tabs value={budgetTab} onValueChange={(value) => { setBudgetTab(value as BudgetTab); setBudgetExpanded(false); }}>
       <HomeCard icon={Newspaper} title="Budget" description={scope === "mine" ? "Your stories: what publishes when" : "What the newsroom publishes when"}

@@ -54,7 +54,7 @@ export async function assertStoryReadyToSchedule({ req }: ScreenContext, story: 
   if (next && next !== old && confirmedPath !== next) throw new APIError("Review the changed public URL before scheduling.", 409);
 }
 
-async function proposedStoryPath(req: PayloadRequest, story: Story) {
+export async function proposedStoryPath(req: PayloadRequest, story: Story) {
   const sectionId = relationId(story.section);
   if (sectionId === null) return "";
   const [section, publication] = await Promise.all([

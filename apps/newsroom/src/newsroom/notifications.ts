@@ -1,10 +1,11 @@
 import {
   describeNotification, DIGEST_LIMIT, isNotificationKind, NOTIFICATION_PREFERENCES_KEY, notificationEmail, reminderFacts, resolveNotificationPreferences,
-  type DigestItem, type NotificationFacts, type NotificationKind, type NotificationPreferences
+  type DigestItem, type NotificationFacts, type NotificationKind, type NotificationPreferences, notificationPath
 } from "../domain/notifications";
 import type { Payload, PayloadRequest, TaskConfig, Where } from "payload";
 import { relationId, relationIds, requestUser, type NewsroomUser } from "../access/user";
 import { addDays, localDay, localToInstant, newsroomTimeZone } from "../domain/dates";
+import { emailBrand, emailDateline, newsroomOrigin } from "./email-brand";
 import type { ScreenContext } from "./screen-models";
 
 /**
@@ -162,8 +163,7 @@ const factsFor = (row: Row, headlines: Map<string, string | null>, names: Map<st
   reminder: reminderFacts(row.data)
 });
 
-const origin = () => (process.env.BYLINE_NEWSROOM_URL ?? "").replace(/\/+$/, "");
-
+/** Where a notification without a story lands: the screen that can fix it. */
 /**
  * Sends one notification's email and records the outcome. Without a transport
  * the notification stays in the inbox and is marked skipped; a send failure
@@ -182,10 +182,17 @@ export async function deliverNotification(payload: Payload, id: Id, options: { c
     return "skipped";
   }
   const storyId = relationId(row.story);
-  const { headlines, names } = await nameMaps(payload, [row]);
-  const admin = payload.config.routes.admin;
-  const link = `${origin()}${admin}${storyId !== null ? `/collections/stories/${storyId}${notificationTab(row.data)}` : ""}`;
-  const message = notificationEmail(factsFor(row, headlines, names), link);
+  const [{ headlines, names }, brand] = await Promise.all([nameMaps(payload, [row]), emailBrand(payload, options.req)]);
+  const admin = `${newsroomOrigin()}${payload.config.routes.admin}`;
+  const kind = row.kind as NotificationKind;
+  const link = `${admin}${notificationPath(kind, storyId, row.data) ?? ""}`;
+  const message = notificationEmail(factsFor(row, headlines, names), link, {
+    brand,
+    dateline: emailDateline(row.createdAt ? new Date(row.createdAt) : new Date()),
+    storyHref: (id) => `${admin}/collections/stories/${id}`,
+    // Opens the bell's settings (`NotificationsBell`), where email choices live.
+    settingsHref: `${admin}?notifications=settings`
+  });
   await payload.sendEmail({ to: user.email, subject: message.subject, text: message.text, html: message.html });
   await setState("sent");
   return "sent";
@@ -209,13 +216,6 @@ export const deliverNotificationTask: TaskConfig = {
 /* ---------------------------------------------------------------------- inbox */
 
 /** A notification may open a particular tab of the Story screen (transcripts open Reporting; Distribution opens its item on History). */
-export function notificationTab(data: unknown): string {
-  const record = (data && typeof data === "object" ? data : {}) as { tab?: unknown; transcriptId?: unknown; distribution?: unknown };
-  if (record.tab !== "reporting" && record.tab !== "publish" && record.tab !== "history") return "";
-  const transcript = Number(record.transcriptId);
-  const distribution = Number(record.distribution);
-  return `?tab=${record.tab}${Number.isSafeInteger(transcript) && transcript > 0 ? `&transcript=${transcript}` : ""}${Number.isSafeInteger(distribution) && distribution > 0 ? `&distribution=${distribution}` : ""}`;
-}
 
 export type InboxItem = { id: number; kind: NotificationKind; text: string; createdAt: string; readAt: string | null; storyId: number | null; href: string | null; items: DigestItem[] };
 export type InboxResponse = { unread: number; items: InboxItem[]; hasMore: boolean; emailConfigured: boolean };
@@ -242,7 +242,7 @@ export async function inbox(ctx: ScreenContext, options: { unreadOnly?: boolean;
       const storyId = relationId(row.story);
       return {
         id: Number(row.id), kind: facts.kind, text: describeNotification(facts), createdAt: String(row.createdAt), readAt: row.readAt ?? null,
-        storyId: storyId === null ? null : Number(storyId), href: storyId === null ? null : `${admin}/collections/stories/${storyId}${notificationTab(row.data)}`, items: facts.items ? [...facts.items] : []
+        storyId: storyId === null ? null : Number(storyId), href: (() => { const path = notificationPath(facts.kind, storyId, row.data); return path === null ? null : `${admin}${path}`; })(), items: facts.items ? [...facts.items] : []
       };
     })
   };

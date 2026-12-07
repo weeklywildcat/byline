@@ -209,7 +209,7 @@ describe("DateRangeButton", () => {
 
   it("can leave the start open: Until sets only an end day, From only a start day", async () => {
     const seen: Array<{ from: string; to: string }> = [];
-    act(() => root.render(<Range initial={{ from: "2026-11-03", to: "2026-11-10" }} onValue={(range) => seen.push(range)} />));
+    act(() => root.render(<Range initial={{ from: "2026-11-03", to: "2026-11-10" }} today="2026-12-03" onValue={(range) => seen.push(range)} />));
     await flush();
     const trigger = document.querySelector<HTMLButtonElement>("button[aria-label='Deadline']")!;
     expect(trigger.textContent).toContain("Nov 3, 2026 – Nov 10, 2026");
@@ -227,6 +227,22 @@ describe("DateRangeButton", () => {
     await click(popover().querySelector("td[data-day='2026-11-02'] button"));
     expect(seen.at(-1)).toEqual({ from: "2026-11-02", to: "" });
     expect(trigger.textContent).toContain("From Nov 2, 2026");
+  });
+
+  it("keeps the existing endpoint in view when changing from a start-only or end-only filter", async () => {
+    const seen: Array<{ from: string; to: string }> = [];
+    act(() => root.render(<Range initial={{ from: "2026-07-03", to: "" }} today="2026-12-03" onValue={(range) => seen.push(range)} />));
+    await flush();
+    const trigger = document.querySelector<HTMLButtonElement>("button[aria-label='Deadline']")!;
+    await click(trigger);
+    expect(pressed("From")).toBe("true");
+    await click(text("Until"));
+    await click(popover().querySelector("td[data-day='2026-07-25'] button"));
+    expect(seen.at(-1)).toEqual({ from: "", to: "2026-07-25" });
+    await click(trigger);
+    await click(text("Between"));
+    expect(popover().querySelector("td[data-day='2026-07-25'] button")).not.toBeNull();
+    expect(pressed("Between")).toBe("true");
   });
 
   it("still picks a first and last day, applies a quick range and clears", async () => {

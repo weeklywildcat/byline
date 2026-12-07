@@ -18,7 +18,7 @@ import { BarChart3, ChevronDown, CircleAlert, CircleCheck, Download, Eye, Folder
 import { useState, type ComponentType } from "react";
 import { hasErrors } from "../../polls/engine/xlsform";
 import { useNewsroomRoutes } from "../shell/account";
-import { fetchSurvey, formatWhen, pollKeys, publishSurvey, workbookHref, type SurveyDetail } from "./api";
+import { fetchSurvey, formatWhen, pollKeys, publishSurvey, saveFile, workbookHref, type SurveyDetail } from "./api";
 import { Collect } from "./Collect";
 import { ListSkeleton, PageHeader, PollsBreadcrumb, PollStatus, usePollsNavigation } from "./PollStudio";
 import { BuildEditor } from "./QuestionsEditor";
@@ -103,7 +103,7 @@ export function SurveyWorkspace({ id, tab, startFieldwork = false }: { id: numbe
                 <DropdownMenuTrigger render={<Button type="button" variant="outline" size="icon" aria-label="More actions for this poll" />}><MoreHorizontal /></DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuItem onClick={() => go({ view: "import", poll: id })}><Upload />Import a new version</DropdownMenuItem>
-                  {data.draft ? <DropdownMenuItem render={<a href={workbookHref(api, id)} download />}><Download />Download the draft (.xlsx)</DropdownMenuItem> : null}
+                  {data.draft ? <DropdownMenuItem onClick={saveFile(workbookHref(api, id), "poll-draft.xlsx")}><Download />Download the draft (.xlsx)</DropdownMenuItem> : null}
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
@@ -261,7 +261,7 @@ function Overview({ data, onOpen, onPublish }: { data: SurveyDetail; onOpen: (ta
               <Check ok={Boolean(survey.methodology.trim())} detail={survey.methodology.trim() ? undefined : "Who was asked, where, when, how, and what the results can't say. In Settings."}>Methodology note</Check>
               <Check ok detail={`Breakdowns and rates for fewer than ${survey.minimumGroup} respondents are withheld.`}>Smallest reported group: {survey.minimumGroup}</Check>
               <Check ok={breakdowns.length > 0} detail={breakdowns.length ? undefined : "Choose questions such as grade to compare results by, in Build."}>{breakdowns.length ? `Compare by ${breakdowns.length} ${breakdowns.length === 1 ? "question" : "questions"}` : "No comparison questions"}</Check>
-              <Check ok={Boolean(survey.linkedStory || survey.linkedCollection)} detail={survey.linkedStory || survey.linkedCollection ? undefined : "Link the Story or Collection it's for, in Settings."}>Linked coverage</Check>
+              <Check ok={Boolean(survey.linkedStory || survey.linkedCollection)} detail={survey.linkedStory || survey.linkedCollection ? undefined : "Link the Story or Project it's for, in Settings."}>Linked coverage</Check>
             </ItemGroup>
           </CardContent>
         </Card>
@@ -281,7 +281,7 @@ function Overview({ data, onOpen, onPublish }: { data: SurveyDetail; onOpen: (ta
                 {survey.linkedCollection ? (
                   <Item size="xs" className="px-0">
                     <ItemMedia variant="icon"><FolderKanban /></ItemMedia>
-                    <ItemContent><ItemDescription>Collection</ItemDescription><ItemTitle>{survey.linkedCollection.title}</ItemTitle></ItemContent>
+                    <ItemContent><ItemDescription>Project</ItemDescription><ItemTitle>{survey.linkedCollection.title}</ItemTitle></ItemContent>
                     <ItemActions><Button nativeButton={false} variant="ghost" size="sm" render={<a href={`${admin}/collections?collection=${survey.linkedCollection.id}`} />}>Open</Button></ItemActions>
                   </Item>
                 ) : null}
@@ -303,7 +303,7 @@ function Overview({ data, onOpen, onPublish }: { data: SurveyDetail; onOpen: (ta
                     </ItemContent>
                     {manage ? (
                       <ItemActions>
-                        <Button nativeButton={false} variant="ghost" size="icon-sm" aria-label={`Download version ${version.number} as a spreadsheet`} render={<a href={workbookHref(api, survey.id, version.id)} download />}><Download /></Button>
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Download version ${version.number} as a spreadsheet`} onClick={saveFile(workbookHref(api, survey.id, version.id), `poll-version-${version.number}.xlsx`)}><Download /></Button>
                       </ItemActions>
                     ) : null}
                   </Item>
@@ -332,7 +332,7 @@ function PreviewTab({ data }: { data: SurveyDetail }) {
           </TabsList>
         </Tabs>
       ) : null}
-      {definition && definition.questions.length ? <PreviewPanel key={which} definition={definition} /> : <p className="text-sm text-muted-foreground">Add questions to preview the poll.</p>}
+      {definition && definition.questions.length ? <PreviewPanel key={which} definition={definition} frozenImages={which === "current" ? data.current?.images : undefined} /> : <p className="text-sm text-muted-foreground">Add questions to preview the poll.</p>}
     </section>
   );
 }
