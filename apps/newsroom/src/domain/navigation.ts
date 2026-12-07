@@ -114,7 +114,7 @@ export function primaryLocationFor(pathname: string, adminRoute: string): Primar
     return { key: "stories", parent: { label: "Stories", path: STORIES_PATH } };
   }
   if (path === REVIEW_WORKFLOWS_PATH) return { key: null, parent: { label: "People", path: "/people" } };
-  if (destination || path === "/profile" || path === "/site" || path === SYSTEM_ADMINISTRATION_PATH) {
+  if (destination || path === "/profile" || path === "/security" || path === "/site" || path === SYSTEM_ADMINISTRATION_PATH) {
     return { key: null, parent: HOME_PARENT };
   }
   return null;
@@ -228,6 +228,7 @@ export function locationFor(pathname: string, adminRoute: string): Crumb[] {
   if (raw) return [{ label: "System administration", path: SYSTEM_ADMINISTRATION_PATH }, { label: raw.label }];
   if (path === "/account") return [{ label: "Account" }];
   if (path === "/profile") return [{ label: "My profile" }];
+  if (path === "/security") return [{ label: "Account security" }];
   return [];
 }
 

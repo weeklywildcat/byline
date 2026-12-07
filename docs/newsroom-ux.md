@@ -33,7 +33,7 @@ or school domain; the [device attributes API](https://developer.chrome.com/docs/
 requires an enterprise-installed extension. Network membership does not
 establish device ownership, and an IP allowlist would miss devices at home.
 
-The warning precedes both password and Google sign-in, including Google's
+The warning precedes password, saved-password and Google sign-in, including Google's
 SDK. On detected Chromebooks, the email/password form is expanded by default
 while Google remains available (even on a dismissed personal Chromebook).
 Acknowledgment lasts for that login view only. **This is a personal
@@ -200,3 +200,46 @@ The UX migrations add `redirects`, a private last public path on each Story plan
 Story version attribution fields,
 `story_activity`, `story_notes` and its replies, and private `content_health` scan
 records. The maintenance task extends Payload's native job task vocabulary.
+
+### Modern authentication
+
+- **Saved passwords (Immediate UI):** browsers advertising `immediateGet` and
+  `PasswordCredential` offer "Use saved password" after the usual Chromebook
+  warning. A user gesture requests password credentials only with
+  `uiMode: "immediate"`. Selection sends credentials to the ordinary Payload
+  password endpoint; unavailable/dismissed credentials fall back to the form.
+  Chrome policy still governs password availability. Byline never stores a
+  user's password in its own browser storage. Do not save passwords on shared
+  or school-managed devices.
+- **Passkeys:** on non-ChromeOS devices, Account → Account security lets staff
+  name, register (within five minutes of a fresh sign-in), list and remove
+  discoverable WebAuthn credentials. Sign-in requires authenticator user
+  verification. The server derives the RP ID and origin exclusively from
+  `BYLINE_NEWSROOM_URL`; no Google login or district cooperation is necessary.
+  Enrollment and sign-in use single-use, expiring, browser-bound challenges
+  backed by PostgreSQL, SimpleWebAuthn verification and ordinary Payload
+  sessions. Only public keys and credential metadata are stored. Removing a
+  passkey prevents future assertions, but does not revoke existing sessions.
+  Account deletion removes credentials. Password and Google remain available.
+  `BYLINE_PASSKEYS_ENABLED=0` disables the feature. ChromeOS is excluded
+  conservatively, including personal Chromebooks; the device signal is advisory.
+- **Device Bound Session Credentials (DBSC) pilot:** available by default on
+  HTTPS (`BYLINE_DBSC_ENABLED=0` disables it). Explicitly opt in on password or
+  passkey sign-in; Google is unchanged. The initial login issues a short-lived
+  browser-bound registration grant, not a bearer login cookie. Only a signed
+  ES256 registration proof creates the bound Payload session; its native JWT
+  and cookie expire after at most five minutes. Renewals require single-use
+  signed challenges using the registered public key. A successfully bound
+  personal-device session has a fixed seven-day deadline; a detected Chromebook
+  keeps its ordinary ten-hour deadline. The platform signal is advisory, not
+  device-ownership verification. Ordinary bearer sessions are unchanged. The normal
+  Payload refresh endpoint cannot extend a bound JWT. Logout and account
+  deletion revoke bindings. Unsupported browsers can sign in normally.
+  Use only on personal devices, not shared devices. Validate hardware-backed
+  registration, automatic refresh and logout on supported Chrome before relying
+  on it. It does not protect against monitoring or access to an unlocked device.
+
+References: [Immediate UI](https://developer.chrome.com/docs/identity/immediate-ui-mode),
+[WebAuthn](https://www.w3.org/TR/webauthn-3/),
+[Chrome DBSC](https://developer.chrome.com/docs/web-platform/device-bound-session-credentials),
+[DBSC working draft](https://w3c.github.io/webappsec-dbsc/).
