@@ -151,8 +151,13 @@ describe("OAuth-backed MCP", () => {
         const fetched = await writer.callTool({ name: "fetch", arguments: { id: `story:${storyId}` } });
         expect(fetched.structuredContent).toMatchObject({ id: `story:${storyId}`, metadata: { planningOnly: true } });
         expect(JSON.stringify(fetched)).not.toContain("CONFIDENTIAL_SOURCE_SENTINEL");
+        const assigned = await writer.callTool({ name: "assignments_list", arguments: { view: "all", kind: "story" } });
+        expect((assigned.structuredContent as { assignments: Array<{ id: string }> }).assignments.map((row) => row.id)).toContain(`story-${storyId}`);
+        expect(JSON.stringify(assigned)).not.toContain("CONFIDENTIAL_SOURCE_SENTINEL");
         const other = await clientFor((await issue("other")).access_token, false);
         try {
+          const otherAssigned = await other.callTool({ name: "assignments_list", arguments: { view: "all" } });
+          expect((otherAssigned.structuredContent as { assignments: Array<{ id: string }> }).assignments.map((row) => row.id)).not.toContain(`story-${storyId}`);
           const hidden = await other.callTool({ name: "fetch", arguments: { id: `story:${storyId}` } });
           expect(hidden.isError).toBe(true);
           const otherSearch = await other.callTool({ name: "search", arguments: { query: "MCP private planning story" } });
@@ -196,7 +201,7 @@ describe("OAuth-backed MCP", () => {
       const client = await clientFor(token.access_token, modern);
       try {
         const catalog = await client.listTools();
-        expect(catalog.tools.map((row) => row.name).sort()).toEqual(["appointment_get", "appointments_list", "byline_identity", "byline_profile", "collection_get", "collections_list", "fetch", "newsroom_schedule", "newsroom_today", "production_get", "production_list", "search", "sections_list", "staff_list", "stories_list", "stories_search", "story_get", "task_get", "tasks_list", "topics_list"]);
+        expect(catalog.tools.map((row) => row.name).sort()).toEqual(["appointment_get", "appointments_list", "assignments_list", "byline_identity", "byline_profile", "collection_get", "collections_list", "fetch", "newsroom_schedule", "newsroom_today", "production_get", "production_list", "search", "sections_list", "staff_list", "stories_list", "stories_search", "story_get", "task_get", "tasks_list", "topics_list"]);
         expect(catalog.tools.every((row) => row.annotations?.readOnlyHint === true)).toBe(true);
         if (key === "writer") {
           const denied = await client.callTool({ name: "story_create", arguments: { requestId: randomUUID(), title: "Forbidden read-only pitch" } }).catch(() => ({ isError: true }));

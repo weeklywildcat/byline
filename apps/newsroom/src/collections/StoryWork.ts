@@ -5,15 +5,17 @@ import { collectionCanManage, collectionScope, managedCollections } from "../acc
 import { inIds, scopeManages, storyScope, type StoryScope } from "../access/story-context";
 import {
   assignedWorkGuard,
+  coordinationFields,
   createStoryRecords,
   deleteStoryRecords,
+  guardAcknowledgments,
   guardAssignedWork,
   limitPerStory,
   managersOnlyField,
   readStoryRecords,
   updateStoryRecords
 } from "../access/workspace-records";
-import { atLeast, newsroomUser, relationChanged, relationId, relationIds, sameId } from "../access/user";
+import { atLeast, newsroomUser, relationChanged, relationId, relationIds, requestUser, sameId } from "../access/user";
 import { normalizeAppointmentTiming, TimingError } from "../domain/schedule";
 import { notifyAfterAppointmentChange, notifyAfterProductionChange, notifyAfterTaskChange } from "../newsroom/notification-hooks";
 import {
@@ -62,14 +64,23 @@ const shared = {
 } as const;
 
 /**
- * Tasks: one engine for Story work and Collection work. A task belongs to a
- * story, to a Collection, or to a story within a Collection (the story must
- * be one of the Collection's). Story managers manage a story's tasks; a
- * Collection's lead, team and editors manage its tasks; anyone else sees only
- * the tasks assigned to them, whoever can browse the Collection.
+ * Tasks: one engine for Story work, Collection work and newsroom work
+ * (docs/newsroom-coordination.md). A task belongs to a story, to a
+ * Collection, to a story within a Collection (the story must be one of the
+ * Collection's), or to nothing: a newsroom task. Story managers manage a
+ * story's tasks; a Collection's lead, team and editors manage its tasks;
+ * editors manage newsroom tasks, and anyone may keep newsroom tasks for
+ * themselves. Everyone else sees only the tasks assigned to them.
  */
+const standalone = (record: Record<string, unknown>) => relationId(record.story) === null && relationId(record.collection) === null;
+
 const taskManager = async (scope: StoryScope, storyId: unknown, record: Record<string, unknown>, req: PayloadRequest) =>
-  (relationId(storyId) !== null && scopeManages(scope, storyId)) || (relationId(record.collection) !== null && collectionCanManage(await collectionScope(req), record.collection));
+  (standalone({ ...record, story: storyId }) && scope.all)
+  || (relationId(storyId) !== null && scopeManages(scope, storyId))
+  || (relationId(record.collection) !== null && collectionCanManage(await collectionScope(req), record.collection));
+
+/** A newsroom task its reader created: theirs to read, edit and delete, even after reassigning it. */
+const ownStandalone = (userId: number | string): Where => ({ and: [{ story: { exists: false } }, { collection: { exists: false } }, { createdBy: { equals: userId } }] });
 
 const taskWhere = async (req: PayloadRequest, mine: boolean): Promise<boolean | Where> => {
   const scope = await storyScope(req);
@@ -77,32 +88,37 @@ const taskWhere = async (req: PayloadRequest, mine: boolean): Promise<boolean | 
   if (!scope || !collections) return false;
   if (scope.all) return true;
   const managed = managedCollections(collections, "collection");
-  return { or: [inIds("story", scope.managed), ...(managed === true ? [] : [managed]), ...(mine ? [{ assignees: { in: [scope.user.id] } }] : [])] };
+  return { or: [inIds("story", scope.managed), ...(managed === true ? [] : [managed]), ownStandalone(scope.user.id), ...(mine ? [{ assignees: { in: [scope.user.id] } }] : [])] };
 };
 
 const createTask: Access = async ({ req, data }) => {
   const scope = await storyScope(req);
   const collections = await collectionScope(req);
   if (!scope || !collections) return false;
-  if (!data) return scope.all || collections.all || scope.managed.length > 0 || collections.led.length + collections.member.length > 0;
+  // Anyone in the newsroom may at least keep newsroom tasks for themselves.
+  if (!data) return true;
   const story = relationId(data.story);
   const collection = relationId(data.collection);
   // A story task needs the story's managers; a Collection task its team; both, both (as in WordPress).
   if (story !== null && !scopeManages(scope, story)) return false;
   if (collection !== null && !collectionCanManage(collections, collection)) return false;
-  return story !== null || collection !== null;
+  // A newsroom task: editors assign anyone; the assignee guard keeps staff to themselves.
+  return true;
 };
 
-/** At least one work context; a story within a Collection must be one of its stories. Neither moves once set. */
+/** A story within a Collection must be one of its stories. Neither context moves once set; no context is a newsroom task. */
 const taskContext: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req }) => {
   if (req.context?.bylineImport === true) return data;
+  if (operation === "create") data.createdBy = requestUser(req)?.id ?? data.createdBy ?? null;
   if (operation === "update" && originalDoc && data.collection !== undefined && relationChanged(data.collection, originalDoc.collection) && req.context?.bylineSystem !== true) {
     throw new APIError("A task cannot move to another Collection.", 400);
   }
   const story = relationId(data.story !== undefined ? data.story : originalDoc?.story);
   const collection = relationId(data.collection !== undefined ? data.collection : originalDoc?.collection);
   if (req.context?.bylineSystem === true) return data;
-  if (story === null && collection === null) throw new APIError("Choose a story or a Collection for this task.", 400);
+  if (operation === "update" && originalDoc && story === null && collection === null && (relationId(originalDoc.story) !== null || relationId(originalDoc.collection) !== null)) {
+    throw new APIError("A task cannot leave its story or Collection.", 400);
+  }
   if (operation === "create" && story !== null && collection !== null) {
     const found = await req.payload.find({ collection: "collections", where: { id: { equals: collection } }, depth: 0, limit: 1, select: { stories: true }, overrideAccess: true, req });
     if (!relationIds(found.docs[0]?.stories).some((id) => sameId(id, story))) throw new APIError("Add this story to the Collection first.", 400);
@@ -120,7 +136,7 @@ export const Tasks: CollectionConfig = {
     delete: ({ req }) => taskWhere(req, false),
     create: createTask
   },
-  hooks: { afterChange: [activityFor("task"), notifyAfterTaskChange], beforeChange: [taskContext, (args) => assignedWorkGuard(args, (scope, storyId, record) => taskManager(scope, storyId, record, args.req))] },
+  hooks: { afterChange: [activityFor("task"), notifyAfterTaskChange], beforeChange: [taskContext, (args) => assignedWorkGuard(args, (scope, storyId, record) => taskManager(scope, storyId, record, args.req)), guardAcknowledgments] },
   fields: [
     { ...storyField, required: false } as Field,
     { name: "collection", type: "relationship", relationTo: "collections", index: true, access: { update: () => false } },
@@ -129,7 +145,10 @@ export const Tasks: CollectionConfig = {
     { name: "due", type: "date", index: true, admin: { date: { pickerAppearance: "dayAndTime" } } },
     { name: "priority", type: "select", defaultValue: "normal", options: [...TASK_PRIORITY_OPTIONS] },
     { name: "state", type: "select", defaultValue: "open", index: true, options: [{ value: "open", label: "Open" }, { value: "completed", label: "Completed" }] },
-    { name: "completedAt", type: "date", admin: { readOnly: true } }
+    { name: "completedAt", type: "date", admin: { readOnly: true } },
+    ...coordinationFields(),
+    // Who made it: a newsroom task stays visible to its creator. Set on create, never by a client.
+    { name: "createdBy", type: "relationship", relationTo: "users", index: true, admin: { readOnly: true }, access: { create: () => false, update: () => false } }
   ]
 };
 
@@ -197,7 +216,7 @@ export const Appointments: CollectionConfig = {
   admin: { ...shared.admin, useAsTitle: "title", defaultColumns: ["title", "story", "scheduleMode", "startAt", "status"] },
   // Participants who hold only assigned work may create appointments for themselves.
   access: { ...shared.access, create: createStoryRecords({ allowParticipants: true }) },
-  hooks: { afterChange: [activityFor("appointment"), notifyAfterAppointmentChange], beforeChange: [guardAssignedWork, normalizeTiming, limitPerStory("appointments", LIMITS.appointmentsPerStory, "appointments")] },
+  hooks: { afterChange: [activityFor("appointment"), notifyAfterAppointmentChange], beforeChange: [guardAssignedWork, guardAcknowledgments, normalizeTiming, limitPerStory("appointments", LIMITS.appointmentsPerStory, "appointments")] },
   fields: [
     storyField,
     { name: "title", type: "text", required: true, maxLength: LIMITS.line },
@@ -212,7 +231,8 @@ export const Appointments: CollectionConfig = {
     { name: "location", type: "text", maxLength: LIMITS.line },
     assigneesField,
     { name: "notes", label: "Private notes", type: "textarea", maxLength: LIMITS.notes },
-    { name: "completedAt", type: "date", admin: { readOnly: true } }
+    { name: "completedAt", type: "date", admin: { readOnly: true } },
+    ...coordinationFields()
   ]
 };
 
@@ -227,7 +247,7 @@ export const ProductionAssignments: CollectionConfig = {
   ...shared,
   admin: { ...shared.admin, useAsTitle: "title", defaultColumns: ["title", "type", "story", "deadline", "status"] },
   access: { ...shared.access, create: createStoryRecords({ allowParticipants: false }) },
-  hooks: { afterChange: [activityFor("production"), notifyAfterProductionChange], beforeChange: [guardAssignedWork, limitPerStory("production-assignments", LIMITS.productionPerStory, "production assignments")] },
+  hooks: { afterChange: [activityFor("production"), notifyAfterProductionChange], beforeChange: [guardAssignedWork, guardAcknowledgments, limitPerStory("production-assignments", LIMITS.productionPerStory, "production assignments")] },
   fields: [
     storyField,
     { name: "type", type: "select", required: true, defaultValue: "photo", options: [...PRODUCTION_TYPE_OPTIONS], access: { update: managersOnlyField } },
@@ -237,6 +257,7 @@ export const ProductionAssignments: CollectionConfig = {
     { name: "status", type: "select", required: true, defaultValue: "needed", index: true, options: [...PRODUCTION_STATUS_OPTIONS] },
     { name: "notes", type: "textarea", maxLength: LIMITS.notes },
     { name: "media", type: "upload", relationTo: "media", hasMany: true, maxRows: 60 },
+    ...coordinationFields(),
     legacyAssignmentId()
   ]
 };

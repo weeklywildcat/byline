@@ -70,6 +70,18 @@ The private Byline newsroom uses Payload, Next.js, and PostgreSQL. The public si
   membership; interviews/resources are shared records and work uses `tasks`.
   Collection membership grants no Story access. Use `access/collection-context.ts`
   for decisions; contacts and tasks retain their narrower access.
+- **Assignments** (`/admin/assignments`,
+  [docs/newsroom-coordination.md](../../docs/newsroom-coordination.md)) is a
+  read model over stories, tasks, appointments, interviews, production,
+  review runs and distribution items, loaded as the user. It owns no record:
+  every action goes through the owning collection with `overrideAccess: false`
+  under a row lock, one result per item. Map domain statuses to the shared
+  states in `assignments/model.ts`; never add a status field to it. Newsroom
+  tasks (no story, no Collection) are `tasks` rows with `createdBy`.
+  `acknowledgedBy` and `blockedReason` live on tasks, appointments and
+  production; `guardAcknowledgments` lets people change only their own
+  acknowledgment. Home's newsroom scope and `assignments_list` (MCP) read the
+  same model.
 - **Collection shell:** the list keeps the global sidebar; an open Collection
   (`?collection=`, `&tab=`, `&interview=`) gets the rail plus flat project
   switcher at ≥1280px (340px total), otherwise Switch collection opens the same

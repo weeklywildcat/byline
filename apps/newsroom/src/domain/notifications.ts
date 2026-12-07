@@ -15,7 +15,7 @@ import { DEFAULT_EMAIL_BRAND, renderEmail, type EmailBrand, type EmailDetail } f
 export const NOTIFICATION_KINDS = [
   "storyAssignments", "readyForReview", "storyReturned", "mediaAssignments", "highPriorityTasks", "appointments", "publishingFailures", "dueDigest",
   "transcriptReady", "distributionAssignments", "distributionApproval", "distributionFailures", "frontPageFailures",
-  "reviewComplete", "reviewRouting"
+  "reviewComplete", "reviewRouting", "taskAssignments"
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -34,7 +34,8 @@ export const NOTIFICATION_LABELS: Record<NotificationKind, { label: string; desc
   distributionFailures: { label: "Distribution failures", description: "A distribution you own (or edit) failed." },
   frontPageFailures: { label: "Front Page failures", description: "Editors only: a scheduled homepage change could not be activated." },
   reviewComplete: { label: "Review complete", description: "A story you wrote finished review and is ready." },
-  reviewRouting: { label: "Review routing problems", description: "Editors only: a story could not be sent for review because no reviewer was found." }
+  reviewRouting: { label: "Review routing problems", description: "Editors only: a story could not be sent for review because no reviewer was found." },
+  taskAssignments: { label: "Task assignments", description: "Someone else assigns you a task, on a story, a Collection or the newsroom." }
 };
 
 export type NotificationChannel = "inApp" | "email";
@@ -115,6 +116,8 @@ export function describeNotification(facts: NotificationFacts): string {
       return `${who(facts)} assigned you ${facts.detail ? `“${facts.detail}”` : "media work"} on ${quoted(facts)}`;
     case "highPriorityTasks":
       return `${who(facts)} gave you a high-priority task${facts.detail ? `: ${facts.detail}` : ""}`;
+    case "taskAssignments":
+      return `${who(facts)} assigned you a task${facts.detail ? `: ${facts.detail}` : ""}`;
     case "appointments":
       if (facts.reminder?.type === "appointment") return `${facts.detail ? `“${facts.detail}”` : "Your appointment"} starts ${facts.reminder.when}`;
       return `${who(facts)} assigned you an appointment${facts.detail ? `: ${facts.detail}` : ""}`;
@@ -168,6 +171,8 @@ function emailCopy(facts: NotificationFacts): EmailCopy {
       return { kicker: "Assignment", lead: "The brief, the deadline and where the work goes are on the story.", action: "Open the assignment" };
     case "highPriorityTasks":
       return { kicker: "Priority work", lead: "It's marked high priority, so it should come before your other work.", action: "Open the task" };
+    case "taskAssignments":
+      return { kicker: "Assignment", lead: "It's in your Assignments. Acknowledge it so whoever asked knows you've got it.", action: "Open your assignments" };
     case "appointments":
       return { kicker: "Schedule", lead: "The time, place and who you're meeting are on the story. Add it to your calendar.", action: "See the details" };
     case "publishingFailures":
@@ -196,7 +201,7 @@ function emailDetails(facts: NotificationFacts): EmailDetail[] {
   const details: EmailDetail[] = [];
   if (facts.story) details.push({ label: "Story", value: facts.story });
   const detailLabel: Partial<Record<NotificationKind, string>> = {
-    mediaAssignments: "Assignment", highPriorityTasks: "Task", appointments: "Appointment", transcriptReady: "Recording",
+    mediaAssignments: "Assignment", highPriorityTasks: "Task", taskAssignments: "Task", appointments: "Appointment", transcriptReady: "Recording",
     readyForReview: "Stage", distributionAssignments: "Channel", distributionApproval: "Channel", distributionFailures: "Channel",
     publishingFailures: "What failed", frontPageFailures: "Problem", reviewRouting: "Problem"
   };
@@ -204,7 +209,7 @@ function emailDetails(facts: NotificationFacts): EmailDetail[] {
   if (label && facts.detail) details.push({ label, value: facts.detail });
   if (facts.reminder) details.push({ label: facts.reminder.type === "appointment" ? "Starts" : "Due", value: facts.reminder.when.replace(/^./, (letter) => letter.toUpperCase()) });
   const actorLabel: Partial<Record<NotificationKind, string>> = {
-    storyAssignments: "Assigned by", storyReturned: "Editor", mediaAssignments: "Assigned by", highPriorityTasks: "Assigned by",
+    storyAssignments: "Assigned by", storyReturned: "Editor", mediaAssignments: "Assigned by", highPriorityTasks: "Assigned by", taskAssignments: "Assigned by",
     appointments: "Assigned by", distributionAssignments: "Assigned by", distributionApproval: "Asked by"
   };
   if (facts.actor && !facts.reminder && actorLabel[facts.kind]) details.push({ label: actorLabel[facts.kind]!, value: facts.actor });
@@ -257,3 +262,36 @@ export function relativeTime(iso: string, now = Date.now()): string {
   if (seconds < 86_400) return `${Math.floor(seconds / 3600)} h ago`;
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(iso));
 }
+
+/* ------------------------------------------------------------ where it opens */
+
+/** A Story notification's tab (and transcript or distribution), as the Story screen's legacy query. */
+export function notificationTab(data: unknown): string {
+  const record = (data && typeof data === "object" ? data : {}) as { tab?: unknown; transcriptId?: unknown; distribution?: unknown };
+  if (record.tab !== "reporting" && record.tab !== "publish" && record.tab !== "history") return "";
+  const transcript = Number(record.transcriptId);
+  const distribution = Number(record.distribution);
+  return `?tab=${record.tab}${Number.isSafeInteger(transcript) && transcript > 0 ? `&transcript=${transcript}` : ""}${Number.isSafeInteger(distribution) && distribution > 0 ? `&distribution=${distribution}` : ""}`;
+}
+
+export const NOTIFICATION_LANDING: Partial<Record<NotificationKind, string>> = {
+  frontPageFailures: "/front-page",
+  distributionAssignments: "/distribution",
+  distributionApproval: "/distribution",
+  distributionFailures: "/distribution",
+  taskAssignments: "/assignments",
+  highPriorityTasks: "/assignments"
+};
+
+/**
+ * Where a notification opens, below the admin route: its Story (and tab) when
+ * it has one; otherwise a task opens in Assignments, and other kinds go to
+ * their desk. Null when there is nowhere better than Home.
+ */
+export function notificationPath(kind: NotificationKind, storyId: number | string | null, data: unknown): string | null {
+  if (storyId !== null) return `/collections/stories/${storyId}${notificationTab(data)}`;
+  const task = Number((data && typeof data === "object" ? data as { taskId?: unknown } : {}).taskId);
+  if ((kind === "taskAssignments" || kind === "highPriorityTasks") && Number.isSafeInteger(task) && task > 0) return `/assignments?item=task-${task}`;
+  return NOTIFICATION_LANDING[kind] ?? null;
+}
+

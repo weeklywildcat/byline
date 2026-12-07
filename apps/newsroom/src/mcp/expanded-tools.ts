@@ -22,6 +22,8 @@ import { updateMedia } from "../newsroom/media-library";
 import { createReportingNote, updateReportingNote, deleteReportingMaterial } from "../reporting/capture";
 import { drizzleFor } from "../publication-media/state";
 import { planFor, storyResources, type ScreenContext } from "../newsroom/screen-models";
+import { assignmentsPayload } from "../assignments/server";
+import { ASSIGNMENT_VIEWS, ASSIGNMENT_KINDS, compareAssignments, inView, type Clock } from "../assignments/model";
 import { validResourceUrl } from "../collections/StoryPlans";
 import { draftRevision, editableStory, lockDraft, requireManager, taskView, appointmentView, productionView, workRecord } from "./editorial";
 import { MCP_MANAGE_SCOPE, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, type AdvancedScope } from "./config";
@@ -60,6 +62,20 @@ export function registerExpandedTools(server: McpServer, access: McpAccess, resu
     if (!discoverable(name, access) || !access.write || required.some((scope) => !hasCapability(access, scope))) return;
     server.registerTool(name, { description, inputSchema: inputSchema as z.ZodObject, annotations: writeAnnotations, _meta: toolMetadata(true, required, name) }, (input) => result((ctx) => mutate(ctx, access, name, input as z.output<S> & { requestId: string }, () => run(ctx, input as z.output<S>), capability)));
   };
+  // The Assignments read model (docs/newsroom-coordination.md): the same rows, views and access as the desk.
+  read("assignments_list", "List the caller's view of newsroom assignments (stories, tasks, reporting, media, reviews, distribution) by Assignments view: mine, all, unassigned, overdue, week (due within 7 days), blocked, review (awaiting review), completed.", z.strictObject({ view: z.enum(ASSIGNMENT_VIEWS).default("mine"), kind: z.enum(ASSIGNMENT_KINDS).optional(), assigneeId: id.optional(), limit: z.number().int().min(1).max(50).default(25) }), async (ctx, i) => {
+    const desk = await assignmentsPayload(ctx);
+    const clock: Clock = { now: new Date(desk.generatedAt), timeZone: desk.timezone };
+    const rows = desk.assignments
+      .filter((row) => inView(row, i.view, desk.viewer.id, clock) && (!i.kind || row.kind === i.kind) && (!i.assigneeId || row.assignees.some((person) => person.id === i.assigneeId)))
+      .sort((a, b) => compareAssignments(a, b, clock));
+    return {
+      view: i.view,
+      total: rows.length,
+      assignments: rows.slice(0, i.limit).map((row) => ({ id: row.id, kind: row.kind, type: row.typeLabel, title: row.title, state: row.state, status: row.statusLabel, due: row.due, priority: row.priority, blockedReason: row.blockedReason, assignees: row.assignees.map((person) => ({ id: person.id, name: person.name })), acknowledgedIds: row.acknowledgedIds, storyId: row.story?.id ?? null, projects: row.projects, section: row.section, path: row.path })),
+      incomplete: desk.errors.length > 0
+    };
+  });
   read("tasks_list", "List accessible tasks with pagination and optional story, collection, assignee or completion filter.", z.strictObject({ ...list, storyId: id.optional(), collectionId: id.optional(), assigneeId: id.optional(), state: z.enum(["open", "completed"]).optional() }), async (ctx, i) => {
     const and: Where[] = [];
     if (i.storyId) and.push({ story: { equals: i.storyId } });
