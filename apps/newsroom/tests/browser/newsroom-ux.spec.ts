@@ -246,7 +246,7 @@ test("primary navigation adapts to the viewport and follows guarded newsroom rou
   await create.click();
   const chooser = page.getByRole("dialog", { name: "Create", exact: true });
   await expect(chooser).toBeVisible();
-  await expect(chooser.getByRole("button", { name: "New collection" })).toBeVisible();
+  await expect(chooser.getByRole("button", { name: "New project" })).toBeVisible();
   await chooser.getByRole("button", { name: "New story" }).click();
   const storyForm = page.getByRole("dialog", { name: "New story", exact: true });
   await storyForm.getByLabel("What's the story?").fill("Story created from the phone header");

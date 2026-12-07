@@ -64,7 +64,7 @@ export function CollectionsScreen({
     onSuccess: (saved) => {
       void refresh();
       onNavigate({ ...COLLECTIONS_INDEX, collectionId: saved.id });
-      toast.success("Collection duplicated. Add the reporting this new effort needs.");
+      toast.success("Project duplicated. Add the reporting this new effort needs.");
     },
     onError: (e) => toast.error(describeEditorialError(e)),
   });

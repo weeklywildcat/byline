@@ -99,7 +99,7 @@ export function StoryCollectionContext({
         }`}
         role="status"
       >
-        Loading Collections…
+        Loading Projects…
       </p>
     );
   if (context.isError || collections.isError)
@@ -130,7 +130,7 @@ export function StoryCollectionContext({
   const interviewPicker =
     !compact || data.canManage ? (
       <EntityPicker
-        label="Add from Collection"
+        label="Add from Project"
         items={interviews}
         selected={data.interviews}
         itemLabel={(i) => i.interviewee}
@@ -156,10 +156,10 @@ export function StoryCollectionContext({
             : "flex flex-col gap-3"
         }
       >
-        <h3 className="text-sm font-semibold">Collections</h3>
+        <h3 className="text-sm font-semibold">Projects</h3>
         {!compact || data.canManage ? (
           <EntityPicker
-            label="Story collections"
+            label="Story projects"
             items={options}
             selected={data.collections}
             itemLabel={(c) => c.name}
@@ -253,7 +253,7 @@ export function StoryCollectionContext({
     </div>
   );
   if (!compact)
-    return <section aria-label="Story Collections">{details}</section>;
+    return <section aria-label="Story Projects">{details}</section>;
   const summary = [
     data.interviews.length
       ? `${data.interviews.length} shared interview${
@@ -273,7 +273,7 @@ export function StoryCollectionContext({
       <Separator />
       <Collapsible
         key={storyId}
-        render={<section aria-label="Story Collections" />}
+        render={<section aria-label="Story Projects" />}
         className="py-3"
       >
         <h3>
@@ -284,7 +284,7 @@ export function StoryCollectionContext({
               </span>
               <span className="truncate text-xs font-normal text-muted-foreground">
                 {data.collections.map((c) => c.name).join(", ") ||
-                  "No linked collections"}
+                  "No linked projects"}
               </span>
               {summary ? (
                 <span className="text-xs font-normal text-muted-foreground">

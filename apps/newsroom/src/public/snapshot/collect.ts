@@ -132,7 +132,7 @@ export async function collectPublicSnapshot(payload: Payload, options: { revisio
     if (row.contentFormat !== "legacy-html") for (const mediaId of collectMediaIds(row.body)) mediaRef(Number(mediaId), `the body of Story ${row.id}`, "any");
   }
   for (const person of people) mediaRef(person.portrait, `the portrait of Person ${person.id}`, "image");
-  for (const collection of collections) mediaRef(collection.artwork, `the artwork of Collection ${collection.id}`, "image");
+  for (const collection of collections) mediaRef(collection.artwork, `the artwork of Project ${collection.id}`, "image");
   const updatesByStory = new Map<number, typeof liveUpdates>();
   for (const row of liveUpdates) {
     const storyId = id(row.story);

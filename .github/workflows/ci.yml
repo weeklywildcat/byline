@@ -135,6 +135,13 @@ jobs:
       - name: Install Chromium for Payload snapshot parity
         run: npx playwright install --with-deps chromium
 
+      - name: Verify Chromebook notice and normal newsroom sign-in
+        env:
+          BYLINE_LOGIN_TEST_DATABASE_URL: postgres://byline:byline@localhost:5432/byline_newsroom_test_login
+        run: |
+          PGPASSWORD=byline psql -h localhost -U byline -d postgres -c "CREATE DATABASE byline_newsroom_test_login"
+          npm run test:login:browser --workspace @byline/newsroom -- --grep "Chromebook privacy|the staff entrance opens Byline Home"
+
       - name: Verify Payload snapshot acquisition, media, and static export
         env:
           DATABASE_URL: postgres://byline:byline@localhost:5432/byline_newsroom_migrations

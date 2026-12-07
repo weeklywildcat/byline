@@ -37,6 +37,8 @@ import { ReviewComments, ReviewRuns, ReviewWorkflows } from "./collections/Revie
 import { addPresenceSessionsTable } from "./db/presence-sessions";
 import { addPublicationStateTable } from "./db/publication-state";
 import { Events } from "./collections/Events";
+import { CalendarFeeds, EventPlans } from "./collections/EventPlans";
+import { Meetings } from "./collections/Meetings";
 import { ReportingFiles, ReportingNotes, ReportingTranscripts, TranscriptSelections } from "./collections/Reporting";
 import { reportingEndpoints } from "./reporting/endpoints";
 import { fieldEndpoints } from "./field/endpoints";
@@ -58,7 +60,7 @@ import { COLLECTIONS_VIEW_PATH, REVIEW_WORKFLOWS_PATH } from "./domain/navigatio
 import { preparePublicationMediaTask } from "./publication-media/task";
 import { DataDatasets, DataProjects, DataRecords } from "./data/collections";
 import { dataEndpoints } from "./data/endpoints";
-import { DATA_PATH, POLLS_PATH } from "./domain/navigation";
+import { ASSIGNMENTS_PATH, DATA_PATH, POLLS_PATH } from "./domain/navigation";
 import { PollLocations, PollSurveys, PollVersions } from "./polls/collections";
 import { addPollTables } from "./polls/db";
 import { addMcpTables } from "./mcp/db";
@@ -109,6 +111,9 @@ const collections: CollectionConfig[] = [
   Redirects,
   Pages,
   Events,
+  EventPlans,
+  Meetings,
+  CalendarFeeds,
   LiveUpdates,
   Tasks,
   Sources,
@@ -221,7 +226,7 @@ export default buildConfig({
         media: { Component: "/components/BylineMedia#BylineMedia", path: "/media", meta: { title: "Media" } },
         // Byline Collections: reporting projects, served at exactly /admin/collections by app/(payload)/admin/collections/page.tsx
         // (Payload refuses a custom view there); Payload's raw /collections/<slug> screens are untouched.
-        collections: { Component: "/components/BylineCollections#BylineCollections", path: COLLECTIONS_VIEW_PATH, exact: true, meta: { title: "Collections" } },
+        collections: { Component: "/components/BylineCollections#BylineCollections", path: COLLECTIONS_VIEW_PATH, exact: true, meta: { title: "Projects" } },
         people: { Component: "/components/BylinePeople#BylinePeople", path: "/people", exact: true, meta: { title: "People" } },
         // Byline Data: Datasets (the facts) and Projects (what readers see). Raw Data collections stay administrator fallback.
         data: { Component: "/components/BylineData#BylineData", path: DATA_PATH, exact: true, meta: { title: "Data" } },
@@ -240,6 +245,8 @@ export default buildConfig({
         // Analytics: publication-wide audience reporting for editors (Google Analytics, docs/google-analytics.md).
         analytics: { Component: "/components/BylineAnalytics#BylineAnalytics", path: "/analytics", exact: true, meta: { title: "Analytics" } },
         distribution: { Component: "/components/BylineDistribution#BylineDistribution", path: "/distribution", exact: true, meta: { title: "Distribution" } },
+        // Assignments: every assigned piece of work, read from the records that own it (docs/newsroom-coordination.md).
+        assignments: { Component: "/components/BylineAssignments#BylineAssignments", path: ASSIGNMENTS_PATH, exact: true, meta: { title: "Assignments" } },
         // Administrators only: the entry to Payload's raw collection screens.
         system: { Component: "/components/SystemAdministration#SystemAdministration", path: "/system", meta: { title: "System administration" } }
       }
