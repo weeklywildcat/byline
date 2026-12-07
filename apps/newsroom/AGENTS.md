@@ -73,6 +73,11 @@ The private Byline newsroom uses Payload, Next.js, and PostgreSQL. The public si
   membership; interviews/resources are shared records and work uses `tasks`.
   Collection membership grants no Story access. Use `access/collection-context.ts`
   for decisions; contacts and tasks retain their narrower access.
+- **Meetings** (`meetings`, `src/meetings/`) live on the Calendar
+  (`?meeting=`), with no navigation item of their own. The agenda is read live
+  as the reader and never stored; action items are `tasks` with `meeting` set,
+  never a separate record. Decisions reuse `appendDecisions`; notes saves send
+  `expectedUpdatedAt`. Keep meetings out of public projections.
 - **Assignments** (`/admin/assignments`,
   [docs/newsroom-coordination.md](../../docs/newsroom-coordination.md)) is a
   read model over stories, tasks, appointments, interviews, production,

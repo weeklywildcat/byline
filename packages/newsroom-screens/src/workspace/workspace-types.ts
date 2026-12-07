@@ -203,6 +203,8 @@ export type SchedulePlannedEvent = {
 };
 
 /** Distribution work with a date: scheduled, or else planned. */
+/** A newsroom meeting (titles and times; notes stay in the meeting). */
+export type ScheduleMeeting = { id: number; title: string; startAt: string; endAt: string | null; status: "scheduled" | "held" | "cancelled"; attendeeIds: number[] };
 export type ScheduleDistribution = { id: number; storyId: number; storyTitle: string; destination: string; state: string; at: string; scheduled: boolean; owner: PlanningPerson | null };
 
 export type ScheduleResponse = {
@@ -216,6 +218,7 @@ export type ScheduleResponse = {
   /** Optional so older hosts (and Home) keep working without them. */
   plannedEvents?: SchedulePlannedEvent[];
   distribution?: ScheduleDistribution[];
+  meetings?: ScheduleMeeting[];
 };
 
 /** The slice of an appointment Home receives for the signed-in user. */

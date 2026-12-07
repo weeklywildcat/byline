@@ -1,4 +1,4 @@
-import type { ScheduleAppointment, ScheduleDistribution, ScheduleMediaDeadline, SchedulePlannedEvent, ScheduleResponse, ScheduleTaskDeadline } from "@byline/newsroom-screens/workspace/workspace-types";
+import type { ScheduleAppointment, ScheduleDistribution, ScheduleMediaDeadline, ScheduleMeeting, SchedulePlannedEvent, ScheduleResponse, ScheduleTaskDeadline } from "@byline/newsroom-screens/workspace/workspace-types";
 import { APIError, type Where } from "payload";
 import { inIds } from "../access/story-context";
 import { relationId, relationIds } from "../access/user";
@@ -7,6 +7,7 @@ import { dateOnly, TimingError } from "../domain/schedule";
 import type { Appointment, CollectionInterview, DistributionItem, ProductionAssignment, Task } from "../payload-types";
 import { DESTINATIONS, type DestinationKind } from "../distribution/destinations";
 import { plannedEvents } from "../forward-planning/server";
+import { meetingsInRange } from "../meetings/server";
 import type { PlannedEvent } from "../forward-planning/model";
 import { collectionNames } from "./collections";
 import { collectionStoryIds } from "./planning";
@@ -169,7 +170,7 @@ export async function scheduleResponse(ctx: ScreenContext, query: ScheduleQuery)
   const taskScope: Where[] = collectionId ? [{ or: [...scope, { collection: { equals: collectionId } }] }] : [];
   const interviewScope: Where[] = collectionId ? [{ collection: { equals: collectionId } }] : [];
 
-  const [people, exact, waiting, production, tasks, interviews, waitingInterviews, planned, distribution] = await Promise.all([
+  const [people, exact, waiting, production, tasks, interviews, waitingInterviews, planned, distribution, meetings] = await Promise.all([
     loadPeople(ctx),
     ctx.req.payload.find({
       collection: "appointments",
@@ -227,7 +228,9 @@ export async function scheduleResponse(ctx: ScreenContext, query: ScheduleQuery)
       select: { story: true, destination: true, state: true, owner: true, plannedFor: true, scheduledFor: true },
       ...asUser(ctx),
       pagination: false
-    })
+    }),
+    // Newsroom meetings: titles and times only. A Project's Calendar has none.
+    collectionId ? Promise.resolve([]) : meetingsInRange(ctx, start, end)
   ]);
 
   const appointments = [...exact.docs, ...waiting.docs] as Appointment[];
@@ -259,7 +262,8 @@ export async function scheduleResponse(ctx: ScreenContext, query: ScheduleQuery)
     mediaDeadlines: (production.docs as ProductionAssignment[]).map((row) => mediaDeadline(people, row, titles)).sort(byThenId((item) => item.dueAt)),
     taskDeadlines: (tasks.docs as Task[]).map((row) => taskDeadline(people, row, titles, collections)).sort(byThenId((item) => item.dueAt)),
     plannedEvents: planned.map(schedulePlanned),
-    distribution: (distribution.docs as DistributionItem[]).flatMap((row) => scheduleDistribution(people, row, titles))
+    distribution: (distribution.docs as DistributionItem[]).flatMap((row) => scheduleDistribution(people, row, titles)),
+    meetings: meetings.map((row): ScheduleMeeting => ({ id: row.id, title: row.title, startAt: row.startAt, endAt: row.endAt, status: row.status, attendeeIds: row.attendees.map((person) => person.id) }))
   };
 }
 

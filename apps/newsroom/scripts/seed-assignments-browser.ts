@@ -1,6 +1,6 @@
 /**
  * Throwaway local fixture for browser-testing Assignments, Home's newsroom
- * block, Projects, and forward planning on the Calendar (docs/newsroom-coordination.md). Refuses any database not named
+ * block, Projects, Meetings, and forward planning on the Calendar (docs/newsroom-coordination.md). Refuses any database not named
  * byline_newsroom_test_assignments_browser*.
  *
  *   DATABASE_URL=postgres://localhost:5432/byline_newsroom_test_assignments_browser npx tsx scripts/seed-assignments-browser.ts
@@ -80,6 +80,12 @@ try {
     { label: "Applications close", day: day(10) }
   ], decisions: [{ text: "Hold the info session in the gym, not the library.", decidedBy: editor.id, decidedAt: at(-160) }] }, ...system } as never)).id;
   await payload.create({ collection: "tasks", data: { collection: recruitment, title: "Print 40 posters", assignees: [caroline.id], due: at(20), createdBy: editor.id }, ...system } as never);
+  // Meetings: a weekly budget series, last week's held meeting with an open action item that carries forward.
+  const meetingAt = (days: number, hour: number) => { const at = new Date(Date.now() + days * 86_400_000); at.setHours(hour, 0, 0, 0); return at.toISOString(); };
+  const lastBudget = (await payload.create({ collection: "meetings", data: { title: "Weekly budget", series: "weekly-budget", startAt: meetingAt(-6, 15), endAt: meetingAt(-6, 16), location: "Room 214", status: "held", attendees: [editor.id, caroline.id, jeremy.id], notes: "Front: cafeteria prices. Sports brief holds a week.", decisions: [{ text: "Lead with the cafeteria prices story.", decidedBy: editor.id, decidedAt: at(-140) }], createdBy: editor.id }, ...system } as never)).id;
+  await payload.create({ collection: "tasks", data: { meeting: lastBudget, title: "Get the cafeteria price list", assignees: [caroline.id], due: at(30), createdBy: editor.id }, ...system } as never);
+  await payload.create({ collection: "tasks", data: { meeting: lastBudget, title: "Confirm the sports brief slot", assignees: [jeremy.id], state: "completed", createdBy: editor.id }, ...system } as never);
+  await payload.create({ collection: "meetings", data: { title: "Weekly budget", series: "weekly-budget", startAt: meetingAt(1, 15), endAt: meetingAt(1, 16), location: "Room 214", status: "scheduled", attendees: [editor.id, caroline.id, jeremy.id], createdBy: editor.id }, ...system } as never);
   // Forward planning: school events in every state a plan can be in.
   const localAt = (days: number, hour: number) => { const at = new Date(Date.now() + days * 86_400_000); at.setHours(hour, 0, 0, 0); return at.toISOString(); };
   const event = async (title: string, days: number, hour: number, extra: Record<string, unknown> = {}) =>

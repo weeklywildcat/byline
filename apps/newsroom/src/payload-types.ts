@@ -87,6 +87,7 @@ export interface Config {
     pages: Page;
     events: Event;
     'event-plans': EventPlan;
+    meetings: Meeting;
     'calendar-feeds': CalendarFeed;
     'live-updates': LiveUpdate;
     tasks: Task;
@@ -152,6 +153,7 @@ export interface Config {
     pages: PagesSelect<false> | PagesSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
     'event-plans': EventPlansSelect<false> | EventPlansSelect<true>;
+    meetings: MeetingsSelect<false> | MeetingsSelect<true>;
     'calendar-feeds': CalendarFeedsSelect<false> | CalendarFeedsSelect<true>;
     'live-updates': LiveUpdatesSelect<false> | LiveUpdatesSelect<true>;
     tasks: TasksSelect<false> | TasksSelect<true>;
@@ -1080,6 +1082,44 @@ export interface EventPlan {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "meetings".
+ */
+export interface Meeting {
+  id: number;
+  title: string;
+  startAt: string;
+  endAt?: string | null;
+  /**
+   * Meetings with the same series ("weekly-budget") carry open action items forward.
+   */
+  series?: string | null;
+  location?: string | null;
+  status: 'scheduled' | 'held' | 'cancelled';
+  attendees?: (number | User)[] | null;
+  /**
+   * Newsroom-only. Attendees and editors keep them.
+   */
+  notes?: string | null;
+  /**
+   * Append-only. Earlier decisions can't be edited or removed.
+   */
+  decisions?:
+    | {
+        text: string;
+        decidedBy?: (number | null) | User;
+        /**
+         * Set by the server.
+         */
+        decidedAt?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  createdBy?: (number | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "calendar-feeds".
  */
 export interface CalendarFeed {
@@ -1136,6 +1176,7 @@ export interface Task {
   id: number;
   story?: (number | null) | Story;
   collection?: (number | null) | Collection;
+  meeting?: (number | null) | Meeting;
   title: string;
   assignees?: (number | User)[] | null;
   due?: string | null;
@@ -2040,6 +2081,10 @@ export interface PayloadLockedDocument {
         value: number | Event;
       } | null)
     | ({
+        relationTo: 'meetings';
+        value: number | Meeting;
+      } | null)
+    | ({
         relationTo: 'live-updates';
         value: number | LiveUpdate;
       } | null)
@@ -2583,6 +2628,31 @@ export interface EventPlansSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "meetings_select".
+ */
+export interface MeetingsSelect<T extends boolean = true> {
+  title?: T;
+  startAt?: T;
+  endAt?: T;
+  series?: T;
+  location?: T;
+  status?: T;
+  attendees?: T;
+  notes?: T;
+  decisions?:
+    | T
+    | {
+        text?: T;
+        decidedBy?: T;
+        decidedAt?: T;
+        id?: T;
+      };
+  createdBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "calendar-feeds_select".
  */
 export interface CalendarFeedsSelect<T extends boolean = true> {
@@ -2618,6 +2688,7 @@ export interface LiveUpdatesSelect<T extends boolean = true> {
 export interface TasksSelect<T extends boolean = true> {
   story?: T;
   collection?: T;
+  meeting?: T;
   title?: T;
   assignees?: T;
   due?: T;

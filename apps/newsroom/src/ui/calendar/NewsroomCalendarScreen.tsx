@@ -16,7 +16,7 @@ import { Button } from "@byline/newsroom-ui/ui/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarPlus, Rss } from "lucide-react";
+import { CalendarPlus, Rss, Users } from "lucide-react";
 import { useCollectionsWorkspace } from "../collections/CollectionsWorkspaceShell";
 import { createPayloadHomeFetchers } from "../home/payload-fetchers";
 import { atLeast } from "../../access/user";
@@ -32,6 +32,8 @@ import { CalendarFeedDialog } from "./CalendarFeedDialog";
 import { ComingUp } from "./ComingUp";
 import { EventPlanSheet } from "./EventPlanSheet";
 import { forwardPlanningApi, forwardPlanningKey } from "./forward-planning-api";
+import { MeetingSheet } from "./MeetingSheet";
+import { meetingsApi } from "./meetings-api";
 
 type Fetchers = ReturnType<typeof createPayloadHomeFetchers> & ReturnType<typeof createPayloadPlanningFetchers>;
 
@@ -102,10 +104,14 @@ function CalendarBody({ fetchers, currentUserId, admin }: { fetchers: Fetchers; 
   // Forward planning: `?plan=event-12 | plan-4 | new` opens an event and its coverage plan beside the calendar.
   const planningApi = useMemo(() => forwardPlanningApi(api), [api]);
   const planKey = params?.get("plan") ?? null;
-  const calendarHref = useCallback((plan?: string) => {
+  // Meetings: `?meeting=12 | new` opens one beside the calendar, with its live agenda.
+  const meetingApi = useMemo(() => meetingsApi(api), [api]);
+  const meetingParam = params?.get("meeting") ?? null;
+  const calendarHref = useCallback((plan?: string, meeting?: string) => {
     const query = new URLSearchParams();
     if (collectionId) query.set("collectionId", String(collectionId));
     if (plan) query.set("plan", plan);
+    if (meeting) query.set("meeting", meeting);
     const text = query.toString();
     return `${admin}/calendar${text ? `?${text}` : ""}`;
   }, [admin, collectionId]);
@@ -115,6 +121,7 @@ function CalendarBody({ fetchers, currentUserId, admin }: { fetchers: Fetchers; 
 
   const links = useMemo<CalendarLinks>(() => ({
     plan: (key) => calendarHref(key),
+    meeting: (id) => calendarHref(undefined, String(id)),
     // The Story screen opens Plan at the appointment when `appointment=` is present.
     story: (storyId, appointmentId) => `${admin}/collections/stories/${storyId}${appointmentId ? `?appointment=${encodeURIComponent(appointmentId)}` : ""}`,
     // A shared interview opens in its Collection's Reporting; a Collection task in its Tasks.
@@ -135,6 +142,7 @@ function CalendarBody({ fetchers, currentUserId, admin }: { fetchers: Fetchers; 
         </div>
       ) : null}
       <div className="flex flex-wrap items-center justify-end gap-2" data-calendar-planning-actions="">
+        {isEditor && !collectionId ? <Button variant="outline" onClick={() => navigate(calendarHref(undefined, "new"))}><Users data-icon="inline-start" aria-hidden="true" />Schedule meeting</Button> : null}
         {forward.data?.canPlan ? <Button variant="outline" onClick={() => navigate(calendarHref("new"))}><CalendarPlus data-icon="inline-start" aria-hidden="true" />Add private event</Button> : null}
         <Button variant="outline" onClick={() => setFeedOpen(true)}><Rss data-icon="inline-start" aria-hidden="true" />Subscribe</Button>
       </div>
@@ -160,6 +168,16 @@ function CalendarBody({ fetchers, currentUserId, admin }: { fetchers: Fetchers; 
         stories={planStories}
         admin={admin}
         onOpenKey={(key) => navigate(calendarHref(key))}
+        onClose={() => navigate(calendarHref())}
+      />
+      <MeetingSheet
+        meetingParam={meetingParam}
+        api={meetingApi}
+        timeZone={timezone}
+        admin={admin}
+        me={currentUserId}
+        people={forward.data?.people ?? []}
+        onOpen={(id) => navigate(calendarHref(undefined, String(id)))}
         onClose={() => navigate(calendarHref())}
       />
       <CalendarFeedDialog api={planningApi} open={feedOpen} onOpenChange={setFeedOpen} />
