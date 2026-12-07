@@ -101,7 +101,7 @@ export function CollectionWorkspace({
       <div className="flex flex-col gap-3">
         {switcher}
         <InlineAlert onAction={() => void detail.refetch()}>
-          {describeEditorialError(detail.error, "The Collection could not be loaded.")}
+          {describeEditorialError(detail.error, "The Project could not be loaded.")}
         </InlineAlert>
       </div>
     );
@@ -147,7 +147,7 @@ export function CollectionWorkspace({
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
-              <BreadcrumbLink render={<button type="button" onClick={() => guard(onBack)} />}>Collections</BreadcrumbLink>
+              <BreadcrumbLink render={<button type="button" onClick={() => guard(onBack)} />}>Projects</BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator />
             <BreadcrumbItem>
@@ -163,7 +163,7 @@ export function CollectionWorkspace({
         actions={
           <>
             <Choice
-              label="Collection status"
+              label="Project status"
               value={c.status}
               options={
                 c.canArchive ?? c.canEdit
@@ -210,7 +210,7 @@ export function CollectionWorkspace({
         }
       />
       <Tabs value={tab} onValueChange={(next) => go({ tab: next as CollectionTab })} className="min-w-0 gap-5">
-        <TabsList variant="line" aria-label="Collection workspace" className="max-w-full justify-start overflow-x-auto">
+        <TabsList variant="line" aria-label="Project workspace" className="max-w-full justify-start overflow-x-auto">
           {tabs.map((name) => (
             <TabsTrigger key={name} value={name} className="min-h-10 px-3 pointer-coarse:min-h-11">
               {collectionTabs[name]}
@@ -249,12 +249,12 @@ export function CollectionWorkspace({
           <CollectionReporting detail={data} timezone={timezone} heading={heading} onOpenInterview={openInterview} />
         </TabsContent>
         <TabsContent value="tasks">
-          {heading("Collection tasks", "task")}
+          {heading("Project tasks", "task")}
           <CollectionTasks detail={data} people={people} timezone={timezone} refresh={() => actions.refresh({ tasks: true, schedule: true })} />
           {data.storyTasks?.length ? (
             <section className="mt-8" aria-labelledby="collection-story-tasks">
               <h2 id="collection-story-tasks" className="mb-1 text-base font-semibold">Story tasks</h2>
-              <p className="mb-3 text-sm text-muted-foreground">Open work on this Collection’s stories, labelled with its story. It is managed in each story.</p>
+              <p className="mb-3 text-sm text-muted-foreground">Open work on this Project’s stories, labelled with its story. It is managed in each story.</p>
               <CollectionTasks detail={{ ...data, tasks: data.storyTasks }} people={people} timezone={timezone} refresh={() => actions.refresh({ tasks: true, schedule: true })} storyLabels />
             </section>
           ) : null}
@@ -330,7 +330,7 @@ export function CollectionWorkspace({
       ) : null}
       {route.interviewId && !interview ? (
         <InlineAlert onAction={() => onNavigate({ ...route, interviewId: null }, { replace: true })} actionLabel="Back to Reporting">
-          That interview is no longer in this Collection.
+          That interview is no longer in this Project.
         </InlineAlert>
       ) : null}
     </div>
@@ -354,7 +354,7 @@ export function upcomingWork(
   return [
     ...data.interviews
       .filter((i) => i.scheduledAt && !["completed", "cancelled"].includes(i.status))
-      .map((i) => ({ id: `i${i.id}`, title: i.interviewee, date: i.scheduledAt, label: "Collection interview", open: () => open.interview(i.id) })),
+      .map((i) => ({ id: `i${i.id}`, title: i.interviewee, date: i.scheduledAt, label: "Project interview", open: () => open.interview(i.id) })),
     ...(data.appointments || [])
       .filter((a) => a.startAt && !["completed", "cancelled"].includes(a.status))
       .map((a) => ({ id: `a${a.id}`, title: a.title, date: a.startAt!, label: `Story appointment · ${a.storyTitle}`, open: () => open.appointment(a.storyId, a.id) })),
@@ -363,7 +363,7 @@ export function upcomingWork(
       .map((s) => ({ id: `s${s.id}`, title: s.title, date: s.deadline!, label: "Story deadline", open: () => open.story(s.id) })),
     ...data.tasks
       .filter((t) => t.state === "open" && t.dueAt)
-      .map((t) => ({ id: `t${t.id}`, title: t.title, date: t.dueAt!, label: "Collection task due", open: open.tasks })),
+      .map((t) => ({ id: `t${t.id}`, title: t.title, date: t.dueAt!, label: "Project task due", open: open.tasks })),
   ]
     .filter((e) => siteDay(e.date, timezone) >= today)
     .sort((a, b) => siteDay(a.date, timezone).localeCompare(siteDay(b.date, timezone)) || a.date.localeCompare(b.date) || a.id.localeCompare(b.id))

@@ -56,7 +56,7 @@ export function CollectionSwitcherContent({ variant = "sidebar", title, descript
     <div className="flex h-full min-h-0 w-full flex-col" data-byline-collection-switcher={variant}>
       <SidebarHeader className={cn("gap-3 border-b border-sidebar-border p-4", variant === "sheet" && "pr-12")}>
         <div className="flex w-full items-center justify-between gap-2">
-          {title ?? <div className="text-base font-medium text-foreground">Collections</div>}
+          {title ?? <div className="text-base font-medium text-foreground">Projects</div>}
           <a
             href={href({ collectionId: null, tab: "overview", interviewId: null })}
             className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-mr-2 text-muted-foreground")}
@@ -67,14 +67,14 @@ export function CollectionSwitcherContent({ variant = "sidebar", title, descript
               navigate({ collectionId: null, tab: "overview", interviewId: null });
             }}
           >
-            All collections
+            All projects
             <ArrowRight data-icon="inline-end" aria-hidden="true" />
           </a>
         </div>
         {description}
-        <SidebarInput type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search collections..." aria-label="Search collections" autoComplete="off" />
+        <SidebarInput type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search projects..." aria-label="Search projects" autoComplete="off" />
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="w-full justify-between bg-background font-normal" aria-label={`Collection view: ${label}`} disabled={view === null} />}>
+          <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="w-full justify-between bg-background font-normal" aria-label={`Project view: ${label}`} disabled={view === null} />}>
             <span className="truncate">{label}</span>
             <ChevronDown data-icon="inline-end" aria-hidden="true" />
           </DropdownMenuTrigger>
@@ -116,13 +116,13 @@ function SwitcherResults({ view, label, onNavigate, scroller, variant }: { view:
   }, [loaded, collectionId, scroller, scrollTops, variant]);
 
   if (list.isPending && !list.data) return <SwitcherSkeleton />;
-  if (list.isError && !list.data) return <div className="p-4"><InlineAlert onAction={() => void list.refetch()}>{describeEditorialError(list.error, "Collections are unavailable right now.")}</InlineAlert></div>;
-  const empty = query ? `No ${label.toLowerCase()} collections match “${query}”.` : `No ${label.toLowerCase()} collections.`;
+  if (list.isError && !list.data) return <div className="p-4"><InlineAlert onAction={() => void list.refetch()}>{describeEditorialError(list.error, "Projects are unavailable right now.")}</InlineAlert></div>;
+  const empty = query ? `No ${label.toLowerCase()} projects match “${query}”.` : `No ${label.toLowerCase()} projects.`;
   return (
     <>
       {pinned ? (
         <SidebarGroup className="px-2 py-2">
-          <SidebarGroupLabel>Current collection</SidebarGroupLabel>
+          <SidebarGroupLabel>Current project</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               <SwitcherRow collection={pinned} current onNavigate={onNavigate} />
@@ -131,10 +131,10 @@ function SwitcherResults({ view, label, onNavigate, scroller, variant }: { view:
         </SidebarGroup>
       ) : null}
       <SidebarGroup className={cn("px-2 py-2", pinned && "border-t border-sidebar-border")}>
-        <SidebarGroupLabel>{`${label} collections`}</SidebarGroupLabel>
+        <SidebarGroupLabel>{`${label} projects`}</SidebarGroupLabel>
         <SidebarGroupContent>
           {rows.length ? (
-            <SidebarMenu aria-label={`${label} collections`}>
+            <SidebarMenu aria-label={`${label} projects`}>
               {rows.map((row) => <SwitcherRow key={row.id} collection={row} current={row.id === collectionId} onNavigate={onNavigate} />)}
             </SidebarMenu>
           ) : (
@@ -142,8 +142,8 @@ function SwitcherResults({ view, label, onNavigate, scroller, variant }: { view:
           )}
         </SidebarGroupContent>
       </SidebarGroup>
-      {list.data && list.data.total > rows.length ? <p className="px-4 pb-3 text-xs text-muted-foreground">Showing {rows.length} of {list.data.total}. Search, or open All collections.</p> : null}
-      <p role="status" aria-live="polite" className="sr-only">{`${rows.length} ${rows.length === 1 ? "collection" : "collections"} in ${label}.`}</p>
+      {list.data && list.data.total > rows.length ? <p className="px-4 pb-3 text-xs text-muted-foreground">Showing {rows.length} of {list.data.total}. Search, or open All projects.</p> : null}
+      <p role="status" aria-live="polite" className="sr-only">{`${rows.length} ${rows.length === 1 ? "project" : "projects"} in ${label}.`}</p>
     </>
   );
 }
@@ -190,7 +190,7 @@ function SwitcherRow({ collection, current, onNavigate }: { collection: Collecti
 
 function SwitcherSkeleton() {
   return (
-    <div role="status" aria-label="Loading collections" className="flex flex-col gap-1 p-2">
+    <div role="status" aria-label="Loading projects" className="flex flex-col gap-1 p-2">
       {Array.from({ length: 6 }, (_, index) => <SidebarMenuSkeleton key={index} className="h-12" />)}
     </div>
   );

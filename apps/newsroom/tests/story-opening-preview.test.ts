@@ -19,7 +19,7 @@ describe("Live Preview site navigation", () => {
   const { siteNavigation } = previewPublicationFrom(WEEKLY_WILDCAT_PUBLICATION);
 
   it("lists the configured header sections, never a second list", () => {
-    expect(siteNavigation.sections.map((link) => link.label)).toEqual(["News", "Sports", "Opinion", "Features", "The Prowler"]);
+    expect(siteNavigation.sections.map((link) => link.label)).toEqual(["News", "Sports", "Opinion", "Features"]);
   });
 
   it("points at the public site, because Preview runs on the newsroom's origin", () => {
@@ -27,6 +27,7 @@ describe("Live Preview site navigation", () => {
     expect(siteNavigation.homeHref).toBe(`${origin}/`);
     expect(siteNavigation.searchHref).toBe(`${origin}/search/`);
     expect(siteNavigation.logoUrl).toBe(`${origin}${WEEKLY_WILDCAT_PUBLICATION.branding.masthead.url}`);
+    expect(siteNavigation.location).toBe(WEEKLY_WILDCAT_PUBLICATION.location.display);
     for (const link of [...siteNavigation.sections, ...siteNavigation.secondary]) expect(link.url.startsWith(origin)).toBe(true);
   });
 

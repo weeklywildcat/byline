@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import type { AdminViewServerProps } from "payload";
 import logo from "../../../web/public/brand/weekly-wildcat-wide-logo.svg";
 import { requestUser } from "../access/user";
+import { ChromebookLoginGate } from "../ui/ChromebookPrivacy";
+import { isChromebook } from "./chromebook";
 import "../ui/login.css";
 import { GOOGLE_BUTTON, GOOGLE_CREDENTIAL, GOOGLE_START, googleConfig, newsroomReturnTo } from "./config";
 import { LoginForm } from "./LoginForm";
@@ -19,6 +21,24 @@ export function BylineLogin({ initPageResult: { req }, searchParams }: AdminView
   const google = googleConfig(routes.api);
   const failed = searchParams?.google === "failed";
   const photo = loginPhoto(after);
+  const chromebook = isChromebook(req.headers);
+  const form = (
+    <LoginForm
+      key={failed ? "google-failed" : "login"}
+      google={google && {
+        clientId: google.clientId,
+        href: `${routes.api}${GOOGLE_START}?${new URLSearchParams({ returnTo })}`,
+        domain: google.hostedDomain,
+        challengeUrl: `${routes.api}${GOOGLE_BUTTON}?${new URLSearchParams({ returnTo })}`,
+        credentialUrl: `${routes.api}${GOOGLE_CREDENTIAL}`,
+      }}
+      googleFailed={failed}
+      showPasswordByDefault={chromebook}
+      endpoint={`${routes.api}/${admin.user}/login`}
+      returnTo={returnTo}
+      forgotHref={payload.email.name === "console" ? null : `${routes.admin}${admin.routes.forgot}`}
+    />
+  );
   return (
     <main className="byline-ui-root">
       <div className="byline-login">
@@ -28,20 +48,7 @@ export function BylineLogin({ initPageResult: { req }, searchParams }: AdminView
           <img className="byline-login-logo" src={logo.src} alt="Weekly Wildcat" />
           <h1 id="byline-login-title">Sign in to Byline</h1>
           <p className="byline-login-subtitle">The Weekly Wildcat newsroom</p>
-          <LoginForm
-            key={failed ? "google-failed" : "login"}
-            google={google && {
-              clientId: google.clientId,
-              href: `${routes.api}${GOOGLE_START}?${new URLSearchParams({ returnTo })}`,
-              domain: google.hostedDomain,
-              challengeUrl: `${routes.api}${GOOGLE_BUTTON}?${new URLSearchParams({ returnTo })}`,
-              credentialUrl: `${routes.api}${GOOGLE_CREDENTIAL}`,
-            }}
-            googleFailed={failed}
-            endpoint={`${routes.api}/${admin.user}/login`}
-            returnTo={returnTo}
-            forgotHref={payload.email.name === "console" ? null : `${routes.admin}${admin.routes.forgot}`}
-          />
+          {chromebook ? <ChromebookLoginGate>{form}</ChromebookLoginGate> : form}
         </section>
         {photo && <p className="byline-login-credit">
           Photo by <a href={photo.photographer} target="_blank" rel="noopener noreferrer">{photo.name}</a>

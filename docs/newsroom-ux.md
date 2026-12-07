@@ -22,6 +22,35 @@ invitation. Administrators can set a local fallback password; if left blank at
 creation, Byline uses an unknown random credential until one is set. Disabling
 access never changes the public profile, historical bylines or story history.
 
+### School-issued Chromebooks
+
+Before staff sign in, Byline checks the request's low-entropy
+`Sec-CH-UA-Platform` hint for ChromeOS (falling back to the `CrOS` token
+only when that hint is unavailable or unknown). A Chromebook may be
+personally owned: this is a safety reminder, not enterprise management
+verification. Ordinary websites cannot read Chrome's enterprise enrollment
+or school domain; the [device attributes API](https://developer.chrome.com/docs/extensions/reference/api/enterprise/deviceAttributes)
+requires an enterprise-installed extension. Network membership does not
+establish device ownership, and an IP allowlist would miss devices at home.
+
+The warning precedes both password and Google sign-in, including Google's
+SDK. On detected Chromebooks, the email/password form is expanded by default
+while Google remains available (even on a dismissed personal Chromebook).
+Acknowledgment lasts for that login view only. **This is a personal
+Chromebook** remembers the choice using first-party browser-profile storage
+(not the staff account); clearing the browser's site data or choosing
+**Show Chromebook privacy warning again** restores the notice. A warning
+icon remains in the desktop newsroom header for non-dismissed Chromebooks.
+Byline does not fingerprint the device, collect serial numbers, or send the
+choice to the server. No extension, district configuration or external
+lookup is required.
+
+The notice is advisory; it does not change Payload authentication or
+authorization. School-managed devices may monitor what staff read or type
+even on HTTPS sites. Use a personal or newsroom-owned device for
+confidential reporting rather than relying on this warning as a security
+boundary.
+
 Story notes are private threaded discussions about the entire Story, with
 replies and resolution. They are not attached to a selection of copy. Native
 Lexical node keys do not survive the complete save/restore lifecycle as durable
@@ -48,7 +77,7 @@ item's private history. [Distribution](distribution.md)
 ## Notifications
 
 The bell in the Byline header is each person's inbox and settings. The same
-eight notifications, each on by default, in the inbox and by email:
+notifications, each on by default, in the inbox and by email:
 
 | Notification | Who is told | When |
 | --- | --- | --- |
@@ -57,6 +86,7 @@ eight notifications, each on by default, in the inbox and by email:
 | Story sent back | The story's writers | Editing or Ready returns to Pitch, Assigned, Reporting or Writing |
 | Media assignments | New assignees of a production assignment | Assigned or reassigned |
 | High-priority tasks | Assignees of a High or Urgent task | Newly assigned, or the task becomes High or Urgent |
+| Task assignments | New assignees of any other open task | Assigned or reassigned; opens the task in Assignments when it has no story |
 | Appointments | New assignees of an appointment | Assigned or reassigned |
 | Publishing failures | Editors and administrators | Public snapshot or media preparation fails for good |
 | Daily due digest | Anyone with something due | 07:00 on the worker clock: open tasks, media work and story deadlines due today or overdue, and today's appointments |

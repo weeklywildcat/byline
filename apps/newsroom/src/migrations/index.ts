@@ -27,6 +27,20 @@ import * as migration_20261110_195045_byline_data from './20261110_195045_byline
 import * as migration_20261112_141645_hero_site_navigation from './20261112_141645_hero_site_navigation';
 import * as migration_20261112_212319_reporting_jobs_schema_drift from './20261112_212319_reporting_jobs_schema_drift';
 import * as migration_20261114_010953_welcome_onboarding_request from './20261114_010953_welcome_onboarding_request';
+import * as migration_20261117_161800_donation_waitlist from './20261117_161800_donation_waitlist';
+import * as migration_20261117_182713_retire_article_polls from './20261117_182713_retire_article_polls';
+import * as migration_20261117_184452_wildcat_polls from './20261117_184452_wildcat_polls';
+import * as migration_20261118_023730_poll_device_pairing from './20261118_023730_poll_device_pairing';
+import * as migration_20261118_133739_poll_version_media_manifest from './20261118_133739_poll_version_media_manifest';
+import * as migration_20261118_135007_google_analytics from './20261118_135007_google_analytics';
+import * as migration_20261203_002003_mcp_connections from './20261203_002003_mcp_connections';
+import * as migration_20261203_181420_mcp_write_access from './20261203_181420_mcp_write_access';
+import * as migration_20261203_183953_mcp_advanced_scopes from './20261203_183953_mcp_advanced_scopes';
+import * as migration_20261203_193517_mcp_poll_scopes from './20261203_193517_mcp_poll_scopes';
+import * as migration_20261207_202458_newsroom_coordination from './20261207_202458_newsroom_coordination';
+import * as migration_20261207_213026_forward_planning from './20261207_213026_forward_planning';
+import * as migration_20261207_220135_projects_milestones_decisions from './20261207_220135_projects_milestones_decisions';
+import * as migration_20261207_221548_meetings from './20261207_221548_meetings';
 
 export const migrations = [
   {
@@ -172,6 +186,76 @@ export const migrations = [
   {
     up: migration_20261114_010953_welcome_onboarding_request.up,
     down: migration_20261114_010953_welcome_onboarding_request.down,
-    name: '20261114_010953_welcome_onboarding_request'
+    name: '20261114_010953_welcome_onboarding_request',
+  },
+  {
+    up: migration_20261117_161800_donation_waitlist.up,
+    down: migration_20261117_161800_donation_waitlist.down,
+    name: '20261117_161800_donation_waitlist',
+  },
+  {
+    up: migration_20261117_182713_retire_article_polls.up,
+    down: migration_20261117_182713_retire_article_polls.down,
+    name: '20261117_182713_retire_article_polls',
+  },
+  {
+    up: migration_20261117_184452_wildcat_polls.up,
+    down: migration_20261117_184452_wildcat_polls.down,
+    name: '20261117_184452_wildcat_polls',
+  },
+  {
+    up: migration_20261118_023730_poll_device_pairing.up,
+    down: migration_20261118_023730_poll_device_pairing.down,
+    name: '20261118_023730_poll_device_pairing',
+  },
+  {
+    up: migration_20261118_133739_poll_version_media_manifest.up,
+    down: migration_20261118_133739_poll_version_media_manifest.down,
+    name: '20261118_133739_poll_version_media_manifest',
+  },
+  {
+    up: migration_20261118_135007_google_analytics.up,
+    down: migration_20261118_135007_google_analytics.down,
+    name: '20261118_135007_google_analytics',
+  },
+  {
+    up: migration_20261203_002003_mcp_connections.up,
+    down: migration_20261203_002003_mcp_connections.down,
+    name: '20261203_002003_mcp_connections',
+  },
+  {
+    up: migration_20261203_181420_mcp_write_access.up,
+    down: migration_20261203_181420_mcp_write_access.down,
+    name: '20261203_181420_mcp_write_access',
+  },
+  {
+    up: migration_20261203_183953_mcp_advanced_scopes.up,
+    down: migration_20261203_183953_mcp_advanced_scopes.down,
+    name: '20261203_183953_mcp_advanced_scopes',
+  },
+  {
+    up: migration_20261203_193517_mcp_poll_scopes.up,
+    down: migration_20261203_193517_mcp_poll_scopes.down,
+    name: '20261203_193517_mcp_poll_scopes',
+  },
+  {
+    up: migration_20261207_202458_newsroom_coordination.up,
+    down: migration_20261207_202458_newsroom_coordination.down,
+    name: '20261207_202458_newsroom_coordination',
+  },
+  {
+    up: migration_20261207_213026_forward_planning.up,
+    down: migration_20261207_213026_forward_planning.down,
+    name: '20261207_213026_forward_planning',
+  },
+  {
+    up: migration_20261207_220135_projects_milestones_decisions.up,
+    down: migration_20261207_220135_projects_milestones_decisions.down,
+    name: '20261207_220135_projects_milestones_decisions',
+  },
+  {
+    up: migration_20261207_221548_meetings.up,
+    down: migration_20261207_221548_meetings.down,
+    name: '20261207_221548_meetings'
   },
 ];

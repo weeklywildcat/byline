@@ -69,7 +69,7 @@ export type MenuAction = {
 };
 export function ActionMenu({
   actions,
-  label = "Collection actions",
+  label = "Project actions",
 }: {
   actions: MenuAction[];
   label?: string;

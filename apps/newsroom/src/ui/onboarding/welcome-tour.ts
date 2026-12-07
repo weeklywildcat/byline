@@ -34,7 +34,7 @@ export const welcomeTourSteps: readonly TourStepDefinition[] = [
     id: "search",
     moment: "search",
     title: "Find anything",
-    description: (context) => `Search stories, people and collections from anywhere. ${context.modifier === "⌘" ? "⌘K" : "Ctrl K"} opens it too.`,
+    description: (context) => `Search stories, people and projects from anywhere. ${context.modifier === "⌘" ? "⌘K" : "Ctrl K"} opens it too.`,
     targets: ["search"]
   },
   {

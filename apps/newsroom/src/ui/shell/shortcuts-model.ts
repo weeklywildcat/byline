@@ -12,14 +12,18 @@ import type { Role } from "../../domain/vocabulary";
 export const GO_KEYS: Readonly<Record<string, string>> = {
   home: "h",
   stories: "s",
+  // "a" is Data's; Assignments is the work list.
+  assignments: "w",
   calendar: "c",
   media: "m",
   collections: "o",
   data: "a",
+  polls: "l",
   people: "p",
   "front-page": "f",
   distribution: "d",
-  "content-health": "t"
+  "content-health": "t",
+  analytics: "n"
 };
 
 export type GoShortcut = { key: string; label: string; path: string };

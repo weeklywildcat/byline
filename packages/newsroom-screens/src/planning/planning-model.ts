@@ -462,7 +462,7 @@ export function resolveContentHealthBlockPath(
   return block;
 }
 
-export type CalendarEventType = "deadline" | "planned" | "scheduled" | "published" | "appointment" | "media" | "task";
+export type CalendarEventType = "deadline" | "planned" | "scheduled" | "published" | "appointment" | "media" | "task" | "event" | "coverage" | "distribution" | "meeting";
 
 /**
  * What kind of moment an event is. The Calendar renders a date as a date and a

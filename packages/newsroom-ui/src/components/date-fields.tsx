@@ -297,7 +297,9 @@ export function DateRangeButton({ from, to, onChange, today, presets = ["today",
   const end = dateFromDay(to);
   const selected: DateRange | undefined = start ? { from: start, to: end } : undefined;
   const active = Boolean(from || to);
-  const bounds = calendarBounds(mode === "until" ? end : start);
+  // With one open endpoint, keep the other endpoint’s month in view when changing modes.
+  const defaultMonth = (mode === "until" ? end ?? start : start ?? end) ?? (today ? dateFromDay(today) : undefined);
+  const bounds = calendarBounds(defaultMonth);
   const hint = RANGE_MODES.find((item) => item.value === mode)?.hint;
   return <Popover open={open} onOpenChange={(next) => { if (next) setMode(modeFor(from, to)); setOpen(next); }}>
     <PopoverTrigger render={<Button id={id} type="button" variant="outline" disabled={disabled} className={className ?? "w-full justify-start font-normal"} {...aria} />}>
@@ -317,12 +319,12 @@ export function DateRangeButton({ from, to, onChange, today, presets = ["today",
         </ToggleGroup>
       </div>
       {mode === "between"
-        ? <Calendar mode="range" resetOnSelect captionLayout="dropdown" {...bounds} selected={selected} defaultMonth={start} onSelect={(range) => {
+        ? <Calendar key={mode} mode="range" resetOnSelect captionLayout="dropdown" {...bounds} selected={selected} defaultMonth={defaultMonth} onSelect={(range) => {
           if (!range?.from) return;
           const first = dayFromDate(range.from);
           if (range.to) { onChange(first, dayFromDate(range.to)); setOpen(false); } else onChange(first, "");
         }} />
-        : <Calendar key={mode} mode="single" captionLayout="dropdown" {...bounds} selected={mode === "from" ? start : end} defaultMonth={mode === "from" ? start : end} onSelect={(date) => {
+        : <Calendar key={mode} mode="single" captionLayout="dropdown" {...bounds} selected={mode === "from" ? start : end} defaultMonth={defaultMonth} onSelect={(date) => {
           if (!date) return;
           onChange(mode === "from" ? dayFromDate(date) : "", mode === "until" ? dayFromDate(date) : "");
           setOpen(false);

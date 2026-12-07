@@ -1,3 +1,5 @@
+"use client";
+
 import { createContext, useContext } from "react";
 
 // Every overlay renders inside the Byline UI root so the scoped Tailwind theme
