@@ -64,12 +64,41 @@ The private Byline newsroom uses Payload, Next.js, and PostgreSQL. The public si
   their screen exists.
 - **Collections** (`/admin/collections`,
   [docs/collections-workspace.md](../../docs/collections-workspace.md)) are the
-  canonical private reporting projects. Coverage/Series is only optional
+  canonical private reporting projects, labelled **Projects** in every piece of
+  newsroom copy; keep the `collections` slug, routes and API paths. Milestones
+  and the append-only decision log change only through the locked endpoints in
+  `src/projects/records.ts`; Activity is derived, never stored. Coverage/Series is only optional
   `collections.publicPresentation`; never restore a separate `coverages`
   authority or a staff Coverage destination. `collections.stories` owns ordered
   membership; interviews/resources are shared records and work uses `tasks`.
   Collection membership grants no Story access. Use `access/collection-context.ts`
   for decisions; contacts and tasks retain their narrower access.
+- **Meetings** (`meetings`, `src/meetings/`) live on the Calendar
+  (`?meeting=`), with no navigation item of their own. The agenda is read live
+  as the reader and never stored; action items are `tasks` with `meeting` set,
+  never a separate record. Decisions reuse `appendDecisions`; notes saves send
+  `expectedUpdatedAt`. Keep meetings out of public projections.
+- **Assignments** (`/admin/assignments`,
+  [docs/newsroom-coordination.md](../../docs/newsroom-coordination.md)) is a
+  read model over stories, tasks, appointments, interviews, production,
+  review runs and distribution items, loaded as the user. It owns no record:
+  every action goes through the owning collection with `overrideAccess: false`
+  under a row lock, one result per item. Map domain statuses to the shared
+  states in `assignments/model.ts`; never add a status field to it. Newsroom
+  tasks (no story, no Collection) are `tasks` rows with `createdBy`.
+  `acknowledgedBy` and `blockedReason` live on tasks, appointments and
+  production; `guardAcknowledgments` lets people change only their own
+  acknowledgment. Home's newsroom scope and `assignments_list` (MCP) read the
+  same model.
+- **Forward planning** (`event-plans`, Calendar `?plan=`,
+  [docs/newsroom-coordination.md](../../docs/newsroom-coordination.md)): a plan
+  points at a published `events` row (one plan per event, nothing copied) or
+  holds a private event's own title and time. Never put a private event in
+  `events`. Moves and cancellations are flagged from `seenStartAt` and
+  `seenStatus`, and appointments are never moved automatically. Editors plan;
+  a plan's lead may edit only notes and outputs. Calendar feeds
+  (`calendar-feeds`) store only token hashes, read as their owner, and carry
+  titles and times only.
 - **Collection shell:** the list keeps the global sidebar; an open Collection
   (`?collection=`, `&tab=`, `&interview=`) gets the rail plus flat project
   switcher at ≥1280px (340px total), otherwise Switch collection opens the same

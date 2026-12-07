@@ -37,6 +37,8 @@ export function invalidateStoryData(client: QueryClient, storyId?: number | null
     client.invalidateQueries({ queryKey: scheduleRootKey }),
     client.invalidateQueries({ queryKey: mediaDeskKey }),
     client.invalidateQueries({ queryKey: workloadHintsKey }),
+    // The Assignments desk's list (a host screen keyed under this prefix).
+    client.invalidateQueries({ queryKey: ["byline", "assignments"] }),
     ...(storyId ? [client.invalidateQueries({ queryKey: workspaceKey(storyId) })] : [])
   ]);
 }

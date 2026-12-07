@@ -25,6 +25,8 @@ import { scheduledPublicationsForStories } from "./scheduled-publication";
 import { collectionNames } from "./collections";
 import { personAvatarUrls } from "./portraits";
 import { interviewAppointment } from "./schedule";
+import { assignmentsPayload } from "../assignments/server";
+import { homeNewsroomDesk } from "../assignments/home";
 
 /**
  * Payload records → the newsroom screens' read models (@byline/newsroom-screens).
@@ -461,7 +463,7 @@ export async function homeBootstrap(ctx: ScreenContext): Promise<HomeBootstrap> 
     people: assignable(people),
     timezone: ctx.timeZone,
     now: ctx.now.toISOString(),
-    capabilities: { review: editor, createStory: true, uploadMedia: true },
+    capabilities: { review: editor, createStory: true, uploadMedia: true, newsroomTasks: true },
     stories: rows,
     tasks: tasks.docs.map((task) => editorialTask(people, task)),
     visualWork: visual.docs.map((row): HomeVisualWork => {
@@ -489,6 +491,9 @@ export async function homeBootstrap(ctx: ScreenContext): Promise<HomeBootstrap> 
       })
     ],
     activity: await storyActivity(ctx, new Map(rows.map((row) => [row.id, row.title])), LIMITS.activity),
+    // Editors' view across the newsroom, from the Assignments read model (docs/newsroom-coordination.md#home).
+    // The rest of Home stands if it cannot be read.
+    newsroom: editor ? await assignmentsPayload(ctx).then((payload) => homeNewsroomDesk(payload, ctx.admin)).catch(() => { errors.newsroom = "Newsroom work could not be checked. Open Assignments to see it."; return null; }) : null,
     errors,
     limits: { ...LIMITS }
   };

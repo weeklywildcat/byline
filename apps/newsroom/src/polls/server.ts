@@ -573,7 +573,7 @@ export async function createSession(ctx: ScreenContext, input: SessionInput) {
   }
   if (!locationName) throw new APIError("Choose where you are polling.", 400);
   const id = randomUUID();
-  const db = await pollDb(payload);
+  const db = await pollDb(payload, ctx.req);
   await db.insert(pollSessions).values({
     id, surveyId, versionId, interviewerId: Number(ctx.user.id), locationId, locationName,
     period: typeof input.period === "string" ? input.period.trim().slice(0, 120) : "",
@@ -583,24 +583,24 @@ export async function createSession(ctx: ScreenContext, input: SessionInput) {
   return { id };
 }
 
-export async function loadSession(payload: Payload, id: string) {
+export async function loadSession(payload: Payload, id: string, req?: PayloadRequest) {
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new APIError("This session does not exist.", 404);
-  const db = await pollDb(payload);
+  const db = await pollDb(payload, req);
   const [session] = await db.select().from(pollSessions).where(eq(pollSessions.id, id)).limit(1);
   if (!session) throw new APIError("This session does not exist.", 404);
   return session;
 }
 
 export async function endSessionFromStudio(ctx: ScreenContext, id: string) {
-  const session = await loadSession(ctx.req.payload, id);
+  const session = await loadSession(ctx.req.payload, id, ctx.req);
   if (!canRunSession(ctx.user, session)) throw new APIError("Only the interviewer or an editor can end this session.", 403);
-  await endSession(ctx.req.payload, session.id, ctx.now);
+  await endSession(ctx.req.payload, session.id, ctx.now, ctx.req);
   return { ended: true };
 }
 
 /** Ends a session: revokes any kiosk credential and records an unfinished survey as abandoned. */
-export async function endSession(payload: Payload, id: string, now: Date) {
-  const db = await pollDb(payload);
+export async function endSession(payload: Payload, id: string, now: Date, req?: PayloadRequest) {
+  const db = await pollDb(payload, req);
   await db.transaction(async (tx) => {
     const [session] = await tx.select().from(pollSessions).where(eq(pollSessions.id, id)).for("update");
     if (!session) return;

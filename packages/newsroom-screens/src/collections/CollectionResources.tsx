@@ -21,7 +21,7 @@ export function CollectionResources({ detail, refresh }: { detail: CollectionDet
     mutationFn: (resource: SharedResource) => host.api.unlinkResource(detail.collection.id, resource.id),
     onSuccess: (_result, resource) =>
       toast.success(
-        (resource.collectionCount ?? 1) > 1 ? `Removed from this Collection. “${resource.label}” stays in the other Collections that use it.` : "Removed from this Collection.",
+        (resource.collectionCount ?? 1) > 1 ? `Removed from this Project. “${resource.label}” stays in the other Projects that use it.` : "Removed from this Project.",
         {
           action: {
             label: "Undo",
@@ -55,7 +55,7 @@ export function CollectionResources({ detail, refresh }: { detail: CollectionDet
                 </ItemTitle>
                 <ItemDescription>
                   {r.kind} · {r.storyIds.length === 1 ? "1 linked story" : `${r.storyIds.length} linked stories`}
-                  {(r.collectionCount ?? 1) > 1 ? ` · used in ${r.collectionCount} Collections` : ""}
+                  {(r.collectionCount ?? 1) > 1 ? ` · used in ${r.collectionCount} Projects` : ""}
                 </ItemDescription>
               </ItemContent>
               <ItemActions>
@@ -66,7 +66,7 @@ export function CollectionResources({ detail, refresh }: { detail: CollectionDet
                     ...(detail.collection.canEdit
                       ? [
                           { id: "stories", label: "Link to stories", run: () => setEditing(r) },
-                          { id: "remove", label: "Remove from Collection", run: () => unlink.mutate(r), disabled: unlink.isPending },
+                          { id: "remove", label: "Remove from Project", run: () => unlink.mutate(r), disabled: unlink.isPending },
                         ]
                       : []),
                   ]}
@@ -102,7 +102,7 @@ function ResourceLinks({ resource, detail, onClose, refresh }: { resource: Share
     <WorkspaceDialog
       open
       title="Link to stories"
-      description={`Which of this Collection’s stories use “${resource.label}”.`}
+      description={`Which of this Project’s stories use “${resource.label}”.`}
       onClose={onClose}
       finalFocus={() => null}
       submitLabel="Save story links"

@@ -64,10 +64,15 @@ export const notifyAfterPlanChange: CollectionAfterChangeHook = async ({ doc, pr
 /** High and urgent tasks tell their assignees: newly assigned, or newly made high priority. */
 export const notifyAfterTaskChange: CollectionAfterChangeHook = async ({ doc, previousDoc, operation, req }) => {
   const before = operation === "create" ? null : previousDoc;
-  if (doc?.priority === "high" || doc?.priority === "urgent") {
+  const high = doc?.priority === "high" || doc?.priority === "urgent";
+  const newlyAssigned = added(doc?.assignees, before?.assignees);
+  if (high) {
     const raised = before?.priority !== doc.priority && before?.priority !== (doc.priority === "urgent" ? "high" : "urgent");
-    const recipients = raised ? relationIds(doc.assignees) : added(doc.assignees, before?.assignees);
-    if (recipients.length && doc.state !== "completed") await notify(req, { kind: "highPriorityTasks", recipients, story: doc.story, detail: doc.title });
+    const recipients = raised ? relationIds(doc.assignees) : newlyAssigned;
+    if (recipients.length && doc.state !== "completed") await notify(req, { kind: "highPriorityTasks", recipients, story: doc.story, detail: doc.title, data: { taskId: doc.id } });
+  } else if (newlyAssigned.length && doc?.state !== "completed") {
+    // Any other task someone else gives you (notify() never tells the actor about their own change).
+    await notify(req, { kind: "taskAssignments", recipients: newlyAssigned, story: doc.story, detail: doc.title, data: { taskId: doc.id } });
   }
   if (!before || doc.due !== before.due || doc.state !== before.state || !sameRelations(doc.assignees, before.assignees)) await scheduleTaskDueReminder(req, doc);
   return doc;

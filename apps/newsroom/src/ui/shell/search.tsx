@@ -71,7 +71,7 @@ export function BylineSearchProvider({ children }: { children: ReactNode }) {
 
   const commandActions = [
     ...(actions.some((action) => action.kind === "media") ? [{ id: "upload-media", label: "Upload media", icon: ImagePlus, run: () => openCreate("media") }] : []),
-    ...(actions.some((action) => action.kind === "collection") ? [{ id: "new-collection", label: "New collection", icon: Library, run: () => openCreate("collection") }] : []),
+    ...(actions.some((action) => action.kind === "collection") ? [{ id: "new-collection", label: "New project", icon: Library, run: () => openCreate("collection") }] : []),
     { id: "open-stories", label: "Open Stories", icon: FileText, run: () => navigate(`${routes.admin}/stories`) },
     { id: "open-calendar", label: "Open Calendar", icon: CalendarDays, run: () => navigate(`${routes.admin}/calendar`) },
     { id: "open-media", label: "Open Media", icon: ImagePlus, run: () => navigate(`${routes.admin}/media`) },

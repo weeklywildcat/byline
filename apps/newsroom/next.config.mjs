@@ -55,6 +55,25 @@ const nextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" }
         ]
       })),
+      // OAuth consent contains a client redirect and state. Never frame, cache or
+      // leak those query parameters. Native same-origin POST forms must still
+      // send Origin: no-referrer makes browsers serialize it as null.
+      {
+        source: "/admin/connected-apps",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Referrer-Policy", value: "strict-origin" }
+        ]
+      },
+      {
+        source: "/mcp/:path*",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Referrer-Policy", value: "no-referrer" }
+        ]
+      },
       {
         // Poll Studio shows results: a kiosk's Back button must never bring a cached copy back.
         source: "/admin/polls",

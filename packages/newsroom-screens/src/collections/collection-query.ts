@@ -12,6 +12,7 @@ import type {
   CollectionDetail,
   CollectionInput,
   CollectionListQuery,
+  MilestoneInput,
 } from "./collection-model";
 
 /** One page of the Collections list, through the shell's one query cache. */
@@ -79,7 +80,7 @@ export function useCollectionActions(api: CollectionApi, id: number) {
         const undo = Object.fromEntries(
           keys.map((key) => [key, key === "leadId" ? before.lead?.id || 0 : before[key as keyof typeof before]]),
         ) as CollectionInput;
-        toast.success(patch.status === "archived" ? "Collection archived" : "Collection updated", {
+        toast.success(patch.status === "archived" ? "Project archived" : "Project updated", {
           action: {
             label: "Undo",
             onClick: () => {
@@ -96,7 +97,7 @@ export function useCollectionActions(api: CollectionApi, id: number) {
       input.linked ? api.addStory(id, input.storyId) : api.removeStory(id, input.storyId),
     onError: error,
     onSuccess: (_data, input) => {
-      toast.success(input.linked ? "Added to Collection" : "Removed from Collection", {
+      toast.success(input.linked ? "Added to Project" : "Removed from Project", {
         action: {
           label: "Undo",
           onClick: () => {
@@ -117,7 +118,35 @@ export function useCollectionActions(api: CollectionApi, id: number) {
     onError: error,
     onSettled: () => refresh(),
   });
-  return { update, membership, team, refresh, error };
+  // Milestones and decisions answer with the whole detail: show it, then refresh the rest.
+  const settle = (detail: CollectionDetail) => client.setQueryData(collectionKey(id), detail);
+  const milestone = useMutation({
+    mutationFn: (input: { milestoneId?: string; remove?: boolean } & MilestoneInput) => {
+      if (input.remove && input.milestoneId) {
+        if (!api.removeMilestone) throw new Error("Milestones can't be changed here.");
+        return api.removeMilestone(id, input.milestoneId);
+      }
+      if (!api.saveMilestone) throw new Error("Milestones can't be changed here.");
+      const { milestoneId, remove: _remove, ...fields } = input;
+      return api.saveMilestone(id, fields, milestoneId);
+    },
+    onSuccess: settle,
+    onError: error,
+    onSettled: () => refresh(),
+  });
+  const decision = useMutation({
+    mutationFn: (text: string) => {
+      if (!api.addDecision) throw new Error("Decisions can't be recorded here.");
+      return api.addDecision(id, text);
+    },
+    onSuccess: (detail) => {
+      settle(detail);
+      toast.success("Decision recorded");
+    },
+    onError: error,
+    onSettled: () => refresh(),
+  });
+  return { update, membership, team, milestone, decision, refresh, error };
 }
 
 export type CollectionActions = ReturnType<typeof useCollectionActions>;

@@ -107,7 +107,7 @@ function CollectionsBody({ fetchers, currentUserId }: { fetchers: Fetchers; curr
     calendarHref: (collectionId) => `${routes.admin}/calendar?collectionId=${collectionId}`,
     openCalendar: (collectionId) => leave(`${routes.admin}/calendar?collectionId=${collectionId}`),
     media,
-    activity: false,
+    activity: true,
     createCollection: canCreate ? () => openCreate("collection") : undefined,
     // Polls Poll Studio links to this Collection, as this account may see them (src/ui/polls/LinkedPolls.tsx).
     linkedWork: (collectionId) => <LinkedPolls kind="collection" id={collectionId} headingClassName="mb-2 text-base font-semibold" />
@@ -116,7 +116,7 @@ function CollectionsBody({ fetchers, currentUserId }: { fetchers: Fetchers; curr
   const narrow = route.collectionId !== null && composition !== "collection-workspace";
   return (
     <CollectionHostProvider value={host}>
-      <h1 className="sr-only">Collections</h1>
+      <h1 className="sr-only">Projects</h1>
       <CollectionsScreen
         route={route}
         onNavigate={workspace.move}
@@ -127,7 +127,7 @@ function CollectionsBody({ fetchers, currentUserId }: { fetchers: Fetchers; curr
           narrow ? (
             <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={() => workspace.setSheetOpen(true)} aria-haspopup="dialog" data-byline-switch-collection="">
               <PanelsTopLeft data-icon="inline-start" aria-hidden="true" />
-              Switch collection
+              Switch project
             </Button>
           ) : undefined
         }

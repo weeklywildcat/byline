@@ -1,4 +1,4 @@
-import { CalendarDays, ChartColumn, FileText, HeartPulse, House, Images, KanbanSquare, Layers, MessageSquareText, Newspaper, Send, Sheet, Vote, type LucideIcon } from "lucide-react";
+import { CalendarDays, ChartColumn, FileText, HeartPulse, House, Images, KanbanSquare, Layers, ListChecks, MessageSquareText, Newspaper, Send, Sheet, Vote, type LucideIcon } from "lucide-react";
 import type { ShellUser } from "./NavUser";
 
 export type ShellNavLink = { key: string; label: string; path: string; href: string; exact?: boolean; group?: "publish" };
@@ -18,6 +18,7 @@ export type ShellSidebarProps = {
 export const NAV_ICONS: Record<string, LucideIcon> = {
   home: House,
   stories: FileText,
+  assignments: ListChecks,
   planning: KanbanSquare,
   calendar: CalendarDays,
   media: Images,

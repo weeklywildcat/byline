@@ -4,7 +4,7 @@ import { Button } from "@byline/newsroom-ui/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@byline/newsroom-ui/ui/item";
 import { Kbd } from "@byline/newsroom-ui/ui/kbd";
 import { Separator } from "@byline/newsroom-ui/ui/separator";
-import { ChevronRight, Compass, Keyboard, LogOut, NotebookPen, Settings, UserRound, Wrench, type LucideIcon } from "lucide-react";
+import { ChevronRight, Compass, Keyboard, LogOut, NotebookPen, Plug, Settings, UserRound, Wrench, type LucideIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { canAdministerSystem, navigationFor, SYSTEM_ADMINISTRATION_PATH, type NavItem } from "../../domain/navigation";
 import type { MoreAccount } from "./MoreNavigation";
@@ -63,6 +63,7 @@ export function MorePanel({ admin, role, hasProfile, loginHref, logoutUrl, after
       )}
       <MoreGroup title="Account and tools">
         {hasProfile && <MoreLink href={`${admin}/profile`} label="My profile" icon={UserRound} follow={follow} />}
+        <MoreLink href={`${admin}/connected-apps`} label="Connected apps" icon={Plug} follow={follow} />
         <Button type="button" variant="ghost" className="h-11 w-full justify-start gap-2.5 px-3" aria-keyshortcuts="?" onClick={() => afterClose(openHelp)}>
           <Keyboard aria-hidden="true" />Keyboard shortcuts <Kbd className="ml-auto" aria-hidden="true">?</Kbd>
         </Button>

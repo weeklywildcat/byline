@@ -86,6 +86,9 @@ export interface Config {
     redirects: Redirect;
     pages: Page;
     events: Event;
+    'event-plans': EventPlan;
+    meetings: Meeting;
+    'calendar-feeds': CalendarFeed;
     'live-updates': LiveUpdate;
     tasks: Task;
     sources: Source;
@@ -149,6 +152,9 @@ export interface Config {
     redirects: RedirectsSelect<false> | RedirectsSelect<true>;
     pages: PagesSelect<false> | PagesSelect<true>;
     events: EventsSelect<false> | EventsSelect<true>;
+    'event-plans': EventPlansSelect<false> | EventPlansSelect<true>;
+    meetings: MeetingsSelect<false> | MeetingsSelect<true>;
+    'calendar-feeds': CalendarFeedsSelect<false> | CalendarFeedsSelect<true>;
     'live-updates': LiveUpdatesSelect<false> | LiveUpdatesSelect<true>;
     tasks: TasksSelect<false> | TasksSelect<true>;
     sources: SourcesSelect<false> | SourcesSelect<true>;
@@ -551,6 +557,8 @@ export interface ProductionAssignment {
   status: 'needed' | 'assigned' | 'in-progress' | 'uploaded' | 'selected' | 'done';
   notes?: string | null;
   media?: (number | Media)[] | null;
+  blockedReason?: string | null;
+  acknowledgedBy?: (number | User)[] | null;
   legacyAssignmentId?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -787,7 +795,8 @@ export interface Notification {
     | 'distributionFailures'
     | 'frontPageFailures'
     | 'reviewComplete'
-    | 'reviewRouting';
+    | 'reviewRouting'
+    | 'taskAssignments';
   story?: (number | null) | Story;
   actor?: (number | null) | User;
   detail?: string | null;
@@ -829,7 +838,7 @@ export interface DonationWaitlist {
 export interface Collection {
   id: number;
   name: string;
-  type: 'event' | 'ongoing' | 'series' | 'project' | 'other';
+  type: 'event' | 'ongoing' | 'series' | 'project' | 'operations' | 'other';
   status: 'planning' | 'active' | 'wrapping-up' | 'archived';
   /**
    * Private: what we're covering, why it matters, the angles, what's missing.
@@ -840,11 +849,38 @@ export interface Collection {
   startDate?: string | null;
   endDate?: string | null;
   /**
-   * Membership. A story's Collections are derived from here.
+   * Membership. A story's Projects are derived from here.
    */
   stories?: (number | Story)[] | null;
   /**
-   * Optional. A Collection is newsroom-only until an editor presents it as public coverage or a series.
+   * Dated checkpoints (calendar days). Reaching one records who and when.
+   */
+  milestones?:
+    | {
+        label: string;
+        day: string;
+        done?: boolean | null;
+        doneAt?: string | null;
+        doneBy?: (number | null) | User;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Append-only. Earlier decisions can't be edited or removed.
+   */
+  decisions?:
+    | {
+        text: string;
+        decidedBy?: (number | null) | User;
+        /**
+         * Set by the server.
+         */
+        decidedAt?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Optional. A Project is newsroom-only until an editor presents it as public coverage or a series.
    */
   publicPresentation?: {
     enabled?: boolean | null;
@@ -1015,6 +1051,87 @@ export interface Event {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "event-plans".
+ */
+export interface EventPlan {
+  id: number;
+  event?: (number | null) | Event;
+  title?: string | null;
+  startAt?: string | null;
+  endAt?: string | null;
+  allDay?: boolean | null;
+  location?: string | null;
+  decision: 'undecided' | 'cover' | 'skip';
+  lead?: (number | null) | User;
+  section?: (number | null) | Section;
+  collection?: (number | null) | Collection;
+  notes?: string | null;
+  outputs?:
+    | {
+        kind: 'preview' | 'live' | 'photos' | 'video' | 'recap' | 'social' | 'newsletter' | 'other';
+        story?: (number | null) | Story;
+        note?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  seenStartAt?: string | null;
+  seenStatus?: string | null;
+  createdBy?: (number | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "meetings".
+ */
+export interface Meeting {
+  id: number;
+  title: string;
+  startAt: string;
+  endAt?: string | null;
+  /**
+   * Meetings with the same series ("weekly-budget") carry open action items forward.
+   */
+  series?: string | null;
+  location?: string | null;
+  status: 'scheduled' | 'held' | 'cancelled';
+  attendees?: (number | User)[] | null;
+  /**
+   * Newsroom-only. Attendees and editors keep them.
+   */
+  notes?: string | null;
+  /**
+   * Append-only. Earlier decisions can't be edited or removed.
+   */
+  decisions?:
+    | {
+        text: string;
+        decidedBy?: (number | null) | User;
+        /**
+         * Set by the server.
+         */
+        decidedAt?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  createdBy?: (number | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "calendar-feeds".
+ */
+export interface CalendarFeed {
+  id: number;
+  user: number | User;
+  tokenHash: string;
+  lastUsedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "live-updates".
  */
 export interface LiveUpdate {
@@ -1059,12 +1176,16 @@ export interface Task {
   id: number;
   story?: (number | null) | Story;
   collection?: (number | null) | Collection;
+  meeting?: (number | null) | Meeting;
   title: string;
   assignees?: (number | User)[] | null;
   due?: string | null;
   priority?: ('low' | 'normal' | 'high' | 'urgent') | null;
   state?: ('open' | 'completed') | null;
   completedAt?: string | null;
+  blockedReason?: string | null;
+  acknowledgedBy?: (number | User)[] | null;
+  createdBy?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
 }
@@ -1125,6 +1246,8 @@ export interface Appointment {
   assignees?: (number | User)[] | null;
   notes?: string | null;
   completedAt?: string | null;
+  blockedReason?: string | null;
+  acknowledgedBy?: (number | User)[] | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1958,6 +2081,10 @@ export interface PayloadLockedDocument {
         value: number | Event;
       } | null)
     | ({
+        relationTo: 'meetings';
+        value: number | Meeting;
+      } | null)
+    | ({
         relationTo: 'live-updates';
         value: number | LiveUpdate;
       } | null)
@@ -2326,6 +2453,24 @@ export interface CollectionsSelect<T extends boolean = true> {
   startDate?: T;
   endDate?: T;
   stories?: T;
+  milestones?:
+    | T
+    | {
+        label?: T;
+        day?: T;
+        done?: T;
+        doneAt?: T;
+        doneBy?: T;
+        id?: T;
+      };
+  decisions?:
+    | T
+    | {
+        text?: T;
+        decidedBy?: T;
+        decidedAt?: T;
+        id?: T;
+      };
   publicPresentation?:
     | T
     | {
@@ -2453,6 +2598,72 @@ export interface EventsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "event-plans_select".
+ */
+export interface EventPlansSelect<T extends boolean = true> {
+  event?: T;
+  title?: T;
+  startAt?: T;
+  endAt?: T;
+  allDay?: T;
+  location?: T;
+  decision?: T;
+  lead?: T;
+  section?: T;
+  collection?: T;
+  notes?: T;
+  outputs?:
+    | T
+    | {
+        kind?: T;
+        story?: T;
+        note?: T;
+        id?: T;
+      };
+  seenStartAt?: T;
+  seenStatus?: T;
+  createdBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "meetings_select".
+ */
+export interface MeetingsSelect<T extends boolean = true> {
+  title?: T;
+  startAt?: T;
+  endAt?: T;
+  series?: T;
+  location?: T;
+  status?: T;
+  attendees?: T;
+  notes?: T;
+  decisions?:
+    | T
+    | {
+        text?: T;
+        decidedBy?: T;
+        decidedAt?: T;
+        id?: T;
+      };
+  createdBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "calendar-feeds_select".
+ */
+export interface CalendarFeedsSelect<T extends boolean = true> {
+  user?: T;
+  tokenHash?: T;
+  lastUsedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "live-updates_select".
  */
 export interface LiveUpdatesSelect<T extends boolean = true> {
@@ -2477,12 +2688,16 @@ export interface LiveUpdatesSelect<T extends boolean = true> {
 export interface TasksSelect<T extends boolean = true> {
   story?: T;
   collection?: T;
+  meeting?: T;
   title?: T;
   assignees?: T;
   due?: T;
   priority?: T;
   state?: T;
   completedAt?: T;
+  blockedReason?: T;
+  acknowledgedBy?: T;
+  createdBy?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2523,6 +2738,8 @@ export interface AppointmentsSelect<T extends boolean = true> {
   assignees?: T;
   notes?: T;
   completedAt?: T;
+  blockedReason?: T;
+  acknowledgedBy?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2539,6 +2756,8 @@ export interface ProductionAssignmentsSelect<T extends boolean = true> {
   status?: T;
   notes?: T;
   media?: T;
+  blockedReason?: T;
+  acknowledgedBy?: T;
   legacyAssignmentId?: T;
   updatedAt?: T;
   createdAt?: T;
