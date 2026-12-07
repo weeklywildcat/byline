@@ -22,6 +22,35 @@ invitation. Administrators can set a local fallback password; if left blank at
 creation, Byline uses an unknown random credential until one is set. Disabling
 access never changes the public profile, historical bylines or story history.
 
+### School-issued Chromebooks
+
+Before staff sign in, Byline checks the request's low-entropy
+`Sec-CH-UA-Platform` hint for ChromeOS (falling back to the `CrOS` token
+only when that hint is unavailable or unknown). A Chromebook may be
+personally owned: this is a safety reminder, not enterprise management
+verification. Ordinary websites cannot read Chrome's enterprise enrollment
+or school domain; the [device attributes API](https://developer.chrome.com/docs/extensions/reference/api/enterprise/deviceAttributes)
+requires an enterprise-installed extension. Network membership does not
+establish device ownership, and an IP allowlist would miss devices at home.
+
+The warning precedes both password and Google sign-in, including Google's
+SDK. On detected Chromebooks, the email/password form is expanded by default
+while Google remains available (even on a dismissed personal Chromebook).
+Acknowledgment lasts for that login view only. **This is a personal
+Chromebook** remembers the choice using first-party browser-profile storage
+(not the staff account); clearing the browser's site data or choosing
+**Show Chromebook privacy warning again** restores the notice. A warning
+icon remains in the desktop newsroom header for non-dismissed Chromebooks.
+Byline does not fingerprint the device, collect serial numbers, or send the
+choice to the server. No extension, district configuration or external
+lookup is required.
+
+The notice is advisory; it does not change Payload authentication or
+authorization. School-managed devices may monitor what staff read or type
+even on HTTPS sites. Use a personal or newsroom-owned device for
+confidential reporting rather than relying on this warning as a security
+boundary.
+
 Story notes are private threaded discussions about the entire Story, with
 replies and resolution. They are not attached to a selection of copy. Native
 Lexical node keys do not survive the complete save/restore lifecycle as durable

@@ -9,13 +9,14 @@ import { GoogleRedirectLink, GoogleSignInButton, type GoogleSignIn } from "./Goo
 type Props = {
   google: GoogleSignIn | null;
   googleFailed: boolean;
+  showPasswordByDefault?: boolean;
   endpoint: string;
   returnTo: string;
   forgotHref: string | null;
 };
 
-export function LoginForm({ google, googleFailed, endpoint, returnTo, forgotHref }: Props) {
-  const [expanded, setExpanded] = useState(!google || googleFailed);
+export function LoginForm({ google, googleFailed, showPasswordByDefault = false, endpoint, returnTo, forgotHref }: Props) {
+  const [expanded, setExpanded] = useState(!google || googleFailed || showPasswordByDefault);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [buttonFailed, setButtonFailed] = useState(false);
@@ -75,7 +76,7 @@ export function LoginForm({ google, googleFailed, endpoint, returnTo, forgotHref
           setExpanded(!expanded);
           if (!expanded) requestAnimationFrame(() => email.current?.focus());
         }}>
-        Use email and password
+        {showPasswordByDefault && expanded ? "Hide email and password" : "Use email and password"}
       </button>
     </div>}
     <form className="byline-login-form" id="byline-password-form" aria-label="Email and password"
