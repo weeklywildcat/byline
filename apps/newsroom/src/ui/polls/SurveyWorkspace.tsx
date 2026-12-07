@@ -261,7 +261,7 @@ function Overview({ data, onOpen, onPublish }: { data: SurveyDetail; onOpen: (ta
               <Check ok={Boolean(survey.methodology.trim())} detail={survey.methodology.trim() ? undefined : "Who was asked, where, when, how, and what the results can't say. In Settings."}>Methodology note</Check>
               <Check ok detail={`Breakdowns and rates for fewer than ${survey.minimumGroup} respondents are withheld.`}>Smallest reported group: {survey.minimumGroup}</Check>
               <Check ok={breakdowns.length > 0} detail={breakdowns.length ? undefined : "Choose questions such as grade to compare results by, in Build."}>{breakdowns.length ? `Compare by ${breakdowns.length} ${breakdowns.length === 1 ? "question" : "questions"}` : "No comparison questions"}</Check>
-              <Check ok={Boolean(survey.linkedStory || survey.linkedCollection)} detail={survey.linkedStory || survey.linkedCollection ? undefined : "Link the Story or Collection it's for, in Settings."}>Linked coverage</Check>
+              <Check ok={Boolean(survey.linkedStory || survey.linkedCollection)} detail={survey.linkedStory || survey.linkedCollection ? undefined : "Link the Story or Project it's for, in Settings."}>Linked coverage</Check>
             </ItemGroup>
           </CardContent>
         </Card>
@@ -281,7 +281,7 @@ function Overview({ data, onOpen, onPublish }: { data: SurveyDetail; onOpen: (ta
                 {survey.linkedCollection ? (
                   <Item size="xs" className="px-0">
                     <ItemMedia variant="icon"><FolderKanban /></ItemMedia>
-                    <ItemContent><ItemDescription>Collection</ItemDescription><ItemTitle>{survey.linkedCollection.title}</ItemTitle></ItemContent>
+                    <ItemContent><ItemDescription>Project</ItemDescription><ItemTitle>{survey.linkedCollection.title}</ItemTitle></ItemContent>
                     <ItemActions><Button nativeButton={false} variant="ghost" size="sm" render={<a href={`${admin}/collections?collection=${survey.linkedCollection.id}`} />}>Open</Button></ItemActions>
                   </Item>
                 ) : null}

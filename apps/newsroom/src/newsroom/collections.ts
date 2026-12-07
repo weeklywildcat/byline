@@ -31,6 +31,7 @@ import { atLeast, relationId, relationIds, sameId } from "../access/user";
 import { localToInstant } from "../domain/dates";
 import { COLLECTION_STATUSES, COLLECTION_TYPES, RESOURCE_KIND_OPTIONS, type CollectionStatus, type CollectionType, type ResourceKind } from "../domain/vocabulary";
 import { effectiveWorkflow, workflowLabel } from "../domain/workflow";
+import { decisionDto, milestoneDto, projectActivity } from "../projects/records";
 import type { Appointment, Collection as CollectionDoc, CollectionInterview, CollectionResource, Media, StoryPlan, Task } from "../payload-types";
 import { assignable, assigneeList, editorialTask, loadPeople, planningStory, readableStories, resourceKindLabel, storiesWithExtras, userPerson, type People, type ScreenContext } from "./screen-models";
 
@@ -190,7 +191,7 @@ export async function collectionList(ctx: ScreenContext, query: CollectionListQu
     people: assignable(people),
     timezone: ctx.timeZone,
     canCreate: collectionCanCreate(ctx.user),
-    capabilities: { canCreate: collectionCanCreate(ctx.user), activity: false },
+    capabilities: { canCreate: collectionCanCreate(ctx.user), activity: true },
     total: found.totalDocs,
     pages: Math.max(1, found.totalPages)
   };
@@ -201,7 +202,7 @@ export async function collectionList(ctx: ScreenContext, query: CollectionListQu
 async function collectionDoc(ctx: ScreenContext, id: number): Promise<CollectionDoc> {
   const found = await ctx.req.payload.find({ collection: "collections", where: { id: { equals: id } }, depth: 0, limit: 1, ...asUser(ctx) });
   const doc = found.docs[0] as CollectionDoc | undefined;
-  if (!doc) throw new APIError("That Collection no longer exists.", 404);
+  if (!doc) throw new APIError("That Project no longer exists.", 404);
   return doc;
 }
 
@@ -310,8 +311,12 @@ export async function collectionDetail(ctx: ScreenContext, id: number): Promise<
   const titles = new Map(storyRows.map((story) => [story.id, story.title]));
   const media = await mediaFor(ctx, unique((resources.docs as CollectionResource[]).map((row) => num(row.media)).filter((mediaId) => mediaId > 0)));
   const task = (row: Task): EditorialTask => editorialTask(people, row);
+  const activity = await projectActivity(ctx, doc, people, titles);
   return {
     collection,
+    milestones: (doc.milestones ?? []).map((row) => milestoneDto(people, row)),
+    decisions: (doc.decisions ?? []).map((row) => decisionDto(people, row)),
+    activity,
     stories: storyRows,
     interviews: (interviews.docs as CollectionInterview[]).map((row) => interviewDto(people, row, readable, canManage)),
     tasks: (tasks.docs as Task[]).map(task),
@@ -330,10 +335,10 @@ function checkFresh(updatedAt: string, expected: unknown, what = "this") {
 }
 
 export async function createCollection(ctx: ScreenContext, input: CollectionInput) {
-  if (!collectionCanCreate(ctx.user)) forbidden("Only editors can create Collections.");
+  if (!collectionCanCreate(ctx.user)) forbidden("Only editors can create Projects.");
   const name = String(input.name ?? "").trim();
-  if (!name) throw new APIError("Give the Collection a name.", 400);
-  if (!(COLLECTION_TYPES as readonly string[]).includes(String(input.type))) throw new APIError("Choose what kind of reporting this Collection is.", 400);
+  if (!name) throw new APIError("Give the Project a name.", 400);
+  if (!(COLLECTION_TYPES as readonly string[]).includes(String(input.type))) throw new APIError("Choose what kind of reporting this Project is.", 400);
   const created = await ctx.req.payload.create({
     collection: "collections",
     data: {
@@ -360,17 +365,17 @@ export async function createCollection(ctx: ScreenContext, input: CollectionInpu
 export async function updateCollection(ctx: ScreenContext, id: number, input: CollectionInput) {
   const scope = await scopeOf(ctx);
   const doc = await collectionDoc(ctx, id);
-  if (!collectionCanManage(scope, id)) forbidden("You can't change this Collection.");
-  checkFresh(doc.updatedAt, input.expectedUpdatedAt, "this Collection");
+  if (!collectionCanManage(scope, id)) forbidden("You can't change this Project.");
+  checkFresh(doc.updatedAt, input.expectedUpdatedAt, "this Project");
   const data: Record<string, unknown> = {};
   if (input.name !== undefined) data.name = String(input.name);
   if (input.type !== undefined) {
-    if (!(COLLECTION_TYPES as readonly string[]).includes(String(input.type))) throw new APIError("Choose a valid Collection type.", 400);
+    if (!(COLLECTION_TYPES as readonly string[]).includes(String(input.type))) throw new APIError("Choose a valid Project type.", 400);
     data.type = input.type;
   }
   if (input.status !== undefined) {
-    if (!(COLLECTION_STATUSES as readonly string[]).includes(String(input.status))) throw new APIError("Choose a valid Collection status.", 400);
-    if ((input.status === "archived" || doc.status === "archived") && input.status !== doc.status && !collectionCanArchive(ctx.user)) forbidden("Only an editor can archive or restore a Collection.");
+    if (!(COLLECTION_STATUSES as readonly string[]).includes(String(input.status))) throw new APIError("Choose a valid Project status.", 400);
+    if ((input.status === "archived" || doc.status === "archived") && input.status !== doc.status && !collectionCanArchive(ctx.user)) forbidden("Only an editor can archive or restore a Project.");
     data.status = input.status as CollectionStatus;
   }
   if (input.startDate !== undefined) data.startDate = input.startDate || null;
@@ -380,18 +385,18 @@ export async function updateCollection(ctx: ScreenContext, id: number, input: Co
     data.brief = String(input.brief);
   }
   if (input.leadId !== undefined) {
-    if (!collectionCanManageTeam(scope, id)) forbidden("Only the Collection's lead or an editor can change its lead.");
-    if (!input.leadId) throw new APIError("A Collection needs a lead.", 400);
+    if (!collectionCanManageTeam(scope, id)) forbidden("Only the Project's lead or an editor can change its lead.");
+    if (!input.leadId) throw new APIError("A Project needs a lead.", 400);
     data.lead = Number(input.leadId);
     // The new lead leaves the team list; the previous lead stays on the team.
     const previous = relationId(doc.lead);
     data.members = unique([...ids(doc.members), ...(previous !== null ? [Number(previous)] : [])]).filter((member) => member !== Number(input.leadId));
   }
   if (input.publicPresentation !== undefined) {
-    if (!collectionCanManagePublic(ctx.user)) forbidden("Only an editor can change a Collection's public presentation.");
+    if (!collectionCanManagePublic(ctx.user)) forbidden("Only an editor can change a Project's public presentation.");
     const p = input.publicPresentation;
     const members = ids(doc.stories);
-    if (ids(p.storyOrder).some((story) => !members.includes(story)) || (p.featuredStoryId && !members.includes(Number(p.featuredStoryId)))) throw new APIError("Choose stories that belong to this Collection.", 400);
+    if (ids(p.storyOrder).some((story) => !members.includes(story)) || (p.featuredStoryId && !members.includes(Number(p.featuredStoryId)))) throw new APIError("Choose stories that belong to this Project.", 400);
     data.publicPresentation = {
       enabled: p.publicEnabled === true,
       format: p.publicFormat === "series" ? "series" : "coverage",
@@ -420,14 +425,14 @@ function mergeHidden(stored: number[], asked: number[], readable: Set<number>): 
 }
 
 export async function deleteCollection(ctx: ScreenContext, id: number) {
-  if (!atLeast(ctx.user, "administrator")) forbidden("Only an administrator can delete a Collection. Archive it instead.");
+  if (!atLeast(ctx.user, "administrator")) forbidden("Only an administrator can delete a Project. Archive it instead.");
   await ctx.req.payload.delete({ collection: "collections", id, ...asUser(ctx) });
 }
 
 /** Adds a story the reader can see. Membership only: the story itself is untouched. */
 export async function addStory(ctx: ScreenContext, id: number, storyId: number) {
   const scope = await scopeOf(ctx);
-  if (!collectionCanManage(scope, id)) forbidden("You can't add stories to this Collection.");
+  if (!collectionCanManage(scope, id)) forbidden("You can't add stories to this Project.");
   if (!(await readableIds(ctx, [storyId])).has(storyId)) throw new APIError("That story isn't available to you.", 404);
   const doc = await collectionDoc(ctx, id);
   if (!ids(doc.stories).includes(storyId)) await ctx.req.payload.update({ collection: "collections", id, data: { stories: [...ids(doc.stories), storyId] }, ...asUser(ctx) });
@@ -436,7 +441,7 @@ export async function addStory(ctx: ScreenContext, id: number, storyId: number) 
 
 export async function removeStory(ctx: ScreenContext, id: number, storyId: number) {
   const scope = await scopeOf(ctx);
-  if (!collectionCanManage(scope, id)) forbidden("You can't remove stories from this Collection.");
+  if (!collectionCanManage(scope, id)) forbidden("You can't remove stories from this Project.");
   const doc = await collectionDoc(ctx, id);
   if (ids(doc.stories).includes(storyId)) await ctx.req.payload.update({ collection: "collections", id, data: { stories: ids(doc.stories).filter((story) => story !== storyId) }, ...asUser(ctx) });
   return { linked: false };
@@ -444,7 +449,7 @@ export async function removeStory(ctx: ScreenContext, id: number, storyId: numbe
 
 export async function setMember(ctx: ScreenContext, id: number, userId: number, linked: boolean) {
   const scope = await scopeOf(ctx);
-  if (!collectionCanManageTeam(scope, id)) forbidden("Only the Collection's lead or an editor can change its team.");
+  if (!collectionCanManageTeam(scope, id)) forbidden("Only the Project's lead or an editor can change its team.");
   const doc = await collectionDoc(ctx, id);
   if (linked && sameId(doc.lead, userId)) return { linked };
   const members = ids(doc.members);
@@ -473,12 +478,12 @@ function instantOrNull(value: unknown, timeZone: string): string | null {
  */
 export async function saveInterview(ctx: ScreenContext, id: number, input: InterviewInput, interviewId: number | null) {
   const scope = await scopeOf(ctx);
-  if (!collectionCanManage(scope, id)) forbidden("You can't change this Collection's reporting.");
+  if (!collectionCanManage(scope, id)) forbidden("You can't change this Project's reporting.");
   let existing: CollectionInterview | null = null;
   if (interviewId !== null) {
     const found = await ctx.req.payload.find({ collection: "collection-interviews", where: { id: { equals: interviewId } }, depth: 0, limit: 1, ...asUser(ctx) });
     existing = (found.docs[0] as CollectionInterview | undefined) ?? null;
-    if (!existing || !sameId(existing.collection, id)) throw new APIError("That interview is no longer in this Collection.", 404);
+    if (!existing || !sameId(existing.collection, id)) throw new APIError("That interview is no longer in this Project.", 404);
     checkFresh(existing.updatedAt, input.expectedUpdatedAt, "this interview");
   }
   const data: Record<string, unknown> = {};
@@ -495,7 +500,7 @@ export async function saveInterview(ctx: ScreenContext, id: number, input: Inter
     const asked = input.storyIds.map(Number);
     const readable = await readableIds(ctx, unique([...stored, ...asked]));
     // A story the reader can't see can't be linked by them; one already linked keeps its link.
-    if (asked.some((story) => !readable.has(story) && !stored.includes(story))) throw new APIError("Add the story to this Collection before linking it to an interview.", 400);
+    if (asked.some((story) => !readable.has(story) && !stored.includes(story))) throw new APIError("Add the story to this Project before linking it to an interview.", 400);
     data.stories = mergeHidden(stored, asked, readable);
   }
   if (input.interviewerIds !== undefined) data.interviewers = input.interviewerIds.map(Number);
@@ -512,7 +517,7 @@ export async function saveInterview(ctx: ScreenContext, id: number, input: Inter
 
 export async function addResource(ctx: ScreenContext, id: number, input: ResourceInput) {
   const scope = await scopeOf(ctx);
-  if (!collectionCanManage(scope, id)) forbidden("You can't add resources to this Collection.");
+  if (!collectionCanManage(scope, id)) forbidden("You can't add resources to this Project.");
   const media = input.attachmentId ? Number(input.attachmentId) : null;
   if (media !== null) {
     // Linking a file needs only reading it: the resource points to it, and Media keeps its own access.
@@ -543,7 +548,7 @@ async function resourceIn(ctx: ScreenContext, resourceId: number) {
  */
 export async function reuseResource(ctx: ScreenContext, id: number, resourceId: number) {
   const scope = await scopeOf(ctx);
-  if (!collectionCanManage(scope, id)) forbidden("You can't add resources to this Collection.");
+  if (!collectionCanManage(scope, id)) forbidden("You can't add resources to this Project.");
   const resource = await resourceIn(ctx, resourceId);
   if (!ids(resource.collections).includes(id)) await ctx.req.payload.update({ collection: "collection-resources", id: resourceId, data: { collections: [...ids(resource.collections), id] }, ...asSystem(ctx) });
   return { linked: true };
@@ -552,7 +557,7 @@ export async function reuseResource(ctx: ScreenContext, id: number, resourceId: 
 /** Removes the resource from this Collection only: other Collections keep it, and nothing is deleted. */
 export async function unlinkResource(ctx: ScreenContext, id: number, resourceId: number) {
   const scope = await scopeOf(ctx);
-  if (!collectionCanManage(scope, id)) forbidden("You can't remove resources from this Collection.");
+  if (!collectionCanManage(scope, id)) forbidden("You can't remove resources from this Project.");
   const [resource, doc] = await Promise.all([resourceIn(ctx, resourceId), collectionDoc(ctx, id)]);
   if (!ids(resource.collections).includes(id)) return { linked: false };
   const remaining = ids(resource.collections).filter((collection) => collection !== id);
@@ -572,12 +577,12 @@ export async function unlinkResource(ctx: ScreenContext, id: number, resourceId:
 /** Which of this Collection's stories use a resource (its links to other Collections' stories are kept). */
 export async function setResourceStories(ctx: ScreenContext, id: number, resourceId: number, storyIds: number[]) {
   const scope = await scopeOf(ctx);
-  if (!collectionCanManage(scope, id)) forbidden("You can't change this Collection's resources.");
+  if (!collectionCanManage(scope, id)) forbidden("You can't change this Project's resources.");
   const [resource, doc] = await Promise.all([resourceIn(ctx, resourceId), collectionDoc(ctx, id)]);
-  if (!ids(resource.collections).includes(id)) throw new APIError("That resource isn't in this Collection.", 404);
+  if (!ids(resource.collections).includes(id)) throw new APIError("That resource isn't in this Project.", 404);
   const members = ids(doc.stories);
   const asked = storyIds.map(Number);
-  if (asked.some((story) => !members.includes(story) && !ids(resource.stories).includes(story))) throw new APIError("Add the story to the Collection before linking the resource to it.", 400);
+  if (asked.some((story) => !members.includes(story) && !ids(resource.stories).includes(story))) throw new APIError("Add the story to the Project before linking the resource to it.", 400);
   const outside = ids(resource.stories).filter((story) => !members.includes(story));
   const readable = await readableIds(ctx, members);
   const hidden = ids(resource.stories).filter((story) => members.includes(story) && !readable.has(story));

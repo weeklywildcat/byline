@@ -1,6 +1,6 @@
 /**
  * Throwaway local fixture for browser-testing Assignments, Home's newsroom
- * block, and forward planning on the Calendar (docs/newsroom-coordination.md). Refuses any database not named
+ * block, Projects, and forward planning on the Calendar (docs/newsroom-coordination.md). Refuses any database not named
  * byline_newsroom_test_assignments_browser*.
  *
  *   DATABASE_URL=postgres://localhost:5432/byline_newsroom_test_assignments_browser npx tsx scripts/seed-assignments-browser.ts
@@ -73,6 +73,13 @@ try {
   await payload.create({ collection: "tasks", data: { title: "Update the staff contact sheet", due: at(100), createdBy: editor.id }, ...system } as never);
   await payload.create({ collection: "tasks", data: { title: "Return the borrowed tripod", assignees: [addyson.id], acknowledgedBy: [addyson.id], due: at(-5), createdBy: addyson.id }, ...system } as never);
   await payload.create({ collection: "tasks", data: { title: "Clean the darkroom", assignees: [caroline.id], state: "completed", createdBy: editor.id }, ...system } as never);
+  // Projects: an operations Project with milestones in every state and a decision log.
+  const recruitment = (await payload.create({ collection: "collections", data: { name: "Spring staff recruitment", type: "operations", status: "active", lead: editor.id, members: [caroline.id], stories: [canteen], brief: "Grow the staff by six before the spring semester.", milestones: [
+    { label: "Info session booked", day: day(-6), done: true, doneAt: at(-150), doneBy: caroline.id },
+    { label: "Posters up in every hall", day: day(-1) },
+    { label: "Applications close", day: day(10) }
+  ], decisions: [{ text: "Hold the info session in the gym, not the library.", decidedBy: editor.id, decidedAt: at(-160) }] }, ...system } as never)).id;
+  await payload.create({ collection: "tasks", data: { collection: recruitment, title: "Print 40 posters", assignees: [caroline.id], due: at(20), createdBy: editor.id }, ...system } as never);
   // Forward planning: school events in every state a plan can be in.
   const localAt = (days: number, hour: number) => { const at = new Date(Date.now() + days * 86_400_000); at.setHours(hour, 0, 0, 0); return at.toISOString(); };
   const event = async (title: string, days: number, hour: number, extra: Record<string, unknown> = {}) =>

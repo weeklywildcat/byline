@@ -39,6 +39,7 @@ import * as migration_20261203_183953_mcp_advanced_scopes from './20261203_18395
 import * as migration_20261203_193517_mcp_poll_scopes from './20261203_193517_mcp_poll_scopes';
 import * as migration_20261207_202458_newsroom_coordination from './20261207_202458_newsroom_coordination';
 import * as migration_20261207_213026_forward_planning from './20261207_213026_forward_planning';
+import * as migration_20261207_220135_projects_milestones_decisions from './20261207_220135_projects_milestones_decisions';
 
 export const migrations = [
   {
@@ -244,6 +245,11 @@ export const migrations = [
   {
     up: migration_20261207_213026_forward_planning.up,
     down: migration_20261207_213026_forward_planning.down,
-    name: '20261207_213026_forward_planning'
+    name: '20261207_213026_forward_planning',
+  },
+  {
+    up: migration_20261207_220135_projects_milestones_decisions.up,
+    down: migration_20261207_220135_projects_milestones_decisions.down,
+    name: '20261207_220135_projects_milestones_decisions'
   },
 ];

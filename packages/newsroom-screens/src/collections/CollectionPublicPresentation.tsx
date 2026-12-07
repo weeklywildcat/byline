@@ -80,7 +80,7 @@ export function CollectionPublicPresentation({ detail, actions }: { detail: Coll
           <p className="text-sm text-muted-foreground">
             {saved.publicEnabled && saved.publicSlug
               ? `/coverage/${saved.publicSlug}/ · only published stories appear.`
-              : "Readers see nothing of this Collection. Present it as public coverage or a series when it’s ready."}
+              : "Readers see nothing of this Project. Present it as public coverage or a series when it’s ready."}
           </p>
         </div>
         {c.publicUrl ? (
@@ -126,7 +126,7 @@ export function CollectionPublicPresentation({ detail, actions }: { detail: Coll
               onChange={(v) => patch({ publicFormat: v === "series" ? "series" : "coverage" })}
             />
           </div>
-          <TextField label="Public title" hint="What readers see; it can differ from the Collection’s name." value={draft.publicTitle} onChange={(publicTitle) => patch({ publicTitle })} maxLength={240} />
+          <TextField label="Public title" hint="What readers see; it can differ from the Project’s name." value={draft.publicTitle} onChange={(publicTitle) => patch({ publicTitle })} maxLength={240} />
           <TextField label="URL slug" {...IDENTIFIER_INPUT} hint={`/coverage/${draft.publicSlug || "your-slug"}/`} value={draft.publicSlug} onChange={(publicSlug) => patch({ publicSlug: slugify(publicSlug) || publicSlug.toLowerCase() })} maxLength={120} />
           <TextAreaField label="Short description" value={draft.publicDescription} onChange={(publicDescription) => patch({ publicDescription })} maxLength={320} />
           <TextAreaField label="Public overview" hint="Plain text. Separate paragraphs with a blank line." value={draft.publicOverview} onChange={(publicOverview) => patch({ publicOverview })} maxLength={10000} rows={6} />
@@ -206,7 +206,7 @@ export function CollectionPublicPresentation({ detail, actions }: { detail: Coll
                 })}
               </ItemGroup>
             ) : (
-              <p className="text-sm text-muted-foreground">Add stories to the Collection to order them here.</p>
+              <p className="text-sm text-muted-foreground">Add stories to the Project to order them here.</p>
             )}
           </div>
           {failure ? <InlineAlert>{describeEditorialError(failure, "The public presentation could not be saved.")}</InlineAlert> : null}

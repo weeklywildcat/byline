@@ -37,7 +37,7 @@ const WHERE: Record<Assignment["source"], string> = {
   story: "Open the Story",
   task: "Open where it lives",
   appointment: "Open in the Story's reporting",
-  interview: "Open in the Collection",
+  interview: "Open in the Project",
   production: "Open in the Story",
   review: "Open the review",
   distribution: "Open the distribution"

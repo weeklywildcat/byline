@@ -64,7 +64,10 @@ The private Byline newsroom uses Payload, Next.js, and PostgreSQL. The public si
   their screen exists.
 - **Collections** (`/admin/collections`,
   [docs/collections-workspace.md](../../docs/collections-workspace.md)) are the
-  canonical private reporting projects. Coverage/Series is only optional
+  canonical private reporting projects, labelled **Projects** in every piece of
+  newsroom copy; keep the `collections` slug, routes and API paths. Milestones
+  and the append-only decision log change only through the locked endpoints in
+  `src/projects/records.ts`; Activity is derived, never stored. Coverage/Series is only optional
   `collections.publicPresentation`; never restore a separate `coverages`
   authority or a staff Coverage destination. `collections.stories` owns ordered
   membership; interviews/resources are shared records and work uses `tasks`.

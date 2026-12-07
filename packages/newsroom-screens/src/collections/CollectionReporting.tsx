@@ -57,7 +57,7 @@ export function CollectionReporting({
         <h2 id="collection-story-reporting" className="mb-1 text-base font-semibold">
           Story reporting <span className="ml-1 text-sm font-normal text-muted-foreground">{appointments.length}</span>
         </h2>
-        <p className="mb-3 text-sm text-muted-foreground">Appointments planned in this Collection’s stories. They open in the story’s Plan.</p>
+        <p className="mb-3 text-sm text-muted-foreground">Appointments planned in this Project’s stories. They open in the story’s Plan.</p>
         {appointments.length ? (
           <ItemGroup className="gap-0">
             {appointments.map((a) => (

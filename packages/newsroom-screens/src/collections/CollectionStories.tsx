@@ -21,7 +21,7 @@ export function CollectionStories({ detail, timezone, onRemove }: { detail: Coll
   const move = useMoveStory(fetchers, DEFAULT_WORKFLOW_STATUSES);
   const update = useUpdatePlanningStory(fetchers);
   if (!detail.stories.length)
-    return <CollectionEmpty title="No stories yet">Add existing reporting or start a new story for this Collection.</CollectionEmpty>;
+    return <CollectionEmpty title="No stories yet">Add existing reporting or start a new story for this Project.</CollectionEmpty>;
   return (
     <StoryList
       stories={sortPlanningStories(detail.stories, sort)}
@@ -41,7 +41,7 @@ export function CollectionStories({ detail, timezone, onRemove }: { detail: Coll
       onSortChange={(key) => setSort((s) => ({ key, direction: s.key === key && s.direction === "asc" ? "desc" : "asc" }))}
       additionalActions={
         detail.collection.canEdit
-          ? (story) => [{ id: "remove-collection", label: "Remove from Collection", run: () => onRemove(story.id) }]
+          ? (story) => [{ id: "remove-collection", label: "Remove from Project", run: () => onRemove(story.id) }]
           : undefined
       }
     />

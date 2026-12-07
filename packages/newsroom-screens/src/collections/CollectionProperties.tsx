@@ -30,7 +30,7 @@ export function CollectionProperties({
   const archive = c.canArchive ?? c.canEdit;
   return (
     <aside
-      aria-label="Collection properties"
+      aria-label="Project properties"
       className="order-2 flex min-w-0 flex-col gap-4 border-t pt-5 pointer-coarse:[&_button]:min-h-11 @min-[960px]/collection:order-none @min-[960px]/collection:border-t-0 @min-[960px]/collection:border-l @min-[960px]/collection:pt-0 @min-[960px]/collection:pl-6"
     >
       <h2 className="text-sm font-semibold">Properties</h2>
