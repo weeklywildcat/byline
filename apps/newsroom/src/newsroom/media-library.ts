@@ -286,8 +286,8 @@ export async function linkedUses(ctx: ScreenContext, mediaId: number): Promise<U
       storyId: story.id, recordId: story.id
     })),
     ...assignments.docs.map((row) => ({ kind: "production-assignment" as const, title: headline.get(num(row.story)) ?? row.title, role: `${TYPE_LABEL.get(row.type) ?? "Production"} assignment · ${row.title}`, storyId: headline.has(num(row.story)) ? num(row.story) : null, recordId: row.id })),
-    ...artwork.docs.map((row) => ({ kind: "collection-artwork" as const, title: row.name, role: "Collection public artwork", storyId: null, collectionId: row.id, recordId: row.id })),
-    ...resources.docs.map((row) => ({ kind: "collection-resource" as const, title: row.label, role: "Collection resource", storyId: null, collectionId: relationIds(row.collections).map(Number)[0] ?? null, recordId: row.id })),
+    ...artwork.docs.map((row) => ({ kind: "collection-artwork" as const, title: row.name, role: "Project public artwork", storyId: null, collectionId: row.id, recordId: row.id })),
+    ...resources.docs.map((row) => ({ kind: "collection-resource" as const, title: row.label, role: "Project resource", storyId: null, collectionId: relationIds(row.collections).map(Number)[0] ?? null, recordId: row.id })),
     ...live.docs.map((row) => ({ kind: "live-update-photo" as const, title: row.headline?.trim() || headline.get(num(row.story)) || "Live update", role: "Live update photo", storyId: headline.has(num(row.story)) ? num(row.story) : null, recordId: row.id })),
     ...polls.readable.map((poll) => ({
       kind: "poll-choice" as const, title: poll.title,

@@ -24,6 +24,9 @@ const allowed = (role: Role) => (item: { minimumRole: Role }) => roleAllows(role
 /** Stories' address below the admin route: Board, List and the filters are its query. */
 export const STORIES_PATH = "/stories";
 
+/** Assignments' address below the admin route: the view, filters and open item are its query. */
+export const ASSIGNMENTS_PATH = "/assignments";
+
 /** The Calendar's address below the admin route (a custom root view). */
 export const CALENDAR_PATH = "/calendar";
 
@@ -56,7 +59,7 @@ export const DATA_PATH = "/data";
  *
  * A destination appears here only once its Byline screen exists; staff are
  * never sent to a generic Payload collection screen. The order is Home,
- * Stories, Calendar, Media, Collections (reporting projects; public coverage
+ * Stories, Assignments, Calendar, Media, Collections (reporting projects; public coverage
  * is only an optional presentation of a Collection, never a destination),
  * Data (datasets newsroom staff keep, and the reader-facing projects built on them),
  * Polls (Wildcat Polls), then the editor tools (People, Feedback…), each as its screen is ported
@@ -68,9 +71,11 @@ export const DATA_PATH = "/data";
 export const NAVIGATION: readonly NavItem[] = [
   { key: "home", label: "Home", path: "", minimumRole: "staff" },
   { key: "stories", label: "Stories", path: STORIES_PATH, minimumRole: "staff" },
+  // Every assigned piece of work, from the records that own it (docs/newsroom-coordination.md).
+  { key: "assignments", label: "Assignments", path: ASSIGNMENTS_PATH, minimumRole: "staff", exact: true },
   { key: "calendar", label: "Calendar", path: CALENDAR_PATH, minimumRole: "staff" },
   { key: "media", label: "Media", path: MEDIA_PATH, minimumRole: "staff" },
-  { key: "collections", label: "Collections", path: COLLECTIONS_PATH, minimumRole: "staff", exact: true },
+  { key: "collections", label: "Projects", path: COLLECTIONS_PATH, minimumRole: "staff", exact: true },
   { key: "data", label: "Data", path: DATA_PATH, minimumRole: "staff", exact: true },
   // Staff see the polls granted to them (fieldwork, results); editors manage every poll. The server decides per poll.
   { key: "polls", label: "Polls", path: POLLS_PATH, minimumRole: "staff", exact: true },
@@ -154,7 +159,7 @@ export type CreateAction = {
 export const CREATE_ACTIONS: readonly CreateAction[] = [
   { kind: "story", label: "Story", minimumRole: "staff" },
   { kind: "task", label: "Task", minimumRole: "staff" },
-  { kind: "collection", label: "Collection", minimumRole: "editor" },
+  { kind: "collection", label: "Project", minimumRole: "editor" },
   { kind: "media", label: "Upload media", minimumRole: "staff" },
   { kind: "poll", label: "Poll", minimumRole: "editor" }
 ];
@@ -182,7 +187,7 @@ export const ADMINISTRATION: readonly NavItem[] = [
   { key: "raw-plans", label: "Story plans", path: "/collections/story-plans", minimumRole: "administrator" },
   { key: "raw-people", label: "People", path: "/collections/people", minimumRole: "administrator" },
   { key: "raw-media", label: "Media", path: "/collections/media", minimumRole: "administrator" },
-  { key: "raw-collections", label: "Collections", path: "/collections/collections", minimumRole: "administrator" },
+  { key: "raw-collections", label: "Projects", path: "/collections/collections", minimumRole: "administrator" },
   { key: "raw-corrections", label: "Corrections", path: "/collections/corrections", minimumRole: "administrator" },
   { key: "raw-redirects", label: "Redirects", path: "/collections/redirects", minimumRole: "administrator" },
   { key: "raw-pages", label: "Pages", path: "/collections/pages", minimumRole: "administrator" },
