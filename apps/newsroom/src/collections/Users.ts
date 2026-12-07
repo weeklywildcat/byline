@@ -4,7 +4,11 @@ import { administratorsOnly, administratorsOnlyField, atLeast, newsroomUser, rel
 import { ROLE_OPTIONS } from "../domain/vocabulary";
 import { passwordResetEmail, PASSWORD_RESET_EXPIRATION_MS } from "../domain/account-email";
 import { emailBrand, emailDateline } from "../newsroom/email-brand";
-import { formatAdminURL } from "payload/shared";
+import { formatAdminURL, parseCookies } from "payload/shared";
+import { logicalBoundExpiry, revokeDeviceBinding } from "../auth/dbsc-endpoints";
+import { lockRow } from "../db/locks";
+import { drizzleFor } from "../publication-media/state";
+import { sql } from "@payloadcms/db-postgres";
 
 const selfOrAdministrator = ({ req, id }: { req: PayloadRequest; id?: number | string }) => {
   const user = requestUser(req);
@@ -64,9 +68,28 @@ export const Users: CollectionConfig = {
       if (operation === "create" || operation === "update" || operation === "delete") await lockAccountChanges(req);
       return args;
     }],
+    // Bound sessions retain the existing UI session deadline, but ordinary
+    // Payload refresh cannot mint a new bearer token for a bound session.
+    me: [async ({ args, user }) => {
+      const exp = await logicalBoundExpiry(args.req);
+      if (exp !== undefined) return { exp, user };
+    }],
+    refresh: [async ({ args, user }) => {
+      const exp = await logicalBoundExpiry(args.req);
+      if (exp === undefined) return;
+      const cookie = parseCookies(args.req.headers).get(`${args.req.payload.config.cookiePrefix}-token`);
+      // Only return the existing cookie, never issue or extend it.
+      if (!cookie) throw new APIError("Session expired.", 403);
+      return { exp, user, refreshedToken: cookie, setCookie: false };
+    }],
+    afterLogout: [async ({ req }) => { await revokeDeviceBinding(req); }],
     beforeDelete: [async ({ req, id }) => {
       const account = await req.payload.findByID({ collection: "users", id, depth: 0, overrideAccess: true, req });
       if (account.role === "administrator" && account.enabled === true) await requireOtherAdministrator(req, id);
+      await lockRow(req, "users", id);
+      const db = await drizzleFor(req.payload, req);
+      await db.execute(sql`delete from byline_passkeys where user_id = ${id}`);
+      await db.execute(sql`delete from byline_dbsc_sessions where user_id = ${id}`);
       // A person's notifications go with their account (their inbox is private to them; nobody else reads it).
       await req.payload.db.deleteMany({ collection: "notifications", where: { recipient: { equals: id } }, req });
     }],
