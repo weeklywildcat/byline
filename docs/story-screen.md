@@ -55,6 +55,14 @@ The article: label, headline, deck, byline, section, topics, story type and **St
 
 Write keeps the article centered without a duplicate planning or reporting sidebar, at every width. The brief, checklist, media assignments, notes, sources, transcripts and saved quotes are in Plan. Writers can open a saved quote’s transcript to read or copy it, then return to Write without losing their edits.
 
+### Focus mode
+
+In Write, choose **Focus mode** beside the workspace tabs. Navigation, workflow actions, planning metadata and review notices step out of the way; the same article editor remains mounted. The compact sticky toolbar retains the save status, Preview and **Exit focus mode**. Escape also exits when no editor popup or dialog is open. Focus is temporary for this Story visit, never a lifecycle stage, URL view, separate draft or persisted sidebar preference.
+
+### Starred stories
+
+The star in the story header (and **Star story** / **Unstar story** in the existing Board and List action menus) adds or removes a personal shortcut. Stars are a bounded list of Story IDs in the signed-in account's native Payload Preferences, not a Story field. The **Starred** view in Stories and the Story switcher queue includes all readable starred stories, even finished published ones. Search and other filters still apply. A star grants no access to a story and never changes its workflow, authorship, version history or public projection.
+
 ## Focused views
 
 | View | Reached from | Way back |

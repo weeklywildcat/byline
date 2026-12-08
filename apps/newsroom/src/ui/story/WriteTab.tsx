@@ -156,7 +156,7 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
               className="min-h-0 resize-none border-transparent bg-transparent px-0 text-lg text-muted-foreground shadow-none focus-visible:ring-0"
             />
 
-            <FieldGroup className="gap-0.5 pt-1">
+            <FieldGroup className="gap-0.5 pt-1" data-writing-metadata="">
               <Property label="Byline">
                 <StoryBylineField context={context} />
               </Property>

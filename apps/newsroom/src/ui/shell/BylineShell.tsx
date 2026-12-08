@@ -14,6 +14,7 @@ import { ShellNavigationProvider, useShellNavigation } from "./navigation";
 import { NewsroomNavigateProvider } from "@byline/newsroom-ui/components/newsroom-link";
 import { BylineSearchProvider } from "./search";
 import { BylineShortcutsProvider } from "./shortcuts";
+import { StoryStars } from "./StoryStars";
 import { StorySwitcherProvider } from "./StorySwitcher";
 import { CalendarWorkspaceShell } from "../calendar/CalendarWorkspaceShell";
 import { StoriesWorkspaceShell } from "../stories/StoriesWorkspaceShell";
@@ -67,13 +68,15 @@ export function BylineShell({ defaultOpen, children }: { defaultOpen: boolean; c
                 <BylineCreateProvider>
                   <BylineSearchProvider>
                     <BylineShortcutsProvider>
-                      <StorySwitcherProvider>
-                        <StoriesWorkspaceShell>
-                          <CalendarWorkspaceShell>
-                            <MediaWorkspaceShell><PresenceProvider><OnboardingProvider>{children}</OnboardingProvider></PresenceProvider></MediaWorkspaceShell>
-                          </CalendarWorkspaceShell>
-                        </StoriesWorkspaceShell>
-                      </StorySwitcherProvider>
+                      <StoryStars>
+                        <StorySwitcherProvider>
+                          <StoriesWorkspaceShell>
+                            <CalendarWorkspaceShell>
+                              <MediaWorkspaceShell><PresenceProvider><OnboardingProvider>{children}</OnboardingProvider></PresenceProvider></MediaWorkspaceShell>
+                            </CalendarWorkspaceShell>
+                          </StoriesWorkspaceShell>
+                        </StorySwitcherProvider>
+                      </StoryStars>
                     </BylineShortcutsProvider>
                   </BylineSearchProvider>
                 </BylineCreateProvider>

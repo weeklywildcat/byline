@@ -2,6 +2,8 @@
 
 import { AdminRoot } from "@byline/newsroom-ui/components/admin-root";
 import { useElementWidth } from "@byline/newsroom-ui/lib/hooks";
+import { Button } from "@byline/newsroom-ui/ui/button";
+import { Maximize2 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@byline/newsroom-ui/ui/tabs";
 import { ActivitySection } from "@byline/newsroom-screens/workspace/ActivitySection";
 import { StoryWorkspaceProvider, useOptionalWorkspace, WorkspaceAnnouncer, WorkspaceGate, WorkspaceStaleNotice } from "@byline/newsroom-screens/workspace/StoryWorkspace";
@@ -177,6 +179,26 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
   const cameFrom = useRef<StoryWorkspace | null>(null);
   const workspace: StoryWorkspace = location.workspace ?? (mode ? cameFrom.current : null) ?? fallback.workspace;
   if (!mode) cameFrom.current = workspace;
+  // A temporary reading/writing presentation, never a new view, form or sidebar preference.
+  const [focusStory, setFocusStory] = useState<number | null>(null);
+  const focused = focusStory === storyId && workspace === "write" && !mode;
+  const focusTrigger = useRef<HTMLButtonElement>(null);
+  const exitFocus = useCallback(() => {
+    setFocusStory(null);
+    requestAnimationFrame(() => focusTrigger.current?.focus({ preventScroll: true }));
+  }, []);
+  useEffect(() => {
+    if (!focused) { setFocusStory(null); return; }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Leave active dialogs, menus and editor popups to their own Escape handling.
+      if (Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')).some((element) => element.getClientRects().length > 0)) return;
+      if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return;
+      exitFocus();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [focused, exitFocus]);
 
   // The most recently used workspace on this Story, for the next visit.
   const { remember } = fallback;
@@ -219,14 +241,14 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
   const leadImage = featured ? { url: featured.url ?? null, alt: featured.alt ?? null } : null;
 
   return (
-    <div ref={frameRef} className="@container/story flex w-full flex-col gap-4 py-6" data-story-view={mode ?? workspace}>
+    <div ref={frameRef} className="@container/story flex w-full flex-col gap-4 py-6" data-story-view={mode ?? workspace} data-writing-focus={focused ? "true" : undefined}>
       <StoryLeaveGuard />
       {mode ? null : (
-        <div className="mx-auto w-full max-w-[1440px] px-4 md:px-8">
-          <StoryHeader context={context} onOpen={(next) => go({ mode: next })} />
+        <div className={focused ? "sticky top-[var(--byline-safe-top)] z-20 w-full bg-background/95 px-4 backdrop-blur-sm" : "mx-auto w-full max-w-[1440px] px-4 md:px-8"}>
+          <StoryHeader context={context} onOpen={(next) => go({ mode: next })} onExitFocus={focused ? exitFocus : undefined} />
         </div>
       )}
-      {mode ? null : <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 empty:hidden md:px-8"><FeedbackSummary context={context} /></div>}
+      {mode ? null : <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 empty:hidden md:px-8" style={focused ? { display: "none" } : undefined}><FeedbackSummary context={context} /></div>}
 
       {/*
         The two workspaces. Hidden (never unmounted) while a focused view is
@@ -234,13 +256,18 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
       */}
       <div style={mode ? { display: "none" } : undefined} data-story-workspaces="">
         <Tabs value={workspace} onValueChange={(next) => selectWorkspace(next as StoryWorkspace)} className="gap-6">
-          <div className="border-b border-border">
-            <div className="mx-auto flex w-full max-w-[1440px] items-end px-4 md:px-8">
+          <div className="border-b border-border" style={focused ? { display: "none" } : undefined}>
+            <div className="mx-auto flex w-full max-w-[1440px] items-end justify-between gap-2 px-4 md:px-8">
               <TabsList variant="line" aria-label="Story workspace" activateOnFocus className="gap-2 group-data-horizontal/tabs:h-11" data-story-tabs="">
                 {(["plan", "write"] as const).map((value) => (
                   <TabsTrigger key={value} value={value} className="min-w-16 px-3 text-base" data-story-tab={value}>{WORKSPACE_LABELS[value]}</TabsTrigger>
                 ))}
               </TabsList>
+              {workspace === "write" && !context.readOnly ? (
+                <Button ref={focusTrigger} type="button" variant="ghost" size="sm" className="mb-1.5" onClick={() => setFocusStory(storyId)} data-focus-mode-trigger="">
+                  <Maximize2 data-icon="inline-start" aria-hidden="true" />Focus mode
+                </Button>
+              ) : null}
             </div>
           </div>
 
@@ -253,7 +280,7 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
             <div data-story-article="">{children}</div>
           </TabsContent>
         </Tabs>
-        <p className="mx-auto mt-6 w-full max-w-[1440px] px-4 text-xs text-muted-foreground md:px-8">Dates shown in {context.timeZone.replace(/_/g, " ")}</p>
+        {!focused ? <p className="mx-auto mt-6 w-full max-w-[1440px] px-4 text-xs text-muted-foreground md:px-8">Dates shown in {context.timeZone.replace(/_/g, " ")}</p> : null}
       </div>
 
       {mode === "transcript" && location.transcript ? (
