@@ -24,6 +24,12 @@ export async function routeStoryFixtures(page: Page): Promise<string[]> {
       contentType: mediaTypes[name.split('.').pop()!] || 'text/plain'
     });
   });
+  // The fixture also references the production URL of checked-in newsroom
+  // photographs; serve the same bytes locally instead of using the network.
+  await page.route('https://weeklywildcat.com/newsroom/**', async (route) => {
+    const name = new URL(route.request().url()).pathname.split('/').pop()!;
+    await route.fulfill({ body: await readFile(path.resolve(__dirname, '../../public/newsroom', name)), contentType: 'image/jpeg' });
+  });
   for (const provider of ['https://datawrapper.dwcdn.net/**', 'https://flo.uri.sh/**', 'https://www.openstreetmap.org/**', 'https://www.google.com/**', 'https://maps.google.com/**']) {
     await page.route(provider, (route) => {
       requested.push(route.request().url());

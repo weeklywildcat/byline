@@ -1,59 +1,80 @@
 import type { CollectionAfterChangeHook, CollectionBeforeChangeHook, PayloadRequest } from "payload";
-import type { EditorialActivityRecord } from "@byline/newsroom-screens/editorial/editorial-model";
-import { relationChanged, relationId, relationIds, requestUser } from "../access/user";
-import type { ScreenContext } from "./screen-models";
+import { relationChanged, relationId, relationIds } from "../access/user";
+import { actAsScheduledJob, actorFor, attributionData, attributionFor } from "../activity/attribution";
+import { ACTIVITY_CATALOG, type LoggedAction } from "../activity/catalog";
 
-const summaries = {
-  "story-created": "Created the story", "story-published": "Published the story", "story-unpublished": "Unpublished the story",
-  "workflow-changed": "Changed the stage", "editor-changed": "Changed the assigned editor", "contributors-changed": "Changed the byline",
-  "task-created": "Added a task", "task-completed": "Completed a task", "task-reopened": "Reopened a task",
-  "source-added": "Added a source", "source-updated": "Updated a source",
-  "appointment-added": "Added an appointment", "appointment-updated": "Updated an appointment", "appointment-completed": "Completed an appointment",
-  "production-added": "Added a production assignment", "production-changed": "Changed a production assignment's status",
-  "publication-scheduled": "Scheduled publication", "publication-rescheduled": "Rescheduled publication", "publication-cancelled": "Cancelled scheduled publication",
-  "version-restored": "Restored a version", "url-changed": "Changed the public URL",
-  "correction-added": "Added a public notice", "correction-updated": "Edited a public notice", "correction-removed": "Removed a public notice",
-  "recording-captured": "Captured a recording", "file-captured": "Added a reporting file", "transcript-completed": "Transcript completed", "transcript-imported": "Imported a transcript",
-  "quote-verified": "Verified a quote", "off-record-override": "Approved public use of off-the-record words",
-  "material-made-confidential": "Made reporting material confidential", "material-made-normal": "Made reporting material visible to the story team",
-  "live-submitted": "Sent a live update to the desk", "live-published-from-field": "Posted a live update from the field", "live-queued-sent": "Sent a queued live update",
-  "live-publishers-changed": "Changed who may publish live updates", "live-published": "Published a live update",
-  "live-mode-changed": "Changed the story mode", "live-coverage-started": "Started live coverage", "live-coverage-resumed": "Resumed live coverage", "live-coverage-ended": "Ended live coverage",
-  "homepage-featured": "Proposed featuring on the homepage",
-  "review-submitted": "Submitted for review", "review-resubmitted": "Resubmitted for review", "review-claimed": "Took the review",
-  "review-changes-requested": "Requested changes", "review-step-approved": "Approved and sent up", "review-approved": "Approved: review complete",
-  "review-stale": "An approval no longer applies after changes", "review-reassigned": "Reassigned the review", "review-override": "Overrode the review",
-  "review-routing-failed": "Couldn't route the review", "review-cancelled": "Withdrew the review",
-  "distribution-assigned": "Assigned distribution", "distribution-ready": "Marked distribution ready", "distribution-posted": "Recorded a distribution as posted", "distribution-failed": "Distribution failed", "distribution-skipped": "Skipped a distribution"
-} as const;
-export type ActivityAction = keyof typeof summaries;
-export const activityActions = Object.keys(summaries) as ActivityAction[];
+/**
+ * Writes the newsroom activity log (docs/newsroom-activity.md). Every row
+ * goes through `recordActivity`, inside the request's transaction, so a
+ * failed or rolled-back write leaves no activity, and an MCP retry that
+ * replays its receipt (mcp/mutations.ts) records nothing twice.
+ */
 
-export async function recordStoryActivity(req: PayloadRequest, story: unknown, action: ActivityAction, record?: unknown) {
-  const id = Number(relationId(story));
-  if (!Number.isSafeInteger(id) || id <= 0 || req.context?.bylineImport === true) return;
+export type ActivityAction = LoggedAction;
+export const activitySummary = (action: LoggedAction) => ACTIVITY_CATALOG[action].summary;
+
+type Subject = "media" | "poll" | "data-project" | "reporting-note" | "reporting-file" | "task" | "milestone" | "decision";
+export type ActivityInput = { action: LoggedAction; story?: unknown; project?: unknown; record?: unknown; recordKey?: string | null; subject?: Subject };
+
+const positive = (value: unknown) => {
+  const id = Number(relationId(value));
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+
+export async function recordActivity(req: PayloadRequest, input: ActivityInput) {
+  if (req.context?.bylineImport === true) return;
+  const story = positive(input.story);
+  const project = positive(input.project);
+  if (story === null && project === null && !input.subject) return;
+  const { onBehalfOf } = attributionFor(req);
   await req.payload.create({
-    collection: "story-activity", data: {
-      story: id, action, recordId: Number(relationId(record)) || null, actor: Number(requestUser(req)?.id) || null
-    }, req, depth: 0, overrideAccess: true
+    collection: "story-activity",
+    data: {
+      story, project, action: input.action, recordId: positive(input.record), recordKey: input.recordKey?.slice(0, 64) ?? null,
+      subject: input.subject ?? null, actor: actorFor(req), onBehalfOf, ...attributionData(req)
+    } as never,
+    req, depth: 0, overrideAccess: true
   });
 }
 
-export async function storyActivity(ctx: ScreenContext, titles: ReadonlyMap<number, string>, limit: number): Promise<EditorialActivityRecord[]> {
-  if (!titles.size) return [];
-  const { payload } = ctx.req;
-  const read = { req: ctx.req, depth: 0, overrideAccess: false as const };
-  const { docs } = await payload.find({ collection: "story-activity", where: { story: { in: [...titles.keys()] } }, limit, sort: ["-createdAt", "-id"], ...read });
-  const actors = [...new Set(docs.map((row) => relationId(row.actor)).filter((id) => id !== null))];
-  const users = actors.length ? (await payload.find({ collection: "users", where: { id: { in: actors } }, pagination: false, select: { name: true }, ...read })).docs : [];
-  const names = new Map(users.map((user) => [user.id, user.name]));
-  return docs.map((row) => {
-    const id = Number(relationId(row.story));
-    const actorId = Number(relationId(row.actor));
-    const name = names.get(actorId);
-    return { id: row.id, action: row.action, storyId: id, story: { id, title: titles.get(id) ?? "Story" }, summary: summaries[row.action], actor: name ? { id: actorId, name } : null, occurredAt: row.createdAt };
-  });
+export async function recordStoryActivity(req: PayloadRequest, story: unknown, action: LoggedAction, record?: unknown) {
+  if (positive(story) === null) return;
+  await recordActivity(req, { action, story, record });
 }
+
+/**
+ * Payload's scheduled publish runs as the person who scheduled it. That is
+ * Byline's work, not theirs: mark it so the publication reads as Byline's,
+ * with the scheduler kept separately (docs/newsroom-activity.md#system-actions).
+ */
+async function detectScheduledJob(req: PayloadRequest, storyId: unknown) {
+  const id = relationId(storyId);
+  if (id === null || req.context?.bylineStoryDraftWrite === true || req.context?.bylineScheduledChecked === id) return;
+  req.context.bylineScheduledChecked = id;
+  const { docs } = await req.payload.db.find({
+    collection: "payload-jobs", req, limit: 1, pagination: false,
+    where: { and: [{ taskSlug: { equals: "schedulePublish" } }, { processing: { equals: true } }, { "input.doc.relationTo": { equals: "stories" } }, { "input.doc.value": { equals: String(id) } }] }
+  });
+  const job = docs[0] as { input?: { user?: { value?: unknown } | null } } | undefined;
+  if (job) actAsScheduledJob(req, Number(relationId(job.input?.user?.value)) || null);
+}
+
+/** Stamps who saved this Story version and through what (`versionActor`, `versionOrigin`, `versionApplication`). */
+export const stampStoryVersion: CollectionBeforeChangeHook = async ({ data, req, originalDoc, operation }) => {
+  if (req.context?.bylineImport === true) {
+    // Imported history has no known origin; never guess one.
+    data.versionActor = Number(req.user?.id) || null;
+    data.versionOrigin = null;
+    data.versionApplication = { clientId: null, name: null, icon: null };
+    return data;
+  }
+  if (operation === "update" && (data._status === "published" || data._status === "draft")) await detectScheduledJob(req, originalDoc?.id);
+  const { origin, application } = attributionData(req);
+  data.versionActor = actorFor(req);
+  data.versionOrigin = origin;
+  data.versionApplication = application;
+  return data;
+};
 
 export const beforeStoryActivity: CollectionBeforeChangeHook = async ({ req, data, originalDoc, operation }) => {
   if (operation !== "update" || req.context?.bylineImport === true) return data;
@@ -88,19 +109,33 @@ export const afterStoryActivity: CollectionAfterChangeHook = async ({ req, doc, 
   return doc;
 };
 
+const sameIds = (a: unknown, b: unknown) => relationIds(a).map(String).sort().join(",") === relationIds(b).map(String).sort().join(",");
+
 type Kind = "plan" | "task" | "source" | "appointment" | "production";
 export function activityFor(kind: Kind): CollectionAfterChangeHook {
   return async ({ doc, operation, previousDoc: previous, req }) => {
-    if (req.context?.bylineImport === true || !doc.story) return doc;
+    if (req.context?.bylineImport === true) return doc;
     const create = operation === "create";
-    const actions: ActivityAction[] = [];
+    // A Project's own task (no story) is the Project's activity. A newsroom task (neither) is personal and isn't logged.
+    if (kind === "task" && !doc.story) {
+      if (!doc.collection) return doc;
+      const action: LoggedAction | null = create ? "project-task-created" : doc.state !== previous?.state ? (doc.state === "open" ? "project-task-reopened" : "project-task-completed") : null;
+      if (action) await recordActivity(req, { action, project: doc.collection, record: doc.id, subject: "task" });
+      return doc;
+    }
+    if (!doc.story) return doc;
+    const actions: LoggedAction[] = [];
     if (kind === "plan" && !create) {
       if (doc.workflow !== previous?.workflow) actions.push("workflow-changed");
       if (relationChanged(doc.editor, previous?.editor)) actions.push("editor-changed");
     }
     if (kind === "task") {
       if (create) actions.push("task-created");
-      else if (doc.state !== previous?.state) actions.push(doc.state === "open" ? "task-reopened" : "task-completed");
+      else {
+        if (doc.state !== previous?.state) actions.push(doc.state === "open" ? "task-reopened" : "task-completed");
+        // A change of who holds the task (not clearing it): a staff assignment.
+        if (!sameIds(doc.assignees, previous?.assignees) && relationIds(doc.assignees).length) actions.push("task-assigned");
+      }
     }
     if (kind === "source") actions.push(create ? "source-added" : "source-updated");
     if (kind === "appointment") {

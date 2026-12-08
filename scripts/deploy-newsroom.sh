@@ -20,13 +20,22 @@ branch="$(git branch --show-current)"
 # Pull first, then restart this script from the updated checkout so deploy logic
 # itself is always the version from the commit being deployed.
 if [[ "${BYLINE_DEPLOY_REEXEC:-0}" != "1" ]]; then
+  update_started=$SECONDS
   printf 'Updating main...\n'
   git fetch origin main
   git merge --ff-only origin/main
   [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || fail "local main has commits that are not on origin/main"
+  printf 'Updated checkout in %ss.\n' "$((SECONDS - update_started))"
   export BYLINE_DEPLOY_REEXEC=1
   exec bash "$repo_root/scripts/deploy-newsroom.sh"
 fi
+
+deploy_started=$SECONDS
+phase_started=$SECONDS
+phase_done() {
+  printf '%s completed in %ss.\n' "$1" "$((SECONDS - phase_started))"
+  phase_started=$SECONDS
+}
 
 deploy_root="${BYLINE_DEPLOY_ROOT:-$(dirname "$repo_root")}"
 [[ -d "$deploy_root" ]] || fail "deploy root does not exist: $deploy_root"
@@ -100,9 +109,10 @@ restore_previous_image() {
   fi
 }
 
+phase_done "Deployment preflight"
 printf '\n[1/4] Pulling prebuilt newsroom image...\n'
 if ! docker pull "$remote_image"; then
-  fail "could not pull $remote_image; authenticate to ghcr.io or make the package public, then retry"
+  fail "could not pull $remote_image; check that CI has promoted this commit and the registry is accessible, then retry"
 fi
 
 image_revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$remote_image" 2>/dev/null || true)"
@@ -126,6 +136,7 @@ if ! compose run --rm --no-deps --entrypoint sh newsroom -lc '
   fail "production Compose overrides or hides the prebuilt newsroom bundle"
 fi
 
+phase_done "Image pull and verification"
 printf '\n[2/4] Running Payload migrations...\n'
 if ! compose run --rm migrate; then
   restore_previous_image
@@ -133,6 +144,7 @@ if ! compose run --rm migrate; then
   exit 1
 fi
 
+phase_done "Payload migrations"
 printf '\n[3/4] Recreating newsroom services...\n'
 services_to_recreate=(
   newsroom
@@ -148,6 +160,7 @@ if ! compose up -d --no-deps --force-recreate "${services_to_recreate[@]}"; then
   fail "newsroom service recreation failed; rollback was attempted"
 fi
 
+phase_done "Service recreation"
 printf '\n[4/4] Verifying the new newsroom...\n'
 healthy=0
 for attempt in $(seq 1 30); do
@@ -184,5 +197,6 @@ grep -Eq '"configured"[[:space:]]*:[[:space:]]*true' <<<"$publication_status" ||
 # Compose project intentionally keeps using its stable local tag.
 docker image rm "$remote_image" >/dev/null 2>&1 || true
 
-printf '\nByline %s deployed successfully.\n' "$commit"
+phase_done "Health and publication checks"
+printf '\nByline %s deployed successfully in %ss (after checkout update).\n' "$commit" "$((SECONDS - deploy_started))"
 compose ps "${services_to_recreate[@]}"

@@ -10,6 +10,7 @@ import { commitTransaction, createLocalReq, getPayload, initTransaction, killTra
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { lexicalFromArticleBody } from "../../../../packages/editor/tests/lexical-fixture";
+import { actThroughApplication } from "../../src/activity/attribution";
 import { plainTextToLexical } from "../../src/newsroom/live-text";
 import { servePublicLiveMedia } from "../../src/newsroom/public-live";
 import { readCurrentRevision, readPublicationState } from "../../src/db/publication-state";
@@ -370,6 +371,7 @@ describe("the projection", () => {
   let snap: PublicBuildSnapshotV2;
   let structuredId: number;
   let lateId: number;
+  let appId: number;
 
   beforeAll(async () => {
     structuredId = await draftStory("Every block", { featuredMedia: ids.photo, featuredCaption: "The board meets.", topics: [ids.topic], contributors: [ids.guest, ids.author, ids.oneOff], body: storyBody(), presentation: "immersive" });
@@ -381,6 +383,11 @@ describe("the projection", () => {
     const db = await drizzleFor(payload);
     await db.execute(sql`update stories set published_at = '2026-11-08T04:30:00Z' where id = ${lateId}`);
     await publish(await draftStory("Internal memo", { section: ids.internal }));
+    // Published by an editor working through a connected app: internal attribution only.
+    const viaApp = await createLocalReq({ user: { ...(await payload.findByID({ collection: "users", id: ids.editor })), collection: "users" } as never }, payload);
+    actThroughApplication(viaApp, { id: "sentinel-app-client", name: "SENTINEL-APP", icon: "chatgpt" });
+    appId = await draftStory("Through an app", { slug: "through-an-app" });
+    await publish(appId, {}, viaApp);
     const page = await payload.create({ collection: "pages", data: { title: "About us", slug: "about-us", summary: "Who we are.", body: { root: { type: "root", version: 1, direction: null, format: "", indent: 0, children: [{ type: "paragraph", version: 1, children: [{ type: "text", version: 1, text: "We are student journalists.", format: 0 }] }] } }, _status: "published" } });
     await payload.update({ collection: "pages", id: page.id, data: { title: "SENTINEL-PAGE-DRAFT" }, draft: true });
     await payload.create({ collection: "pages", data: { title: "Unpublished page", slug: "unpublished-page" }, draft: true });
@@ -411,6 +418,12 @@ describe("the projection", () => {
     expect(snap.publication.identity.name).toBe("The Weekly Wildcat");
     expect(snap.publication.revision).toBe(snap.revision);
     expect(snap.publication.timezone).toBe("America/New_York");
+  });
+
+  it("carries no internal activity or app attribution (docs/newsroom-activity.md#trust-model)", () => {
+    expect(snap.datasets.stories.some((entry) => entry.id === appId)).toBe(true);
+    const json = JSON.stringify(snap);
+    for (const sentinel of ["SENTINEL-APP", "sentinel-app-client", "versionOrigin", "versionApplication", "onBehalfOf"]) expect(json, sentinel).not.toContain(sentinel);
   });
 
   it("contains no private newsroom data", () => {

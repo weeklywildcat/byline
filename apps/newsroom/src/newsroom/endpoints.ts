@@ -70,7 +70,9 @@ import {
   updateCollection
 } from "./collections";
 import type { CollectionInput, InterviewInput, ResourceInput } from "@byline/newsroom-screens/collections/collection-model";
-import { contributorEntry, editorialTask, homeBootstrap, loadPeople, mediaFor, personIdFor, planFor, reportingFor, screenContext, searchStories, storyResources, storyWorkspace, type ScreenContext } from "./screen-models";
+import { contributorEntry, editorialTask, homeBootstrap, loadPeople, mediaFor, personIdFor, planFor, readableStories, reportingFor, screenContext, searchStories, storyResources, storyWorkspace, type ScreenContext } from "./screen-models";
+import { activityFeed, activityFilters, parseFeedQuery, storyActivity } from "../activity/feed";
+import { staffProfile } from "../activity/profile";
 import type { AppointmentInput, MediaAssignmentInput, SourceInput } from "@byline/newsroom-screens/workspace/workspace-types";
 import { effectiveWorkflow, workflowToStore } from "../domain/workflow";
 import { moveLifecycle } from "./lifecycle";
@@ -679,9 +681,13 @@ export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/stories/:id/preview-context", method: "get", handler: handle((ctx, req) => storyPreviewContext(ctx, idParam(req), parsePreviewContextQuery(new URL(req.url ?? "http://x").searchParams))) },
   { path: "/byline/stories/:id/activity", method: "get", handler: handle(async (ctx, req) => {
     const storyId = idParam(req);
-    const { activity } = await storyWorkspace(ctx, storyId);
-    return { storyId, activity };
+    if (!(await readableStories(ctx, [storyId], { id: true })).length) throw new APIError("You are not part of this story.", 403);
+    return { storyId, activity: await storyActivity(ctx, storyId) };
   }) },
+  // Newsroom activity (docs/newsroom-activity.md): the feed, its filter choices, and a staff member's internal profile.
+  { path: "/byline/activity", method: "get", handler: handle((ctx, req) => activityFeed(ctx, parseFeedQuery(req.searchParams))) },
+  { path: "/byline/activity/filters", method: "get", handler: handle((ctx) => activityFilters(ctx)) },
+  { path: "/byline/staff/:id", method: "get", handler: handle((ctx, req) => staffProfile(ctx, idParam(req))) },
   { path: "/byline/stories/:id/workspace", method: "get", handler: handle((ctx, req) => storyWorkspace(ctx, idParam(req))) },
   { path: "/byline/stories/:id/workflow", method: "get", handler: handle((ctx, req) => workflowReadModel(ctx, idParam(req))) },
   { path: "/byline/stories/:id/workflow", method: "post", handler: handle(updateWorkflow) },

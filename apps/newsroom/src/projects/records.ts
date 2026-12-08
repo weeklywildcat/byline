@@ -1,10 +1,8 @@
-import type { EditorialActivityRecord } from "@byline/newsroom-screens/editorial/editorial-model";
 import type { ProjectDecision, ProjectMilestone } from "@byline/newsroom-screens/collections/collection-model";
 import { APIError } from "payload";
 import { collectionCanManage, collectionScope } from "../access/collection-context";
 import { relationId } from "../access/user";
 import { inTransaction, lockRow } from "../db/locks";
-import { storyActivity } from "../newsroom/story-activity";
 import { userPerson, type People, type ScreenContext } from "../newsroom/screen-models";
 import type { Collection as CollectionDoc, Task } from "../payload-types";
 
@@ -75,32 +73,6 @@ export async function addDecision(ctx: ScreenContext, id: number, text: unknown)
     const rows = (doc.decisions ?? []).map((row) => ({ id: row.id, text: row.text, decidedBy: relationId(row.decidedBy), decidedAt: row.decidedAt }));
     await ctx.req.payload.update({ collection: "collections", id, data: { decisions: [...rows, { text }] } as never, ...asUser(ctx) });
   });
-}
-
-/**
- * What happened on the Project, newest first: its stories' activity (only
- * stories this reader may see, through Story activity's own access), its own
- * tasks, milestones reached and decisions. Derived from the records each time;
- * there is no second log to drift.
- */
-export async function projectActivity(ctx: ScreenContext, doc: CollectionDoc, people: People, storyTitles: ReadonlyMap<number, string>, limit = 50): Promise<EditorialActivityRecord[]> {
-  const tasks = await ctx.req.payload.find({ collection: "tasks", where: { and: [{ collection: { equals: doc.id } }, { story: { exists: false } }] }, depth: 0, pagination: false, select: { title: true, state: true, completedAt: true, createdAt: true, createdBy: true }, ...asUser(ctx) });
-  const actor = (userId: unknown) => {
-    const person = userPerson(people, userId);
-    return person ? { id: Number(person.id), name: person.name } : null;
-  };
-  const own: EditorialActivityRecord[] = [
-    ...(tasks.docs as Task[]).flatMap((task) => [
-      { id: `task-${task.id}-created`, action: "project-task-created", summary: `Added a task: ${task.title}`, occurredAt: task.createdAt, actor: actor(task.createdBy) },
-      ...(task.state === "completed" && task.completedAt ? [{ id: `task-${task.id}-completed`, action: "project-task-completed", summary: `Completed a task: ${task.title}`, occurredAt: task.completedAt, actor: null }] : [])
-    ]),
-    ...(doc.milestones ?? []).filter((row) => row.done && row.doneAt).map((row) => ({ id: `milestone-${row.id}`, action: "project-milestone-reached", summary: `Reached a milestone: ${row.label}`, occurredAt: row.doneAt!, actor: actor(row.doneBy) })),
-    ...(doc.decisions ?? []).filter((row) => row.decidedAt).map((row) => ({ id: `decision-${row.id}`, action: "project-decision", summary: `Recorded a decision: ${row.text.length > 120 ? `${row.text.slice(0, 117)}…` : row.text}`, occurredAt: row.decidedAt!, actor: actor(row.decidedBy) }))
-  ];
-  const stories = await storyActivity(ctx, storyTitles, limit);
-  return [...own, ...stories]
-    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || String(b.id).localeCompare(String(a.id)))
-    .slice(0, limit);
 }
 
 /** Open milestones due by `day` (inclusive) on Projects this reader can see, for agendas and Home. */

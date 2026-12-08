@@ -112,6 +112,8 @@ describe("welcome tour registry", () => {
     expect(ids("editor")).toContain("desks");
     expect(ids("administrator")).toContain("desks");
     const desks = stepsFor("welcome", context("editor")).find((step) => step.id === "desks")!;
+    expect(desks.description).toContain("Manage People in Site");
+    expect(desks.targets).not.toContain("nav-people");
     for (const label of navigationFor("editor").filter((item) => item.group === "publish").map((item) => item.label)) expect(desks.description).toContain(label);
     for (const step of stepsFor("welcome", context("staff"))) expect(`${step.title} ${step.description}`).not.toMatch(/People|Front Page|Distribution|Content Health/);
   });

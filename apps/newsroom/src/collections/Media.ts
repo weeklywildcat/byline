@@ -7,6 +7,7 @@ import { legacyIdField } from "../fields/slug";
 import { normalizeHeifUpload, type UploadedFile } from "../media/heic";
 import { privateMediaDir } from "../publication-media/paths";
 import { queueOrRecordFailure } from "../publication-media/queue";
+import { recordActivity } from "../newsroom/story-activity";
 
 /**
  * Canonical editorial assets. Originals are private: the file route enforces
@@ -157,6 +158,17 @@ const queuePreparation: CollectionAfterChangeHook = async ({ doc, previousDoc, o
   return doc;
 };
 
+/** Metadata whose change is worth telling the newsroom about. Art direction and preparation are not. */
+const DESCRIBED_BY = ["alt", "creator", "credit", "copyright", "license"] as const;
+
+/** Uploads and meaningful metadata edits join the newsroom activity log (docs/newsroom-activity.md). */
+const mediaActivity: CollectionAfterChangeHook = async ({ doc, previousDoc, operation, req }) => {
+  if (req.context?.bylineMediaPreparation === true || req.context?.bylineImport === true) return doc;
+  if (operation === "create") await recordActivity(req, { action: "media-uploaded", record: doc.id, subject: "media" });
+  else if (DESCRIBED_BY.some((field) => (doc[field] ?? "") !== (previousDoc?.[field] ?? ""))) await recordActivity(req, { action: "media-updated", record: doc.id, subject: "media" });
+  return doc;
+};
+
 export const Media: CollectionConfig = {
   slug: "media",
   labels: { singular: "Media", plural: "Media" },
@@ -205,7 +217,7 @@ export const Media: CollectionConfig = {
       },
       trackPublicationRevision
     ],
-    afterChange: [queuePreparation]
+    afterChange: [queuePreparation, mediaActivity]
   },
   fields: [
     { name: "alt", label: "Alt text", type: "textarea", maxLength: 600, admin: { description: "What a reader who cannot see the image needs to know." } },

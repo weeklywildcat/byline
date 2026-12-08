@@ -5,6 +5,7 @@ import { GOOGLE_BUTTON, GOOGLE_CALLBACK, GOOGLE_CREDENTIAL, GOOGLE_START, google
 import { googleClient, verifyGoogleCode, verifyGoogleCredential } from "./google-identity";
 import { beginGoogleRoundTrip, googleCookie, googleCookieName, readGoogleRoundTrip } from "./google-round-trip";
 import { createGoogleSession } from "./google-session";
+import { signInHandoffCookie } from "./sign-in-handoff";
 
 function redirect(location: string, ...cookies: string[]) {
   const headers = new Headers({
@@ -116,7 +117,7 @@ export const googleEndpoints: Endpoint[] = [
         if (!identity) return redirect(failure, clear);
         const session = await createGoogleSession(req, identity);
         if (!session) return redirect(failure, clear);
-        return redirect(newsroomReturnTo(trip.returnTo, routes.admin), clear, session);
+        return redirect(newsroomReturnTo(trip.returnTo, routes.admin), clear, session, signInHandoffCookie(config.secure, "google"));
       } catch {
         // Provider errors can contain the code, token or client credentials.
         return redirect(failure, clear);

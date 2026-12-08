@@ -6,6 +6,7 @@ import type { Viewport } from "next";
 import type { ServerFunctionClient } from "payload";
 import type React from "react";
 import { importMap } from "./admin/importMap.js";
+import { RememberSignIn } from "../../ui/RememberSignIn";
 import { WEB_APP_BACKGROUND } from "../../newsroom/web-app-manifest";
 import "../../ui/newsroom.css";
 import "./custom.scss";
@@ -20,6 +21,7 @@ const serverFunction: ServerFunctionClient = async function (args) {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <RootLayout config={config} importMap={importMap} serverFunction={serverFunction}>
+      <RememberSignIn />
       {children}
     </RootLayout>
   );

@@ -1,6 +1,6 @@
 import { sql, type PostgresAdapter } from "@payloadcms/db-postgres";
-import { commitTransaction, getFieldsToSign, initTransaction, jwtSign, killTransaction, type PayloadRequest } from "payload";
-import { addSessionToUser, generatePayloadCookie } from "payload/shared";
+import { commitTransaction, initTransaction, killTransaction, type PayloadRequest } from "payload";
+import { nativeCookie, newNativeSession } from "./modern-session";
 import type { GoogleIdentity } from "./google-identity";
 
 type GoogleSessionRow = {
@@ -44,14 +44,8 @@ export async function createGoogleSession(req: PayloadRequest, { email, subject 
     const user = { ...doc, collection: "users" as const };
     // Payload 3.92.1's native session primitives. Its local-jwt strategy reloads
     // this user and checks the persisted sid on ordinary Admin/API requests.
-    const { sid } = await addSessionToUser({ collectionConfig, payload, req, user });
-    if (!sid) throw new Error("Payload did not create a session.");
-    const { token } = await jwtSign({
-      fieldsToSign: getFieldsToSign({ collectionConfig, email: doc.email, sid, user }),
-      secret: payload.secret,
-      tokenExpiration: collectionConfig.auth.tokenExpiration,
-    });
-    const cookie = generatePayloadCookie({ collectionAuthConfig: collectionConfig.auth, cookiePrefix: payload.config.cookiePrefix, token });
+    const sid = await newNativeSession(req, user);
+    const cookie = await nativeCookie(req, user, sid);
     await commitTransaction(req);
     return cookie;
   } catch (error) {
