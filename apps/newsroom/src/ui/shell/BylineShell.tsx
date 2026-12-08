@@ -10,7 +10,8 @@ import { primaryNavigationFor } from "../../domain/navigation";
 import { useNewsroomAccount, useNewsroomRoutes } from "./account";
 import { BylineCreateProvider } from "./create";
 import { routeSidebarWidthRule, shellRouteFor, ShellLayoutProvider, shellSidebarStyle, SidebarWidthSyncProvider, useAdaptiveNavigation, useCurrentShellLayout, useSidebarWidthLayout } from "./layout";
-import { ShellNavigationProvider } from "./navigation";
+import { ShellNavigationProvider, useShellNavigation } from "./navigation";
+import { NewsroomNavigateProvider } from "@byline/newsroom-ui/components/newsroom-link";
 import { BylineSearchProvider } from "./search";
 import { BylineShortcutsProvider } from "./shortcuts";
 import { StorySwitcherProvider } from "./StorySwitcher";
@@ -59,6 +60,7 @@ export function BylineShell({ defaultOpen, children }: { defaultOpen: boolean; c
         <ShellLayoutProvider value={layout}>
           <SidebarWidthSyncProvider value={width.sync}>
             <ShellNavigationProvider warmHrefs={warmHrefs}>
+              <SharedLinks>
               {/* Collections sits above Create and Search: ⌘K and every shared screen reach a Collection through it. */}
               <CollectionsWorkspaceShell>
                 <BylineCreateProvider>
@@ -75,6 +77,7 @@ export function BylineShell({ defaultOpen, children }: { defaultOpen: boolean; c
                   </BylineSearchProvider>
                 </BylineCreateProvider>
               </CollectionsWorkspaceShell>
+              </SharedLinks>
             </ShellNavigationProvider>
           </SidebarWidthSyncProvider>
         </ShellLayoutProvider>
@@ -98,4 +101,10 @@ function useSignedOutElsewhere(admin: string) {
     };
     return () => channel.close();
   }, [admin]);
+}
+
+/** Shared screens' links (activity, avatars, staff profiles) leave through the shell, with its unsaved-work guard. */
+function SharedLinks({ children }: { children: ReactNode }) {
+  const { navigate } = useShellNavigation();
+  return <NewsroomNavigateProvider value={navigate}>{children}</NewsroomNavigateProvider>;
 }

@@ -30,7 +30,9 @@ export default defineConfig({
     env: {
       DATABASE_URL: process.env.BYLINE_LOGIN_TEST_DATABASE_URL ?? "postgres://localhost:5432/byline_newsroom_test_login",
       PAYLOAD_SECRET: "byline-login-fixture-payload-secret-0123456789",
-      BYLINE_DB_PUSH: "1",
+      // CI applies the committed migrations before seeding; local developers
+      // can still use the existing disposable schema-push fixture.
+      BYLINE_DB_PUSH: process.env.BYLINE_LOGIN_TEST_DB_PUSH ?? "1",
       BYLINE_NEWSROOM_URL: origin,
       BYLINE_GOOGLE_CLIENT_ID: disabled ? "" : "byline-test.apps.googleusercontent.com",
       BYLINE_GOOGLE_CLIENT_SECRET: disabled ? "" : "fixture-google-secret",

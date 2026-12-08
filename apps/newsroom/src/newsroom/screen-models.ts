@@ -1,5 +1,5 @@
 import { storyNoteSummary } from "./story-notes";
-import { storyActivity } from "./story-activity";
+import { storyActivity } from "../activity/feed";
 import type { ContributorEntry, EditorialTask } from "@byline/newsroom-screens/editorial/editorial-model";
 import type { HomeBootstrap, HomeVisualWork } from "@byline/newsroom-screens/home/newsroom-model";
 import type { PlanningPerson, PlanningStory } from "@byline/newsroom-screens/planning/planning-model";
@@ -52,7 +52,7 @@ export function screenContext(req: PayloadRequest, timeZone: string, now = new D
 
 const asUser = (ctx: ScreenContext) => ({ req: ctx.req, overrideAccess: false as const });
 const num = (value: unknown) => Number(relationId(value));
-const LIMITS = { stories: 200, tasks: 100, visualWork: 50, appointments: 100, activity: 16 } as const;
+const LIMITS = { stories: 200, tasks: 100, visualWork: 50, appointments: 100 } as const;
 
 /** Board columns and filters: the lifecycle phases (docs/story-lifecycle.md), never the stored stages. */
 export const STATUSES = PHASE_STATUSES.map((status) => ({ ...status }));
@@ -490,7 +490,6 @@ export async function homeBootstrap(ctx: ScreenContext): Promise<HomeBootstrap> 
         return rest;
       })
     ],
-    activity: await storyActivity(ctx, new Map(rows.map((row) => [row.id, row.title])), LIMITS.activity),
     // Editors' view across the newsroom, from the Assignments read model (docs/newsroom-coordination.md#home).
     // The rest of Home stands if it cannot be read.
     newsroom: editor ? await assignmentsPayload(ctx).then((payload) => homeNewsroomDesk(payload, ctx.admin)).catch(() => { errors.newsroom = "Newsroom work could not be checked. Open Assignments to see it."; return null; }) : null,
@@ -562,7 +561,7 @@ export async function storyWorkspace(ctx: ScreenContext, storyId: number): Promi
     reporting: row.reporting,
     mediaAssignments: production.docs.map((assignment, index) => mediaAssignment(people, assignment, index)),
     resources: storyResources(plan),
-    activity: await storyActivity(ctx, new Map([[storyId, row.title]]), 30),
+    activity: await storyActivity(ctx, storyId, 30),
     previewUrl: "",
     people: manager ? assignable(people) : assignable(people).filter((person) => sameId(person.id, ctx.user.id)),
     capabilities,

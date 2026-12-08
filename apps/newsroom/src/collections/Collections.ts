@@ -10,6 +10,7 @@ import {
 } from "../access/collection-context";
 import { administratorsOnly, atLeast, editorsOnly, editorsOnlyField, newsroomUser, relationId, relationIds, requestUser, sameId, signedIn } from "../access/user";
 import { dateOnly, normalizeAppointmentTiming, TimingError } from "../domain/schedule";
+import { recordActivity } from "../newsroom/story-activity";
 import { isSlug, slugify } from "../domain/slug";
 import {
   COLLECTION_STATUS_OPTIONS,
@@ -220,6 +221,28 @@ function normalizePresentation(value: Presentation) {
   };
 }
 
+/**
+ * The Project's own activity (docs/newsroom-activity.md): its creation, each
+ * milestone as it is reached and each decision as it is recorded, logged in
+ * the same transaction as the change. The milestone and the decision remain
+ * the records; the log only points at them.
+ */
+async function projectActivity(req: PayloadRequest, doc: { id: number; milestones?: unknown; decisions?: unknown }, previous: { milestones?: unknown; decisions?: unknown } | null) {
+  if (req.context?.bylineImport === true) return;
+  if (!previous) {
+    await recordActivity(req, { action: "project-created", project: doc.id });
+    return;
+  }
+  const wasDone = new Set(rows<MilestoneRow>(previous.milestones).filter((row) => row.done === true && row.id).map((row) => String(row.id)));
+  for (const row of rows<MilestoneRow>(doc.milestones)) {
+    if (row.done === true && row.id && !wasDone.has(String(row.id))) await recordActivity(req, { action: "milestone-reached", project: doc.id, recordKey: String(row.id), subject: "milestone" });
+  }
+  const known = new Set(rows<DecisionRow>(previous.decisions).map((row) => String(row.id)));
+  for (const row of rows<DecisionRow>(doc.decisions)) {
+    if (row.id && !known.has(String(row.id))) await recordActivity(req, { action: "decision-recorded", project: doc.id, recordKey: String(row.id), subject: "decision" });
+  }
+}
+
 export const Collections: CollectionConfig = {
   slug: "collections",
   labels: { singular: "Project", plural: "Projects" },
@@ -236,6 +259,7 @@ export const Collections: CollectionConfig = {
     afterChange: [
       async ({ doc, previousDoc, operation, req }) => {
         if (operation === "create" || !sameId(doc.lead, previousDoc?.lead) || !idsEqual(doc.members, previousDoc?.members)) resetCollectionScope(req);
+        await projectActivity(req, doc, operation === "create" ? null : previousDoc);
         if (operation !== "update") return doc;
         const removed = relationIds(previousDoc?.stories).filter((id) => !relationIds(doc.stories).some((story) => sameId(story, id)));
         if (removed.length) await detachStories(req, doc.id, removed);
@@ -247,6 +271,8 @@ export const Collections: CollectionConfig = {
         // Deleting is an administrator's last resort; the Collection's own reporting goes with it,
         // its stories' work stays with the stories, and shared resources only lose this link.
         await req.payload.delete({ collection: "collection-interviews", where: { collection: { equals: id } }, ...asSystem(req) });
+        // The Project's own activity goes with it; its stories' activity stays with the stories.
+        await req.payload.db.deleteMany({ collection: "story-activity", where: { and: [{ project: { equals: id } }, { story: { exists: false } }] }, req });
         await req.payload.delete({ collection: "tasks", where: { and: [{ collection: { equals: id } }, { story: { exists: false } }] }, ...asSystem(req) });
         await req.payload.update({ collection: "tasks", where: { collection: { equals: id } }, data: { collection: null }, ...asSystem(req) });
         const resources = await req.payload.find({ collection: "collection-resources", where: { collections: { in: [id] } }, depth: 0, pagination: false, select: { collections: true }, ...asSystem(req) });

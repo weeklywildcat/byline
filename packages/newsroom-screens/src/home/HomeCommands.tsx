@@ -14,7 +14,7 @@ import { Spinner } from "@byline/newsroom-ui/ui/spinner";
 import { CommandDialog, Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem, CommandSeparator } from "@byline/newsroom-ui/ui/command";
 import { describeEditorialError } from "../editorial/editorial-model";
 
-export type HomeActionUrls = { planning?: string; calendar?: string; media?: string; upload?: string; dashboard?: string; contentHealth?: string; feedback?: string; deployment?: string; doctor?: string; workspace?: (storyId: number) => string };
+export type HomeActionUrls = { planning?: string; calendar?: string; media?: string; upload?: string; dashboard?: string; contentHealth?: string; feedback?: string; deployment?: string; doctor?: string; activity?: string; workspace?: (storyId: number) => string };
 
 type SearchEntry = { id: number; title: string; detail?: string };
 type ExtraSearch = { people: SearchEntry[]; media: SearchEntry[] };

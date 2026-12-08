@@ -4,7 +4,7 @@ import type {
   ContributorEntry,
   EditorialTask,
 } from "../editorial/editorial-model";
-import type { EditorialActivityRecord } from "../editorial/activity-model";
+import type { ActivityEntry } from "../activity/activity-model";
 
 /**
  * Collections: a newsroom's private reporting projects. A Collection owns its
@@ -184,7 +184,7 @@ export type CollectionDetail = {
   storyTasks?: EditorialTask[];
   resources: SharedResource[];
   /** The Project's stories' activity, its own tasks, milestones reached and decisions, newest first. */
-  activity?: EditorialActivityRecord[];
+  activity?: ActivityEntry[];
 };
 export type StoryCollections = {
   canManage: boolean;
