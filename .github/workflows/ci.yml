@@ -199,13 +199,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --prefer-offline --no-audit --no-fund
-      - name: Verify Chromebook notice, quick sign-in and passkeys
+      - name: Verify Chromebook notice, quick sign-in, passkeys and the remembered account
         env:
           BYLINE_LOGIN_TEST_DATABASE_URL: postgres://byline:byline@postgres:5432/byline_newsroom_test_login
           BYLINE_LOGIN_TEST_DB_PUSH: "0"
         run: |
           DATABASE_URL="$BYLINE_LOGIN_TEST_DATABASE_URL" PAYLOAD_SECRET=byline-login-fixture-payload-secret-0123456789 BYLINE_DB_PUSH=0 npm run migrate --workspace @byline/newsroom
-          npm run test:login:browser --workspace @byline/newsroom -- --grep "Chromebook privacy|Chromebook Immediate UI|Modern personal-device sign-in|the staff entrance opens Byline Home"
+          npm run test:login:browser --workspace @byline/newsroom -- --grep "Chromebook privacy|Chromebook Immediate UI|Modern personal-device sign-in|the staff entrance opens Byline Home|Remembered account|Login layout"
 
   newsroom-image:
     name: Build and smoke-test newsroom image

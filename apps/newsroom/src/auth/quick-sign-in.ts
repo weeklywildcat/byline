@@ -18,6 +18,9 @@ export async function chooseSavedPassword(): Promise<{ email: string; password: 
   return saved.id && typeof saved.password === "string" ? { email: saved.id, password: saved.password } : null;
 }
 
+/** The one place sign-in leaves the page, so it can be observed in tests. */
+export const navigate = (url: string) => window.location.assign(url);
+
 export async function postAuth(url: string, data?: unknown) {
   return fetch(url, { method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(data ?? {}) });

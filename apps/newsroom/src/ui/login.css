@@ -1,80 +1,181 @@
+/*
+ * The sign-in page: Shadcn's login-02 arrangement (the form in the left half,
+ * a photograph in the right) on Byline's tokens. Where there is no room for
+ * the photograph it is not drawn and not requested. Selectors that must beat
+ * the shared components' utilities carry a second class on purpose.
+ */
 .byline-login {
   --font-sans: "Geist", system-ui, sans-serif;
   position: fixed;
+  /* With the software keyboard open the page follows the visible viewport (trackVisualViewport). */
   inset: var(--byline-vv-top, 0px) var(--byline-vv-right, 0px) var(--byline-vv-bottom, 0px) var(--byline-vv-left, 0px);
   isolation: isolate;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   display: grid;
-  grid-template-rows: minmax(20px, 1fr) auto minmax(44px, 1fr);
-  justify-items: center;
-  background: #15171b;
-  /* The photo bleeds to the screen edge; the card and credit clear the notch, corners and home indicator. */
-  padding-block-start: env(safe-area-inset-top, 0px);
-  padding-block-end: env(safe-area-inset-bottom, 0px);
-  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--background);
+  color: var(--foreground);
   font-family: var(--font-sans);
   font-size: 0.875rem;
   line-height: 1.5;
 }
-.byline-login-photo, .byline-login-shade {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  z-index: -1;
+
+/* The form column scrolls on its own, so a short screen or a high zoom never clips it. */
+.byline-login-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  padding:
+    max(24px, var(--byline-safe-top))
+    max(24px, var(--byline-safe-right))
+    max(24px, var(--byline-safe-bottom))
+    max(24px, var(--byline-safe-left));
 }
-.byline-login-shade { background: rgb(9 13 20 / 54%); }
-.byline-login-card {
-  grid-row: 2;
-  box-sizing: border-box;
-  width: min(100%, 390px);
-  border-radius: var(--radius);
-  background: var(--card);
-  color: var(--card-foreground);
-  padding: clamp(22px, 6vw, 36px);
-  box-shadow: 0 14px 50px rgb(0 0 0 / 28%);
+/* Auto margins centre the form when there is room and let it scroll when there is not. */
+.byline-login-content { margin: auto; width: min(100%, 360px); display: grid; gap: 40px; }
+.byline-login-logo { display: block; width: min(200px, 70%); height: auto; margin: 0 auto; }
+.byline-login-sr {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
 }
-.byline-login-logo { display: block; width: min(220px, 100%); height: auto; margin: 0 auto; }
-.byline-login h1 { font: inherit; font-size: 1.25rem; font-weight: 650; text-align: center; margin: 20px 0 4px; }
-.byline-login-subtitle { color: var(--muted-foreground); text-align: center; margin: 0 0 20px; }
-.byline-login-options { display: grid; gap: 8px; text-align: center; }
-.byline-google-button { min-width: 0; grid-area: 1 / 1; }
-.byline-login-options > a { min-height: 44px; text-decoration: none; }
-.byline-google-button + a { grid-area: 1 / 1; }
-.byline-google-button:not(:empty) + a { display: none; }
-.byline-login-options p, .byline-login-reset { color: var(--muted-foreground); margin: 0; }
-.byline-login-toggle {
-  justify-self: center;
-  min-height: 44px;
-  padding-inline: 8px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
+
+.byline-login-art { display: none; }
+/* Keep in step with PHOTO_MEDIA in BylineLogin.tsx. */
+@media (min-width: 900px) and (orientation: landscape) {
+  .byline-login { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .byline-login-art {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    border-radius: 16px;
+    /* Neutral until (and unless) a photograph arrives. */
+    background: var(--muted);
+    box-shadow: inset 0 0 0 1px var(--border);
+    margin:
+      max(12px, var(--byline-safe-top))
+      max(12px, var(--byline-safe-right))
+      max(12px, var(--byline-safe-bottom))
+      0;
+  }
+  .byline-login-art picture, .byline-login-art img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  .byline-login-art img { object-fit: cover; opacity: 0; transition: opacity 200ms ease-out; }
+  .byline-login-art img[data-loaded] { opacity: 1; }
 }
-.byline-login-form { display: grid; gap: 8px; }
-.byline-login-form[hidden] { display: none; }
-.byline-login-form label { font-weight: 600; }
-.byline-login-form :is(input, button) { font-family: inherit; }
-.byline-login-form input { margin-bottom: 4px; font-size: 1rem; min-height: 40px; }
-.byline-login-reset { text-align: center; }
-.byline-login-error { color: #992a24; margin: 0 0 12px; }
-.byline-login-error:empty { margin: 0; }
 .byline-login-credit {
-  grid-row: 3;
-  align-self: end;
-  justify-self: end;
-  margin: 12px 0;
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  max-width: calc(100% - 24px);
+  margin: 0;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: 6px;
   background: rgb(0 0 0 / 65%);
   color: white;
   font-size: 0.75rem;
+  line-height: 1.4;
 }
-.byline-login-credit a { color: inherit; text-decoration: underline; }
-.byline-login :focus-visible { outline: 2px solid #2464b2; outline-offset: 3px; }
+.byline-login-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* The form. */
+.byline-login-pending { min-height: 220px; }
+/*
+ * Motion is brief and only ever confirms something the person did or that
+ * just arrived: the form settling in once, a new method, an opened list, an
+ * error. Nothing loops, moves the background or parallaxes.
+ */
+.byline-login-flow { display: grid; gap: 16px; animation: byline-login-in 200ms ease-out both; }
+@keyframes byline-login-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes byline-login-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes byline-login-pop { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+
+.byline-login-greeting { display: grid; justify-items: center; gap: 16px; text-align: center; margin-bottom: 8px; }
+.byline-login-greeting-text { display: grid; gap: 4px; min-width: 0; }
+.byline-login-greeting h2 { font-size: 1.5rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; }
+.byline-login-greeting .byline-login-hint { overflow-wrap: anywhere; }
+.byline-login .byline-login-avatar { width: 72px; height: 72px; animation: byline-login-pop 200ms ease-out both; }
+.byline-login .byline-login-avatar::after { mix-blend-mode: normal; }
+.byline-login .byline-login-avatar > * { font-size: 1.5rem; font-weight: 500; letter-spacing: 0.02em; color: var(--foreground); background: var(--muted); }
+
+.byline-login-primary { display: grid; gap: 12px; }
+.byline-login-primary[data-switched] { animation: byline-login-in 180ms ease-out both; }
+.byline-login [data-slot="alert"] { animation: byline-login-fade 150ms ease-out both; }
+
+.byline-login-form { display: grid; gap: 16px; }
+.byline-login-field { display: grid; gap: 8px; }
+.byline-login-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.byline-login .byline-login-field input { height: 44px; font-size: 1rem; }
+.byline-login .byline-login-field label { line-height: 1.4; }
+.byline-login .byline-login-action { width: 100%; min-height: 46px; height: auto; gap: 8px; font-size: 0.9375rem; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease, transform 150ms ease; }
+.byline-login .byline-login-action:where(a) { text-decoration: none; }
+
+.byline-login-hint { margin: 0; color: var(--muted-foreground); font-size: 0.8125rem; text-align: center; }
+.byline-login-check .byline-login-hint { text-align: left; display: block; margin-top: 2px; }
+.byline-login-link { color: var(--muted-foreground); font-size: 0.8125rem; text-decoration: underline; text-underline-offset: 3px; }
+.byline-login-link:hover { color: var(--foreground); }
+
+/* Google's own button, or the redirect link until it arrives, in the same 44px so nothing moves. */
+.byline-google { display: grid; min-height: 44px; }
+.byline-google > * { grid-area: 1 / 1; min-width: 0; }
+.byline-google-button { display: flex; justify-content: center; align-items: center; }
+.byline-google-button:not(:empty) + a { display: none; }
+
+.byline-login-more { display: grid; justify-items: stretch; }
+.byline-login .byline-login-quiet { justify-self: center; min-height: 44px; gap: 6px; color: var(--muted-foreground); font-size: 0.875rem; transition: color 150ms ease; }
+.byline-login .byline-login-quiet:is(:hover, [aria-expanded="true"]) { color: var(--foreground); background: transparent; }
+.byline-login .byline-login-forget { margin-top: -8px; }
+.byline-login-chevron { width: 16px; height: 16px; transition: transform 200ms ease; }
+[aria-expanded="true"] > .byline-login-chevron, .byline-login-advanced[open] > summary > .byline-login-chevron { transform: rotate(180deg); }
+
+/* The other methods open in place: the row grows from 0 to its content's height. */
+.byline-login-options { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 200ms ease, opacity 150ms ease; }
+.byline-login-options[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.byline-login-options-clip { min-height: 0; overflow: hidden; margin-inline: -4px; }
+/* Room inside the clip for focus rings. */
+.byline-login-options-list { display: grid; gap: 8px; padding: 8px 4px 4px; }
+.byline-login-advanced { font-size: 0.8125rem; }
+.byline-login-advanced summary { list-style: none; min-height: 32px; display: flex; align-items: center; justify-content: center; gap: 4px; color: var(--muted-foreground); cursor: pointer; }
+.byline-login-advanced summary::-webkit-details-marker { display: none; }
+.byline-login-advanced summary:hover { color: var(--foreground); }
+.byline-login-advanced summary .byline-login-chevron { width: 14px; height: 14px; }
+.byline-login-advanced[open] summary { margin-bottom: 8px; }
+.byline-login-advanced[open] > label { animation: byline-login-fade 150ms ease-out both; }
+.byline-login-check { display: flex; align-items: flex-start; gap: 10px; font-size: 0.8125rem; cursor: pointer; }
+.byline-login-check > button { margin-top: 2px; }
+.byline-login-remember { justify-content: center; align-items: center; color: var(--muted-foreground); min-height: 32px; }
+.byline-login-remember > button { margin-top: 0; }
+@media (any-pointer: coarse) { .byline-login-remember, .byline-login-advanced summary { min-height: 44px; } }
+
+.byline-login :is(a, summary, .byline-login-quiet):focus-visible { outline: 2px solid var(--foreground); outline-offset: 3px; border-radius: 4px; }
 .byline-login-credit a:focus-visible { outline-color: white; }
+.byline-login [role="alert"]:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .byline-login *, .byline-login *::before, .byline-login *::after { animation: none !important; transition: none !important; }
+}
+
+/* Byline has no dark theme of its own yet; the sign-in page follows the system's. Nova's dark neutrals. */
+@media (prefers-color-scheme: dark) {
+  .byline-login {
+    color-scheme: dark;
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+  }
+  .byline-login-logo { filter: brightness(0) invert(1); }
+}

@@ -5,8 +5,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "@byline/newsroom-ui/ui/avat
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@byline/newsroom-ui/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@byline/newsroom-ui/ui/sidebar";
 import { cn } from "@byline/newsroom-ui/lib/utils";
-import { ChevronsUpDown, Compass, Keyboard, LogOut, NotebookPen, Plug, ShieldCheck, UserRound, Wrench } from "lucide-react";
+import { ChevronsUpDown, Compass, Keyboard, LogOut, NotebookPen, Plug, ShieldCheck, UserRound, UserX, Wrench } from "lucide-react";
 import { ShellLink } from "./navigation";
+import { initials } from "../person-name";
 import { useSignOut } from "./sign-out";
 import { useBylineShortcuts } from "./shortcuts";
 import { useOnboarding } from "../onboarding/OnboardingProvider";
@@ -14,13 +15,7 @@ import { tourAnchor } from "../onboarding/tour-targets";
 
 export type ShellUser = { name: string; subtitle: string; avatarUrl: string | null; profileHref?: string | null };
 
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return "?";
-  const first = words[0]![0] ?? "";
-  const last = words.length > 1 ? (words[words.length - 1]![0] ?? "") : "";
-  return (first + last).toLocaleUpperCase();
-}
+export { initials };
 
 function Identity({ user, compact = false }: { user: ShellUser; compact?: boolean }) {
   const avatar = (
@@ -53,7 +48,7 @@ export function NavUser({ user, systemHref, logoutUrl, loginHref, compact = fals
   const account = useNewsroomAccount();
   const { admin } = useNewsroomRoutes();
   const { isMobile, state } = useSidebar();
-  const { signingOut, signOut } = useSignOut(logoutUrl, loginHref);
+  const { signingOut, signOut, signOutAndForget } = useSignOut(logoutUrl, loginHref);
   const { openHelp } = useBylineShortcuts();
   const { replayWelcome } = useOnboarding();
 
@@ -89,6 +84,7 @@ export function NavUser({ user, systemHref, logoutUrl, loginHref, compact = fals
                 <DropdownMenuSeparator />
               </>
             ) : null}
+            <DropdownMenuItem onClick={signOutAndForget} disabled={signingOut}><UserX aria-hidden="true" />Sign out and forget this account</DropdownMenuItem>
             <DropdownMenuItem onClick={signOut} disabled={signingOut}><LogOut aria-hidden="true" />{signingOut ? "Signing out…" : "Sign out"}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
