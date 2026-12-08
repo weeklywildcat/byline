@@ -9,7 +9,7 @@ const BLANK_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABA
  * picture's source only when its media query does, so a phone never downloads
  * it. It fades in once it has arrived; if it fails, the neutral panel behind it remains.
  */
-export function LoginPhoto({ src, media }: { src: string; media: string }) {
+export function LoginPhoto({ srcSet, sizes, media }: { srcSet: string; sizes: string; media: string }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const image = useRef<HTMLImageElement>(null);
@@ -23,7 +23,7 @@ export function LoginPhoto({ src, media }: { src: string; media: string }) {
   }, []);
   if (failed) return null;
   return <picture>
-    <source media={media} srcSet={src} />
+    <source media={media} srcSet={srcSet} sizes={sizes} />
     <img ref={image} src={BLANK_IMAGE} alt="" referrerPolicy="no-referrer" data-loaded={loaded || undefined}
       onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
   </picture>;

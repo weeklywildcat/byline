@@ -6,6 +6,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("login boundary", () => {
@@ -50,27 +51,118 @@ it("loads photos off the request path, coalesces refreshes and excludes untruste
   vi.resetModules();
   const { loginPhoto } = await import("../src/auth/unsplash");
   const photo = {
-    width: 2400, height: 1600, urls: { regular: "https://images.unsplash.com/photo-fixture" },
+    width: 6000, height: 4000, urls: { raw: "https://images.unsplash.com/photo-fixture?ixid=test-photo", regular: "https://images.unsplash.com/photo-fixture?w=1080&q=80" },
     user: { name: "Photographer", links: { html: "https://unsplash.com/@photo" } },
     links: { html: "https://unsplash.com/photos/example" },
   };
   const fetch = vi.fn().mockResolvedValue(Response.json([
-    { ...photo, width: 1200 }, { ...photo, urls: { regular: "https://bad.test/photo" } },
+    { ...photo, width: 1200 }, { ...photo, width: 2000, height: 1200 },
+    { ...photo, urls: { raw: "https://bad.test/photo" } },
     { ...photo, user: { ...photo.user, name: "server-fixture-photo-key" } }, photo,
   ]));
   vi.stubGlobal("fetch", fetch);
   const schedule = vi.fn<(task: () => Promise<void>) => void>();
-  expect(loginPhoto(schedule)).toBeUndefined();
-  expect(loginPhoto(schedule)).toBeUndefined();
+  const cold = loginPhoto(schedule);
+  expect(cold).toMatchObject({ name: "Yoshi Takekawa", photo: "https://unsplash.com/photos/4qKVQYOluDk?utm_source=weekly_wildcat_cms&utm_medium=referral" });
+  expect(loginPhoto(schedule)).toEqual(cold);
+  expect(cold?.srcSet).toContain("4032w");
   expect(fetch).not.toHaveBeenCalled();
   expect(schedule).toHaveBeenCalledTimes(1);
   await schedule.mock.calls[0][0]();
-  expect(loginPhoto(schedule)).toEqual({
-    image: photo.urls.regular, name: "Photographer",
+  const result = loginPhoto(schedule)!;
+  expect(result).toMatchObject({
+    sizes: "max(50vw, 150.00vh)", name: "Photographer",
     photographer: "https://unsplash.com/@photo?utm_source=weekly_wildcat_cms&utm_medium=referral",
     photo: "https://unsplash.com/photos/example?utm_source=weekly_wildcat_cms&utm_medium=referral",
   });
+  const candidates = result.srcSet.split(", ").map(candidate => {
+    const [url, descriptor] = candidate.split(" ");
+    const image = new URL(url!);
+    expect(image.origin).toBe("https://images.unsplash.com");
+    expect(image.searchParams.get("ixid")).toBe("test-photo");
+    expect(image.searchParams.get("auto")).toBe("format");
+    expect(image.searchParams.get("q")).toBe("90");
+    expect(image.searchParams.get("w") + "w").toBe(descriptor);
+    return Number(image.searchParams.get("w"));
+  });
+  expect(candidates).toEqual([1280, 1920, 2560, 3200, 3840, 5120]);
   expect(schedule).toHaveBeenCalledTimes(1);
+});
+
+it("retains known-good photos when a refresh fails or returns no usable records", async () => {
+  vi.useFakeTimers();
+  vi.stubEnv("BYLINE_UNSPLASH_ACCESS_KEY", "server-fixture-photo-key");
+  vi.resetModules();
+  const { loginPhoto } = await import("../src/auth/unsplash");
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json([{
+      width: 3200, height: 1800, urls: { regular: "https://images.unsplash.com/photo-fixture?ixid=test-photo&fm=jpg&w=1080&q=80" },
+      user: { username: "photo", name: "Photographer", links: { html: "https://unsplash.com/photo" } },
+      links: { html: "https://unsplash.com/photos/example" },
+    }]))
+    .mockResolvedValueOnce(Response.json({}, { status: 429 }))
+    .mockResolvedValueOnce(Response.json([]))
+    .mockRejectedValueOnce(new Error("private request must not appear in logs"));
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.stubGlobal("fetch", fetch);
+  const schedule = vi.fn<(task: () => Promise<void>) => void>();
+  expect(loginPhoto(schedule)?.name).toBe("Yoshi Takekawa");
+  await schedule.mock.calls[0][0]();
+  const cached = loginPhoto(schedule);
+  expect(cached).toMatchObject({ name: "Photographer", photographer: "https://unsplash.com/@photo?utm_source=weekly_wildcat_cms&utm_medium=referral" });
+  expect(cached?.srcSet).toContain("3200w");
+  expect(cached?.srcSet).toContain("ixid=test-photo");
+  expect(cached?.srcSet).not.toContain("fm=jpg");
+  vi.advanceTimersByTime(12 * 60 * 60_000);
+  expect(loginPhoto(schedule)).toEqual(cached);
+  await schedule.mock.calls[1][0]();
+  expect(loginPhoto(schedule)).toEqual(cached);
+  vi.advanceTimersByTime(15 * 60_000);
+  expect(loginPhoto(schedule)).toEqual(cached);
+  await schedule.mock.calls[2][0]();
+  expect(loginPhoto(schedule)).toEqual(cached);
+  vi.advanceTimersByTime(15 * 60_000);
+  loginPhoto(schedule);
+  await schedule.mock.calls[3][0]();
+  expect(loginPhoto(schedule)).toEqual(cached);
+  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(warn).toHaveBeenCalledTimes(3);
+  expect(JSON.stringify(warn.mock.calls)).not.toContain("private request");
+});
+
+it("shows the credited fallback when the API fails or is not configured, unless photos are disabled", async () => {
+  vi.stubEnv("BYLINE_UNSPLASH_ACCESS_KEY", "server-fixture-photo-key");
+  vi.resetModules();
+  const { loginPhoto } = await import("../src/auth/unsplash");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const schedule = vi.fn<(task: () => Promise<void>) => void>();
+  const cold = loginPhoto(schedule);
+  expect(cold?.name).toBe("Yoshi Takekawa");
+  await schedule.mock.calls[0][0]();
+  expect(loginPhoto(schedule)).toEqual(cold);
+  expect(schedule).toHaveBeenCalledTimes(1);
+  vi.stubEnv("BYLINE_UNSPLASH_ACCESS_KEY", "");
+  expect(loginPhoto(schedule)).toEqual(cold);
+  expect(schedule).toHaveBeenCalledTimes(1);
+  vi.stubEnv("BYLINE_LOGIN_PHOTOS", "off");
+  expect(loginPhoto(schedule)).toBeUndefined();
+});
+
+it("never requests more pixels than the photo has", async () => {
+  vi.stubEnv("BYLINE_UNSPLASH_ACCESS_KEY", "server-fixture-photo-key");
+  vi.resetModules();
+  const { loginPhoto } = await import("../src/auth/unsplash");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([{
+    width: 3000, height: 1800, urls: { raw: "https://images.unsplash.com/photo-fixture?ixid=test-photo" },
+    user: { name: "Photographer", links: { html: "https://unsplash.com/@photo" } },
+    links: { html: "https://unsplash.com/photos/example" },
+  }])));
+  const schedule = vi.fn<(task: () => Promise<void>) => void>();
+  loginPhoto(schedule);
+  await schedule.mock.calls[0][0]();
+  expect(loginPhoto(schedule)!.srcSet.split(", ").map(candidate => Number(candidate.split(" ")[1]!.slice(0, -1))))
+    .toEqual([1280, 1920, 2560, 3000]);
 });
 
 describe("expired session", () => {

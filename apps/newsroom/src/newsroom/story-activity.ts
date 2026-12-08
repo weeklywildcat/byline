@@ -26,6 +26,7 @@ const positive = (value: unknown) => {
 
 export async function recordActivity(req: PayloadRequest, input: ActivityInput) {
   if (req.context?.bylineImport === true) return;
+  if (input.action.startsWith("legacy-")) throw new Error("Historical-only actions require the offline archive importer.");
   const story = positive(input.story);
   const project = positive(input.project);
   if (story === null && project === null && !input.subject) return;

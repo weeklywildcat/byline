@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
 import { Alert, AlertDescription } from "@byline/newsroom-ui/ui/alert";
-import { Avatar, AvatarFallback } from "@byline/newsroom-ui/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@byline/newsroom-ui/ui/avatar";
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { Checkbox } from "@byline/newsroom-ui/ui/checkbox";
 import { Input } from "@byline/newsroom-ui/ui/input";
@@ -36,13 +36,9 @@ type Capabilities = { immediate: boolean; passkey: boolean };
 
 const ALL_METHODS: Method[] = ["password", "google", "passkey", "saved-password"];
 
-// When the last method is gone, the next best way in for the same person.
-const FALLBACKS: Record<Method, Method[]> = {
-  passkey: ["passkey", "saved-password", "password"],
-  "saved-password": ["saved-password", "password"],
-  google: ["google", "password"],
-  password: ["password"],
-};
+// When the last method is gone, the next best way in leads: a passkey, then a
+// saved password, then email and password (docs/newsroom-ux.md).
+const NEXT_BEST: Method[] = ["passkey", "saved-password", "password"];
 
 const OPTION_LABELS: Record<Method, string> = {
   password: "Use email and password",
@@ -106,7 +102,7 @@ export function LoginForm({ google, googleFailed, showPasswordByDefault = false,
   }), [google, capabilities]);
 
   const primary: Method = useMemo(() => {
-    if (remembered) return FALLBACKS[remembered.method].find(method => available[method]) ?? "password";
+    if (remembered) return [remembered.method, ...NEXT_BEST].find(method => available[method]) ?? "password";
     return !showPasswordByDefault && available.google ? "google" : "password";
   }, [remembered, available, showPasswordByDefault]);
 
@@ -212,7 +208,10 @@ export function LoginForm({ google, googleFailed, showPasswordByDefault = false,
 
   return <div ref={root} className="byline-login-flow">
     {remembered && <header className="byline-login-greeting">
-      <Avatar className="byline-login-avatar"><AvatarFallback aria-hidden="true">{remembered.initials}</AvatarFallback></Avatar>
+      <Avatar className="byline-login-avatar" key={remembered.email}>
+        {remembered.avatar && <AvatarImage src={remembered.avatar} alt="" />}
+        <AvatarFallback aria-hidden="true">{remembered.initials}</AvatarFallback>
+      </Avatar>
       <div className="byline-login-greeting-text">
         <h2>{greeting}</h2>
         {/* Which account, when the form does not already say so. */}

@@ -8,6 +8,7 @@ import { signInHandoffCookie } from "../src/auth/sign-in-handoff";
 import { firstName, initials } from "../src/ui/person-name";
 
 const NOW = Date.UTC(2026, 11, 7);
+const AVATAR = "data:image/webp;base64,AAAA";
 const record = (extra: Record<string, unknown> = {}) => JSON.stringify({
   version: 1, firstName: "Gibson", initials: "GB", email: "gibson@weeklywildcat.com", method: "passkey", at: NOW - 1000, ...extra,
 });
@@ -53,6 +54,14 @@ describe("remembered account validation", () => {
     ]) expect(parseRemembered(raw, NOW), String(raw).slice(0, 40)).toBeNull();
   });
 
+  it("accepts a bounded raster thumbnail, not arbitrary image URLs or markup", () => {
+    expect(parseRemembered(record({ avatar: AVATAR }), NOW)?.avatar).toBe(AVATAR);
+    for (const avatar of ["https://example.test/avatar.png", "/api/media/file/portrait.webp", "data:image/svg+xml;base64,AAAA",
+      "data:image/png;base64,<script>", "data:image/webp;base64," + "A".repeat(64 * 1024), 4]) {
+      expect(parseRemembered(record({ avatar }), NOW)).toEqual(parseRemembered(record(), NOW));
+    }
+  });
+
   it("expires after ninety days", () => {
     expect(parseRemembered(record({ at: NOW - REMEMBERED_MAX_AGE_MS + 1000 }), NOW)).not.toBeNull();
     expect(parseRemembered(record({ at: NOW - REMEMBERED_MAX_AGE_MS - 1000 }), NOW)).toBeNull();
@@ -65,6 +74,31 @@ describe("remembering an account", () => {
     const stored = JSON.parse(window.localStorage.getItem(REMEMBERED_KEY)!);
     expect(stored).toEqual({ version: 1, firstName: "Gibson", initials: "GB", email: "gibson@weeklywildcat.com", method: "google", at: NOW });
     expect(readRemembered(NOW)?.firstName).toBe("Gibson");
+  });
+
+  it("keeps the portrait only with its account and drops it when forgetting or disabling remembering", () => {
+    const user = { name: "Gibson", email: "gibson@weeklywildcat.com" };
+    rememberAccount(user, "password", NOW, undefined, AVATAR);
+    expect(readRemembered(NOW)?.avatar).toBe(AVATAR);
+    rememberAccount({ name: "Other", email: "other@weeklywildcat.com" }, "google", NOW);
+    expect(readRemembered(NOW)?.avatar).toBeUndefined();
+    rememberAccount(user, "password", NOW, undefined, AVATAR);
+    forgetAccount();
+    expect(window.localStorage.getItem(REMEMBERED_KEY)).toBeNull();
+    rememberAccount(user, "password", NOW, undefined, AVATAR);
+    setRememberingEnabled(false);
+    expect(window.localStorage.getItem(REMEMBERED_KEY)).toBeNull();
+  });
+
+  it("falls back to initials if the browser has no room for the thumbnail", () => {
+    const set = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function(this: Storage, key, value) {
+      if (value.includes(AVATAR)) throw new DOMException("full", "QuotaExceededError");
+      set.call(this, key, value);
+    });
+    expect(rememberAccount({ name: "Gibson", email: "gibson@weeklywildcat.com" }, "password", NOW, undefined, AVATAR)).toBe(true);
+    expect(readRemembered(NOW)).toMatchObject({ firstName: "Gibson", initials: "G" });
+    expect(readRemembered(NOW)?.avatar).toBeUndefined();
   });
 
   it("falls back to the email when an account has no usable name", () => {
@@ -89,6 +123,16 @@ describe("remembering an account", () => {
     setRememberingEnabled(true);
     expect(rememberingEnabled()).toBe(true);
     expect(window.localStorage.getItem(REMEMBER_PREFERENCE_KEY)).toBeNull();
+  });
+
+  it("follows the stored preference when another tab changes it", () => {
+    setRememberingEnabled(false);
+    expect(rememberingEnabled()).toBe(false);
+    // Another tab turns remembering back on, then off again.
+    window.localStorage.removeItem(REMEMBER_PREFERENCE_KEY);
+    expect(rememberingEnabled()).toBe(true);
+    window.localStorage.setItem(REMEMBER_PREFERENCE_KEY, "off");
+    expect(rememberingEnabled()).toBe(false);
   });
 
   it("forgets on request", () => {
@@ -127,6 +171,16 @@ describe("recording a sign-in", () => {
     expect(fetch).toHaveBeenCalledWith("/api/users/me", expect.objectContaining({ credentials: "same-origin", cache: "no-store" }));
   });
 
+  it("still remembers the signed-in account when the authenticated portrait lookup fails", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ user: { name: "Gibson Bell", email: "gibson@weeklywildcat.com", linkedPerson: 12 } }) })
+      .mockRejectedValueOnce(new TypeError("offline")));
+    await recordSignIn("/api/users/me", "google");
+    expect(fetch).toHaveBeenCalledWith("/api/people/12?depth=1&select[portrait]=true", expect.objectContaining({ credentials: "same-origin", cache: "no-store" }));
+    expect(readRemembered()).toMatchObject({ email: "gibson@weeklywildcat.com", firstName: "Gibson" });
+    expect(readRemembered()?.avatar).toBeUndefined();
+  });
+
   it("leaves what is remembered alone when the session cannot be read", async () => {
     rememberAccount({ name: "Gibson", email: "gibson@weeklywildcat.com" }, "password");
     const before = window.localStorage.getItem(REMEMBERED_KEY);
@@ -137,6 +191,23 @@ describe("recording a sign-in", () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
     await expect(recordSignIn("/api/users/me", "google")).resolves.toBeUndefined();
     expect(window.localStorage.getItem(REMEMBERED_KEY)).toBe(before);
+  });
+
+  it("does not bring back an account forgotten while the session was being read", async () => {
+    let release!: () => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(resolve => {
+      release = () => resolve({ ok: true, json: async () => ({ user: { name: "Gibson Bell", email: "gibson@weeklywildcat.com" } }) });
+    })));
+    const pending = recordSignIn("/api/users/me", "google");
+    // "Sign out and forget this account", here or in another tab, before the response arrives.
+    forgetAccount();
+    release();
+    await pending;
+    expect(window.localStorage.getItem(REMEMBERED_KEY)).toBeNull();
+    // A sign-in that starts afterwards is remembered as usual.
+    me({ user: { name: "Gibson Bell", email: "gibson@weeklywildcat.com" } });
+    await recordSignIn("/api/users/me", "google");
+    expect(readRemembered()?.email).toBe("gibson@weeklywildcat.com");
   });
 
   it("does not even ask when remembering is off", async () => {

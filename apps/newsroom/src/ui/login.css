@@ -97,7 +97,7 @@
 .byline-login-greeting .byline-login-hint { overflow-wrap: anywhere; }
 .byline-login .byline-login-avatar { width: 72px; height: 72px; animation: byline-login-pop 200ms ease-out both; }
 .byline-login .byline-login-avatar::after { mix-blend-mode: normal; }
-.byline-login .byline-login-avatar > * { font-size: 1.5rem; font-weight: 500; letter-spacing: 0.02em; color: var(--foreground); background: var(--muted); }
+.byline-login .byline-login-avatar > [data-slot="avatar-fallback"] { font-size: 1.5rem; font-weight: 500; letter-spacing: 0.02em; color: var(--foreground); background: var(--muted); }
 
 .byline-login-primary { display: grid; gap: 12px; }
 .byline-login-primary[data-switched] { animation: byline-login-in 180ms ease-out both; }

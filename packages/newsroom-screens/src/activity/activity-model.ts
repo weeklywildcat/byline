@@ -40,6 +40,12 @@ export type ActivityAttribution = {
 export type ActivitySubjectKind = "story" | "project" | "media" | "poll" | "data-project";
 export type ActivitySubject = { kind: ActivitySubjectKind; id: number; label: string; href: string | null; image?: boolean };
 
+export type HistoricalActivity = {
+  source: "ionos_wp" | "bell_wp";
+  evidence: "revision" | "recorded" | "unattributed" | "verified-media";
+};
+export const historicalSourceLabel = (source: HistoricalActivity["source"]) => source === "ionos_wp" ? "IONOS WordPress" : "Self-hosted WordPress";
+
 export type ActivityEntry = {
   /** Stable across pages: `a:<log id>` or `v:<version id>`. */
   id: string;
@@ -53,6 +59,8 @@ export type ActivityEntry = {
   actor: ActivityPerson | null;
   attribution: ActivityAttribution;
   subject: ActivitySubject | null;
+  /** Only for records recovered from a previous newsroom installation. */
+  historical?: HistoricalActivity;
   /** The specific thing within the subject (a milestone, a decision, a task), when the reader may see it. */
   detail?: string | null;
   /** The Project or Story the subject belongs to, when it helps. */
@@ -116,7 +124,7 @@ export function groupActivity(entries: ActivityEntry[]): ActivityGroup[] {
     const last = groups[groups.length - 1];
     const previous = last?.entries[last.entries.length - 1];
     if (last && previous && last.first.plural && entry.action === previous.action && entry.actor?.id === previous.actor?.id && entry.actor !== null
-      && sameAttribution(entry.attribution, previous.attribution) && sameSubject(entry, previous)
+      && sameAttribution(entry.attribution, previous.attribution) && entry.historical?.source === previous.historical?.source && entry.historical?.evidence === previous.historical?.evidence && sameSubject(entry, previous)
       && Math.abs(Date.parse(previous.occurredAt) - Date.parse(entry.occurredAt)) <= BURST_MS) {
       last.entries.push(entry);
       last.count += 1;
@@ -161,8 +169,9 @@ export function activityPlainText(group: ActivityGroup): string {
 }
 
 /** Who to name: the person; Byline for its own work; "A staff member" when the record predates attribution or the account is gone. */
-export function actorLabel(entry: Pick<ActivityEntry, "actor" | "attribution">): string {
+export function actorLabel(entry: Pick<ActivityEntry, "actor" | "attribution" | "historical">): string {
   if (entry.actor) return entry.actor.name;
+  if (entry.historical) return "Unknown actor";
   return entry.attribution.origin === "system" ? "Byline" : "A staff member";
 }
 
