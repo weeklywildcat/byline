@@ -248,7 +248,7 @@ export async function addMeetingDecision(ctx: ScreenContext, id: number, text: u
  * rules apply (staff take items for themselves; editors assign anyone), and
  * it shows in Assignments and Home like any other task.
  */
-export async function addActionItem(ctx: ScreenContext, id: number, input: ActionItemInput): Promise<MeetingDetail> {
+export async function addActionItem(ctx: ScreenContext, id: number, input: ActionItemInput): Promise<MeetingDetail & { createdTaskId: number }> {
   const doc = await readMeeting(ctx, id);
   const editor = atLeast(ctx.user, "editor");
   if (!editor && !isAttendee(ctx, doc)) throw new APIError("Only the meeting's attendees and editors can add its action items.", 403);
@@ -256,8 +256,8 @@ export async function addActionItem(ctx: ScreenContext, id: number, input: Actio
   if (!title) throw new APIError("Name the action item.", 400);
   const assignee = input.assigneeId ? Number(input.assigneeId) : editor ? null : Number(ctx.user.id);
   if (!editor && assignee !== Number(ctx.user.id)) throw new APIError("Only editors can give an action item to someone else.", 403);
-  await ctx.req.payload.create({ collection: "tasks", data: { title, meeting: id, assignees: assignee ? [assignee] : [], due: instant(input.dueAt, ctx.timeZone), priority: "normal", state: "open" } as never, ...asUser(ctx) });
-  return meetingDetail(ctx, id);
+  const created = await ctx.req.payload.create({ collection: "tasks", data: { title, meeting: id, assignees: assignee ? [assignee] : [], due: instant(input.dueAt, ctx.timeZone), priority: "normal", state: "open" } as never, ...asUser(ctx) });
+  return { ...await meetingDetail(ctx, id), createdTaskId: created.id };
 }
 
 /** The next meeting in a series: same name, place and attendees, a week later. */

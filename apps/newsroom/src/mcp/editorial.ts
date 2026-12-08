@@ -200,9 +200,9 @@ export async function workRecord<C extends WorkCollection>(ctx: ScreenContext, c
   return find();
 }
 
-export const taskView = (row: Task) => ({ id: row.id, storyId: asId(row.story), collectionId: asId(row.collection), title: row.title, assigneeIds: asIds(row.assignees), state: row.state ?? "open", priority: row.priority ?? "normal", dueAt: row.due ?? null, updatedAt: row.updatedAt });
-export const appointmentView = (row: Appointment) => ({ id: row.id, storyId: asId(row.story), title: row.title, kind: row.kind, status: row.status, assigneeIds: asIds(row.assignees), scheduleMode: row.scheduleMode, startAt: row.startAt ?? null, endAt: row.endAt ?? null, windowStart: row.windowStart ?? null, windowEnd: row.windowEnd ?? null, updatedAt: row.updatedAt });
-export const productionView = (row: ProductionAssignment) => ({ id: row.id, storyId: asId(row.story), title: row.title, type: row.type, status: row.status, assigneeIds: asIds(row.assignees), dueAt: row.deadline ?? null, mediaIds: asIds(row.media), updatedAt: row.updatedAt });
+export const taskView = (row: Task) => ({ id: row.id, storyId: asId(row.story), collectionId: asId(row.collection), meetingId: asId(row.meeting), title: row.title, assigneeIds: asIds(row.assignees), acknowledgedIds: asIds(row.acknowledgedBy), blockedReason: row.blockedReason ?? null, state: row.state ?? "open", priority: row.priority ?? "normal", dueAt: row.due ?? null, updatedAt: row.updatedAt });
+export const appointmentView = (row: Appointment) => ({ id: row.id, storyId: asId(row.story), title: row.title, kind: row.kind, status: row.status, assigneeIds: asIds(row.assignees), acknowledgedIds: asIds(row.acknowledgedBy), blockedReason: row.blockedReason ?? null, scheduleMode: row.scheduleMode, startAt: row.startAt ?? null, endAt: row.endAt ?? null, windowStart: row.windowStart ?? null, windowEnd: row.windowEnd ?? null, updatedAt: row.updatedAt });
+export const productionView = (row: ProductionAssignment) => ({ id: row.id, storyId: asId(row.story), title: row.title, type: row.type, status: row.status, assigneeIds: asIds(row.assignees), acknowledgedIds: asIds(row.acknowledgedBy), blockedReason: row.blockedReason ?? null, dueAt: row.deadline ?? null, mediaIds: asIds(row.media), updatedAt: row.updatedAt });
 
 type TaskPatch = { title?: string; assigneeIds?: number[]; dueAt?: string | null; priority?: NonNullable<Task["priority"]>; state?: NonNullable<Task["state"]> };
 function taskData(patch: TaskPatch) {

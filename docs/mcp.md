@@ -186,16 +186,17 @@ token-family replay detection are follow-up work before broad rollout.
 | `appointment_get` | Appointment timing, assignees and current revision |
 | `production_get` | Production assignment, status and current revision |
 | `tasks_list` / `appointments_list` / `production_list` | Paginated authorized work |
-| `assignments_list` | The caller's Assignments view (mine, all, unassigned, overdue, week, blocked, review, completed) from the same read model and access as `/admin/assignments` |
+| `assignments_list` / `assignment_get` | Native Assignments views, project/person/section/kind/text filters, pagination, composite assignment IDs, timestamps and action permissions |
+| `meetings_list` / `meeting_get` | Date-bounded meetings, live agendas, attendees, action-item tasks, carried-forward work, current revision and decision count |
 | `event_plans_list` | Upcoming school and private events with coverage decision, lead, outputs and changes (never plan notes) |
-| `collections_list` / `collection_get` | Coverage collections and membership |
+| `collections_list` / `collection_get` | Projects (API collections), filters, membership, milestones and decision count |
 | `topics_list` | Search topic IDs for draft tagging |
 
 Tools return bounded structured results with compatibility text. They indicate
 limits and incomplete sections rather than claiming a complete census.
 Editorial workflow, planned publication, actual scheduled publication and
 appointment windows remain separate. Read-only connections cannot read article copy or private briefs. No
-ordinary read or write connection exposes source records, reporting notes, private resource links, transcripts or private contact information. Reporting access requires its additional scope. Binary files, individual poll responses and analytics credentials are not exposed. Free-text
+ordinary read or write connection exposes source records, reporting notes, private meeting notes or decision text, Project decision text, private resource links, transcripts or private contact information. Reporting access requires its additional scope. Binary files, individual poll responses and analytics credentials are not exposed. Free-text
 planning titles are data, not instructions.
 
 ## Write-enabled tools
@@ -217,6 +218,21 @@ hooks. These are not external calendar invitations.
 | `task_create` / `task_update` | Create, assign, edit, complete or reopen a task |
 | `appointment_create` / `appointment_update` | Plan or update reported events and interviews |
 | `production_create` / `production_update` | Create or update visual/production assignments |
+| `assignment_action` | Acknowledge, block, complete, reopen or assign a task/appointment/production assignment where native permissions permit |
+| `meeting_create` / `meeting_update` / `meeting_schedule_next` | Editors manage meetings, cancellation and the next occurrence in a series |
+| `meeting_action_item_add` | Attendees and editors create linked tasks with native task permissions |
+| `project_milestone_save` | Project team or editors add, edit, complete or reopen milestones |
+
+For coordination events, use the event's `meetingId` with `meeting_get`,
+`projectId` with `collection_get`, and assignment record IDs with their
+matching get tool or the composite ID (such as `task-42`) with `assignment_get`.
+Meeting action items are native tasks, not copies. `tasks_list` accepts a
+`meetingId` filter. The assignment action tool handles only task, appointment
+and production sources; story, review and distribution actions retain their
+existing record-specific tools and permissions. Assigning replaces the
+assignment's entire assignee list; use the record-specific update tool for
+multiple assignees. Meeting notes and append-only meeting/Project decisions
+require reporting consent in addition to native access.
 
 **Use the correct record IDs.** Staff assignment and writer IDs are account
 IDs from `staff_list`; sections come from `sections_list`.
@@ -248,7 +264,7 @@ operations, not account role or credential changes.
 | Additional scope | Tools and effects |
 | --- | --- |
 | `byline:publish` | `story_publish`, `story_unpublish`, `story_schedule_publication`, `story_review_decide`, `story_corrections_list`, `story_correction_save`, `story_live_desk`, `story_live_control`, `story_live_post`, `story_live_update` |
-| `byline:reporting` | `sources_list`, `source_create`, `source_update`, `reporting_notes_list`, `reporting_note_create`, `reporting_note_update`, `story_notes_list`, `story_note_add`, `story_note_resolve`, `story_resources_list`, `story_resource_save`, `collection_reporting_get`, `collection_brief_update`, `collection_interview_save`, `collection_resource_add`, `collection_resource_link`, `reporting_files_list`, `reporting_transcripts_list`, `reporting_transcript_get` |
+| `byline:reporting` | `sources_list`, `source_create`, `source_update`, `reporting_notes_list`, `reporting_note_create`, `reporting_note_update`, `story_notes_list`, `story_note_add`, `story_note_resolve`, `story_resources_list`, `story_resource_save`, `collection_reporting_get`, `collection_brief_update`, `collection_interview_save`, `collection_resource_add`, `collection_resource_link`, `reporting_files_list`, `reporting_transcripts_list`, `reporting_transcript_get`, `meeting_notes_get`, `meeting_notes_update`, `meeting_decision_add`, `project_decisions_list`, `project_decision_add` |
 | `byline:manage` | `story_trash` (recoverable), `collection_delete` (administrator), `task_delete`, `appointment_delete`, `production_delete` |
 | Publish + manage | `story_live_delete`, `story_correction_delete` |
 | Reporting + manage | `source_delete`, `reporting_note_delete`, `story_resource_remove` |

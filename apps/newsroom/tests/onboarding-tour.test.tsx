@@ -325,6 +325,22 @@ describe("welcome onboarding", () => {
     expect(env.writes).toHaveLength(0);
   });
 
+  it("cancels focus restoration when the shell unmounts during the dialog exit", async () => {
+    await mount();
+    await until(welcome, "welcome");
+    const heading = document.querySelector<HTMLElement>("main h1")!;
+    // Simulate a page that remains inert during the dialog's exit animation.
+    const focus = vi.spyOn(heading, "focus").mockImplementation(() => {});
+    const query = vi.spyOn(document, "querySelector");
+    await click(button("Skip for now"));
+    await until(() => focus.mock.calls.length > 0, "first focus restoration attempt");
+    await unmount();
+    query.mockClear();
+    // A retry would query the document after the provider has been destroyed.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 150)));
+    expect(query).not.toHaveBeenCalledWith("main h1");
+  });
+
   it("a stale handoff is ignored, and the welcome is due as normal", async () => {
     sessionStorage.setItem(TOUR_HANDOFF_KEY, JSON.stringify({ tour: "welcome", stepId: "account", expectedPath: "/admin", replay: false, savedAt: Date.now() - 60 * 60_000 }));
     await mount();

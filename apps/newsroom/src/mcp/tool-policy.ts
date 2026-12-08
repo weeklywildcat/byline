@@ -17,7 +17,7 @@ export function toolMetadata(write = false, scopes: AdvancedScope | AdvancedScop
 }
 
 const writeReads = new Set(["story_readiness", "story_history_list", "story_history_get", "story_review_get", "media_list"]);
-const reportingReads = new Set(["collection_reporting_get", "story_resources_list", "reporting_files_list", "reporting_transcripts_list", "reporting_transcript_get", "story_notes_list", "sources_list", "reporting_notes_list"]);
+const reportingReads = new Set(["meeting_notes_get", "project_decisions_list", "collection_reporting_get", "story_resources_list", "reporting_files_list", "reporting_transcripts_list", "reporting_transcript_get", "story_notes_list", "sources_list", "reporting_notes_list"]);
 const publishReads = new Set(["front_page_get", "story_distribution_get", "distribution_get", "story_corrections_list", "story_live_desk"]);
 export function expandedReadMetadata(name: string) {
   return toolMetadata(writeReads.has(name), reportingReads.has(name) ? MCP_REPORTING_SCOPE : publishReads.has(name) ? MCP_PUBLISH_SCOPE : [], name);
@@ -26,7 +26,7 @@ export function pollReadMetadata(name: string, access: McpAccess) {
   return toolMetadata(true, name === "poll_results_get" || (name === "polls_list" && !access.pollsEnabled) ? MCP_POLL_RESULTS_SCOPE : MCP_POLLS_SCOPE, name);
 }
 const adminOnly = new Set(["collection_delete", "poll_delete"]);
-const editorOnly = new Set(["story_publish", "story_unpublish", "story_schedule_publication", "story_live_control", "story_trash", "poll_create", "poll_draft_replace", "poll_draft_edit", "poll_draft_validate", "poll_settings_update", "poll_publish", "poll_public_link_get", "poll_location_save"]);
+const editorOnly = new Set(["meeting_create", "meeting_update", "meeting_schedule_next", "story_publish", "story_unpublish", "story_schedule_publication", "story_live_control", "story_trash", "poll_create", "poll_draft_replace", "poll_draft_edit", "poll_draft_validate", "poll_settings_update", "poll_publish", "poll_public_link_get", "poll_location_save"]);
 
 /** Global role restrictions only; native record-level guards always remain in
  * the handlers. A guest has no role and sees the configured capability catalog. */
