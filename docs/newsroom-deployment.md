@@ -55,7 +55,7 @@ docker build --network host \
 unset BYLINE_IMAGE_BUILD_DATABASE_URL BYLINE_IMAGE_BUILD_PAYLOAD_SECRET
 ```
 
-This is for local verification only. Normal production deploys pull the image produced by CI and do not build on the production host.
+This manual build is for local verification. For an urgent production update without the CI image, use the explicit host-build option below.
 
 ## Production process model
 
@@ -142,11 +142,42 @@ By default the script expects the production Compose project one directory above
 BYLINE_DEPLOY_ROOT=/path/to/compose-project npm run deploy:newsroom
 ```
 
+### On-demand host build
+
+When a fix on `main` needs to be deployed before its CI image is available, run:
+
+```sh
+npm run deploy:newsroom -- --local
+```
+
+If upgrading from a checkout that predates this option, run `git pull --ff-only origin main` once before invoking it; the old wrapper does not forward command-line arguments when it restarts.
+
+This is an explicit emergency override, not an automatic fallback. It still
+requires a clean checkout on `main` and fast-forwards to `origin/main`. It
+builds the same production Dockerfile for that exact commit using local
+BuildKit caches and a temporary PostgreSQL 17 container on a random
+loopback-only port. The temporary database is removed after the build,
+including on build failure. The build uses synthetic secrets, never the
+production database or its credentials. Next's type checking remains enabled.
+
+The local image is staged under a revision-specific tag and is not pushed to
+the registry. After building, the same revision/BUILD_ID and Compose checks,
+migrations, service recreation, health checks and rollback handling apply.
+The running newsroom stays online during compilation. No host npm install
+is required; the host still needs access to Docker base images and npm
+dependencies on cache misses.
+
+**The local option bypasses CI promotion and does not run the full CI suite.**
+Use it deliberately, check that the database backup is current before
+schema changes, and avoid overlapping deployments. Image rollback does not
+undo database migrations. Normal deployments remain unchanged; simply
+omit `--local` to resume using the validated GitHub image.
+
 ### Failure and rollback behavior
 
 The current newsroom is left running while the new image is pulled, checked and migrated.
 
-- A pull or image-verification failure changes nothing.
+- A pull, local build or candidate image-verification failure leaves the running newsroom and stable image tag unchanged.
 - A Compose-compatibility failure restores the previous stable image tag before exiting.
 - A migration failure restores the previous stable image tag; the current containers remain online.
 - A service recreation or health-check failure restores the previous image tag and recreates the newsroom services from it.
