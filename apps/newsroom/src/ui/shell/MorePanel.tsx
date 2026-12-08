@@ -4,7 +4,7 @@ import { Button } from "@byline/newsroom-ui/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@byline/newsroom-ui/ui/item";
 import { Kbd } from "@byline/newsroom-ui/ui/kbd";
 import { Separator } from "@byline/newsroom-ui/ui/separator";
-import { ChevronRight, Compass, Keyboard, LogOut, NotebookPen, Plug, Settings, ShieldCheck, UserRound, Wrench, type LucideIcon } from "lucide-react";
+import { ChevronRight, Compass, Keyboard, LogOut, NotebookPen, Plug, Settings, ShieldCheck, UserRound, UserX, Wrench, type LucideIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { canAdministerSystem, navigationFor, SYSTEM_ADMINISTRATION_PATH, type NavItem } from "../../domain/navigation";
 import type { MoreAccount } from "./MoreNavigation";
@@ -38,7 +38,7 @@ export function MorePanel({ admin, role, hasProfile, loginHref, logoutUrl, after
   const { navigate } = useShellNavigation();
   const { openHelp } = useBylineShortcuts();
   const { replayWelcome } = useOnboarding();
-  const { signOut, signingOut } = useSignOut(logoutUrl, loginHref);
+  const { signOut, signOutAndForget, signingOut } = useSignOut(logoutUrl, loginHref);
   const items = navigationFor(role);
   const publishing = items.filter((item) => item.group === "publish");
   const canAdminister = canAdministerSystem(role);
@@ -72,6 +72,9 @@ export function MorePanel({ admin, role, hasProfile, loginHref, logoutUrl, after
           <Compass aria-hidden="true" />Take the Byline tour
         </Button>
         {canAdminister && <MoreLink href={`${admin}${SYSTEM_ADMINISTRATION_PATH}`} label="System administration" icon={Wrench} follow={follow} />}
+        <Button type="button" variant="ghost" className="h-11 w-full justify-start gap-2.5 px-3" disabled={signingOut} onClick={() => afterClose(signOutAndForget)}>
+          <UserX aria-hidden="true" />Sign out and forget this account
+        </Button>
         <Button type="button" variant="ghost" className="h-11 w-full justify-start gap-2.5 px-3" disabled={signingOut} onClick={() => afterClose(signOut)}>
           <LogOut aria-hidden="true" />{signingOut ? "Signing out…" : "Sign out"}
         </Button>

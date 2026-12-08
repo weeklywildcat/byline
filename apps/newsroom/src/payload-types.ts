@@ -321,6 +321,12 @@ export interface Story {
   };
   versionActor?: number | null;
   versionRestored?: boolean | null;
+  versionOrigin?: ('direct' | 'integration' | 'system') | null;
+  versionApplication?: {
+    clientId?: string | null;
+    name?: string | null;
+    icon?: ('chatgpt' | 'claude' | 'generic') | null;
+  };
   legacyWordPressId?: number | null;
   updatedAt: string;
   createdAt: string;
@@ -645,17 +651,19 @@ export interface StoryPlan {
  */
 export interface StoryActivity {
   id: number;
-  story: number | Story;
+  story?: (number | null) | Story;
+  project?: (number | null) | Collection;
   action:
     | 'story-created'
-    | 'story-published'
-    | 'story-unpublished'
     | 'workflow-changed'
     | 'editor-changed'
     | 'contributors-changed'
+    | 'version-restored'
+    | 'url-changed'
     | 'task-created'
     | 'task-completed'
     | 'task-reopened'
+    | 'task-assigned'
     | 'source-added'
     | 'source-updated'
     | 'appointment-added'
@@ -666,11 +674,12 @@ export interface StoryActivity {
     | 'publication-scheduled'
     | 'publication-rescheduled'
     | 'publication-cancelled'
-    | 'version-restored'
-    | 'url-changed'
+    | 'story-published'
+    | 'story-unpublished'
     | 'correction-added'
     | 'correction-updated'
     | 'correction-removed'
+    | 'homepage-featured'
     | 'recording-captured'
     | 'file-captured'
     | 'transcript-completed'
@@ -688,7 +697,6 @@ export interface StoryActivity {
     | 'live-coverage-started'
     | 'live-coverage-resumed'
     | 'live-coverage-ended'
-    | 'homepage-featured'
     | 'review-submitted'
     | 'review-resubmitted'
     | 'review-claimed'
@@ -700,13 +708,111 @@ export interface StoryActivity {
     | 'review-override'
     | 'review-routing-failed'
     | 'review-cancelled'
+    | 'comment-added'
     | 'distribution-assigned'
     | 'distribution-ready'
     | 'distribution-posted'
     | 'distribution-failed'
-    | 'distribution-skipped';
+    | 'distribution-skipped'
+    | 'project-created'
+    | 'project-task-created'
+    | 'project-task-completed'
+    | 'project-task-reopened'
+    | 'milestone-reached'
+    | 'decision-recorded'
+    | 'media-uploaded'
+    | 'media-updated'
+    | 'poll-created'
+    | 'poll-published'
+    | 'data-project-created'
+    | 'data-project-published';
   actor?: (number | null) | User;
   recordId?: number | null;
+  recordKey?: string | null;
+  subject?:
+    | ('media' | 'poll' | 'data-project' | 'reporting-note' | 'reporting-file' | 'task' | 'milestone' | 'decision')
+    | null;
+  onBehalfOf?: (number | null) | User;
+  origin?: ('direct' | 'integration' | 'system') | null;
+  application?: {
+    clientId?: string | null;
+    name?: string | null;
+    icon?: ('chatgpt' | 'claude' | 'generic') | null;
+  };
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "collections".
+ */
+export interface Collection {
+  id: number;
+  name: string;
+  type: 'event' | 'ongoing' | 'series' | 'project' | 'operations' | 'other';
+  status: 'planning' | 'active' | 'wrapping-up' | 'archived';
+  /**
+   * Private: what we're covering, why it matters, the angles, what's missing.
+   */
+  brief?: string | null;
+  lead?: (number | null) | User;
+  members?: (number | User)[] | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  /**
+   * Membership. A story's Projects are derived from here.
+   */
+  stories?: (number | Story)[] | null;
+  /**
+   * Dated checkpoints (calendar days). Reaching one records who and when.
+   */
+  milestones?:
+    | {
+        label: string;
+        day: string;
+        done?: boolean | null;
+        doneAt?: string | null;
+        doneBy?: (number | null) | User;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Append-only. Earlier decisions can't be edited or removed.
+   */
+  decisions?:
+    | {
+        text: string;
+        decidedBy?: (number | null) | User;
+        /**
+         * Set by the server.
+         */
+        decidedAt?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Optional. A Project is newsroom-only until an editor presents it as public coverage or a series.
+   */
+  publicPresentation?: {
+    enabled?: boolean | null;
+    format?: ('coverage' | 'series') | null;
+    title?: string | null;
+    /**
+     * /coverage/<slug>/
+     */
+    slug?: string | null;
+    description?: string | null;
+    /**
+     * Plain text. Separate paragraphs with a blank line.
+     */
+    overview?: string | null;
+    artwork?: (number | null) | Media;
+    featuredStory?: (number | null) | Story;
+    storyOrder?: (number | Story)[] | null;
+  };
+  publicModifiedAt?: string | null;
+  createdBy?: (number | null) | User;
+  legacyWordPressId?: number | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -725,9 +831,21 @@ export interface StoryNote {
         author?: (number | null) | User;
         text: string;
         at: string;
+        origin?: ('direct' | 'integration' | 'system') | null;
+        application?: {
+          clientId?: string | null;
+          name?: string | null;
+          icon?: ('chatgpt' | 'claude' | 'generic') | null;
+        };
         id?: string | null;
       }[]
     | null;
+  origin?: ('direct' | 'integration' | 'system') | null;
+  application?: {
+    clientId?: string | null;
+    name?: string | null;
+    icon?: ('chatgpt' | 'claude' | 'generic') | null;
+  };
   updatedAt: string;
   createdAt: string;
 }
@@ -828,80 +946,6 @@ export interface Notification {
 export interface DonationWaitlist {
   id: number;
   email: string;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "collections".
- */
-export interface Collection {
-  id: number;
-  name: string;
-  type: 'event' | 'ongoing' | 'series' | 'project' | 'operations' | 'other';
-  status: 'planning' | 'active' | 'wrapping-up' | 'archived';
-  /**
-   * Private: what we're covering, why it matters, the angles, what's missing.
-   */
-  brief?: string | null;
-  lead?: (number | null) | User;
-  members?: (number | User)[] | null;
-  startDate?: string | null;
-  endDate?: string | null;
-  /**
-   * Membership. A story's Projects are derived from here.
-   */
-  stories?: (number | Story)[] | null;
-  /**
-   * Dated checkpoints (calendar days). Reaching one records who and when.
-   */
-  milestones?:
-    | {
-        label: string;
-        day: string;
-        done?: boolean | null;
-        doneAt?: string | null;
-        doneBy?: (number | null) | User;
-        id?: string | null;
-      }[]
-    | null;
-  /**
-   * Append-only. Earlier decisions can't be edited or removed.
-   */
-  decisions?:
-    | {
-        text: string;
-        decidedBy?: (number | null) | User;
-        /**
-         * Set by the server.
-         */
-        decidedAt?: string | null;
-        id?: string | null;
-      }[]
-    | null;
-  /**
-   * Optional. A Project is newsroom-only until an editor presents it as public coverage or a series.
-   */
-  publicPresentation?: {
-    enabled?: boolean | null;
-    format?: ('coverage' | 'series') | null;
-    title?: string | null;
-    /**
-     * /coverage/<slug>/
-     */
-    slug?: string | null;
-    description?: string | null;
-    /**
-     * Plain text. Separate paragraphs with a blank line.
-     */
-    overview?: string | null;
-    artwork?: (number | null) | Media;
-    featuredStory?: (number | null) | Story;
-    storyOrder?: (number | Story)[] | null;
-  };
-  publicModifiedAt?: string | null;
-  createdBy?: (number | null) | User;
-  legacyWordPressId?: number | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1646,6 +1690,12 @@ export interface ReviewComment {
   run: number | ReviewRun;
   story: number | Story;
   round: number;
+  origin?: ('direct' | 'integration' | 'system') | null;
+  application?: {
+    clientId?: string | null;
+    name?: string | null;
+    icon?: ('chatgpt' | 'claude' | 'generic') | null;
+  };
   stepId: string;
   version: string;
   quote?: string | null;
@@ -2193,6 +2243,14 @@ export interface StoriesSelect<T extends boolean = true> {
   plan?: T;
   versionActor?: T;
   versionRestored?: T;
+  versionOrigin?: T;
+  versionApplication?:
+    | T
+    | {
+        clientId?: T;
+        name?: T;
+        icon?: T;
+      };
   legacyWordPressId?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -2242,9 +2300,21 @@ export interface StoryPlansSelect<T extends boolean = true> {
  */
 export interface StoryActivitySelect<T extends boolean = true> {
   story?: T;
+  project?: T;
   action?: T;
   actor?: T;
   recordId?: T;
+  recordKey?: T;
+  subject?: T;
+  onBehalfOf?: T;
+  origin?: T;
+  application?:
+    | T
+    | {
+        clientId?: T;
+        name?: T;
+        icon?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2263,7 +2333,23 @@ export interface StoryNotesSelect<T extends boolean = true> {
         author?: T;
         text?: T;
         at?: T;
+        origin?: T;
+        application?:
+          | T
+          | {
+              clientId?: T;
+              name?: T;
+              icon?: T;
+            };
         id?: T;
+      };
+  origin?: T;
+  application?:
+    | T
+    | {
+        clientId?: T;
+        name?: T;
+        icon?: T;
       };
   updatedAt?: T;
   createdAt?: T;
@@ -3033,6 +3119,14 @@ export interface ReviewCommentsSelect<T extends boolean = true> {
   run?: T;
   story?: T;
   round?: T;
+  origin?: T;
+  application?:
+    | T
+    | {
+        clientId?: T;
+        name?: T;
+        icon?: T;
+      };
   stepId?: T;
   version?: T;
   quote?: T;

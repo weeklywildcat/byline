@@ -5,7 +5,8 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Badge } from "@byline/newsroom-ui/ui/badge";
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@byline/newsroom-ui/ui/collapsible";
-import { Item, ItemContent, ItemGroup, ItemTitle } from "@byline/newsroom-ui/ui/item";
+import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@byline/newsroom-ui/ui/item";
+import { Attribution, attributionLabel } from "@byline/newsroom-ui/components/attribution";
 import { useDocumentInfo, useForm, useFormBackgroundProcessing, useFormModified, useFormProcessing } from "@payloadcms/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
@@ -25,7 +26,7 @@ function groups(versions: Entry[]): Entry[][] {
   const result: Entry[][] = [];
   for (const row of versions) {
     const last = result.at(-1);
-    if (row.kind === "Autosave" && last?.[0]?.kind === "Autosave" && last[0].actor === row.actor) last.push(row);
+    if (row.kind === "Autosave" && last?.[0]?.kind === "Autosave" && last[0].actor === row.actor && last[0].attribution.application?.id === row.attribution.application?.id) last.push(row);
     else result.push([row]);
   }
   return result;
@@ -85,9 +86,10 @@ export function HistoryTab({ context }: { context: StoryScreenContext }) {
 
   if (id == null) return <p className="text-sm">Save the story to start its history.</p>;
   const row = (entry: Entry) => <Item key={entry.id} variant="outline" size="sm">
+    <ItemMedia><Attribution value={entry.attribution} /></ItemMedia>
     <ItemContent className="min-w-0">
       <ItemTitle className="[overflow-wrap:anywhere]">{entry.kind}{entry.id === history.data?.current ? <Badge>Currently published</Badge> : null}</ItemTitle>
-      <p className="text-xs text-muted-foreground">{formatDay(entry.at, context.timeZone)} · {entry.actor || "Author unavailable"}</p>
+      <p className="text-xs text-muted-foreground">{formatDay(entry.at, context.timeZone)} · {attributionLabel(entry.attribution)}</p>
     </ItemContent>
     <Button type="button" size="sm" variant="outline" aria-expanded={selected?.id === entry.id} onClick={() => setSelected(selected?.id === entry.id ? null : entry)}>{selected?.id === entry.id ? "Hide details" : "View details"}</Button>
     {selected?.id === entry.id ? <div className="w-full border-t border-border pt-2">

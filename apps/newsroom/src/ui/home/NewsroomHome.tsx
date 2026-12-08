@@ -11,6 +11,7 @@ import { useBylineCreate } from "../shell/create";
 import { useBylineSearch } from "../shell/search";
 import { useStoryPreload } from "../story/preload";
 import { createPayloadHomeFetchers } from "./payload-fetchers";
+import { createActivityFetchers } from "../activity/activity-fetchers";
 
 /**
  * Byline Home: the same `HomeApp` the WordPress admin mounts, driven by the
@@ -27,7 +28,7 @@ export function NewsroomHome({ currentUserId }: { currentUserId: number | null }
   const admin = config.routes.admin;
   const account = useNewsroomAccount();
   const editor = account?.role === "editor" || account?.role === "administrator";
-  const fetchers = useMemo(() => ({ ...createPayloadHomeFetchers(api), ...(editor ? {
+  const fetchers = useMemo(() => ({ ...createPayloadHomeFetchers(api), activity: createActivityFetchers(api), ...(editor ? {
     getContentHealth: () => createBylineRequest(api)<import("@byline/newsroom-screens/planning/planning-model").ContentHealthResponse>("/content-health")
   } : {}) }), [api, editor]);
   const { getPreference, setPreference } = usePreferences();
@@ -41,5 +42,5 @@ export function NewsroomHome({ currentUserId }: { currentUserId: number | null }
   const { openCreate } = useBylineCreate();
   const { setStoryOpener } = useBylineSearch();
   const shell = useMemo<HomeShell>(() => ({ queryClient, openCreate, setStoryOpener, preloadStory }), [queryClient, openCreate, setStoryOpener, preloadStory]);
-  return <HomeApp fetchers={fetchers} currentUserId={currentUserId} shell={shell} preferences={preferences} actionUrls={{ planning: `${admin}/stories`, calendar: `${admin}/calendar`, contentHealth: editor ? `${admin}/content-health` : undefined, workspace: workspaceUrl }} />;
+  return <HomeApp fetchers={fetchers} currentUserId={currentUserId} shell={shell} preferences={preferences} actionUrls={{ planning: `${admin}/stories`, calendar: `${admin}/calendar`, contentHealth: editor ? `${admin}/content-health` : undefined, activity: `${admin}/activity`, workspace: workspaceUrl }} />;
 }

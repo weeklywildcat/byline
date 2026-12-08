@@ -144,7 +144,7 @@ afterEach(async () => {
 
 describe("Collections in the newsroom", () => {
   it("is the destination after Media, named Projects, never Coverage", () => {
-    expect(NAVIGATION.filter((item) => !item.group).map((item) => item.key)).toEqual(["home", "stories", "assignments", "calendar", "media", "collections", "data", "polls"]);
+    expect(NAVIGATION.filter((item) => !item.group).map((item) => item.key)).toEqual(["home", "stories", "assignments", "calendar", "media", "collections", "data", "polls", "activity"]);
     // Editors' coordination desks follow in their own Publish group.
     expect(NAVIGATION.filter((item) => item.group === "publish").map((item) => item.key)).toEqual(["front-page", "distribution", "content-health", "analytics"]);
     expect(NAVIGATION.find((item) => item.key === "collections")).toMatchObject({ label: "Projects", path: "/collections", exact: true });

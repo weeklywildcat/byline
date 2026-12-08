@@ -45,7 +45,7 @@ const child = (view: ReactElement) =>
 describe("People custom-view authorization and navigation", () => {
   it("places People under Site instead of primary navigation", () => {
     const main = NAVIGATION.filter((item) => !item.group);
-    expect(main.slice(-3).map((item) => item.key)).toEqual(["collections", "data", "polls"]);
+    expect(main.slice(-4).map((item) => item.key)).toEqual(["collections", "data", "polls", "activity"]);
     expect(navigationFor("staff").some((item) => item.key === "people")).toBe(false);
     expect(navigationFor("editor").some((item) => item.key === "people")).toBe(false);
     expect(CREATE_ACTIONS.some((action) => String(action.kind) === "person")).toBe(false);

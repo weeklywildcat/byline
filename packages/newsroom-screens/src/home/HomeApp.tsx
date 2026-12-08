@@ -1,7 +1,7 @@
 import { useCollectionLinks } from "../collections/collection-links";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { QueryClientProvider, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { CalendarDays, ChevronLeft, ChevronRight, Globe, KanbanSquare, ListTodo, Newspaper, Plus, Search, Users } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Globe, History, KanbanSquare, ListTodo, Newspaper, Plus, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { describeEditorialError, setTaskCompletionState, type EditorialTask } from "../editorial/editorial-model";
 import { cn } from "@byline/newsroom-ui/lib/utils";
@@ -20,6 +20,7 @@ import { homeKey, workspaceKey, replaceHomeTask, replaceWorkspaceTask } from "./
 import { HOME_WORK_GROUPS, homeAgenda, homeScope, isoWeek, myWork, shortDateTime, siteDay, weekAgenda, type AgendaEvent, type HomeBootstrap, type HomeScope, type HomeWorkItem } from "./newsroom-model";
 import { budgetStories, deskStages, normalizeHomePreferences, scopedStories, type BudgetTab, type HomePreferenceStorage } from "./desk-model";
 import { HomeCommands, type HomeActionUrls } from "./HomeCommands";
+import { HomeActivity } from "../activity/HomeActivity";
 import { HomeCreate } from "./HomeCreate";
 import { StoryPeek } from "../story/StoryPeek";
 import { StoryHoverProvider } from "../story/StoryHoverCard";
@@ -299,7 +300,7 @@ function HomeWorkspace({ fetchers, actionUrls, shell, preferences }: HomeAppProp
       {agendaPartial ? <p className="border-t px-4.5 py-2 text-xs text-muted-foreground">Some commitments could not be checked.</p> : null}
     </HomeCard>
 
-    <div className={cn("grid grid-cols-1 gap-5", (showDesk || showSite) && "@min-[960px]/home:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] @min-[960px]/home:items-start")}>
+    <div className={cn("grid grid-cols-1 gap-5", (showDesk || showSite || fetchers.activity) && "@min-[960px]/home:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] @min-[960px]/home:items-start")}>
       <HomeCard icon={ListTodo} title="My Work" description="Tasks, reviews, reporting and production in one queue"
         action={fetchers.editorial ? <Button variant="outline" size="sm" onClick={() => newTask()}><Plus data-icon="inline-start" aria-hidden="true" />Task</Button> : undefined}
         footer={hasMoreWork ? <><Button variant="link" size="sm" className="h-auto px-0" onClick={() => setAllWorkOpen(true)}>View all work<ChevronRight data-icon="inline-end" aria-hidden="true" /></Button><span className="text-xs text-muted-foreground tabular-nums">{work.length ? `${work.length} open` : ""}</span></> : undefined}>
@@ -310,12 +311,15 @@ function HomeWorkspace({ fetchers, actionUrls, shell, preferences }: HomeAppProp
         {completionError ? <InlineAlert className="mx-3 my-2 w-auto">{completionError}</InlineAlert> : null}
       </HomeCard>
 
-      {showDesk || showSite ? <div className="flex min-w-0 flex-col gap-5">
+      {showDesk || showSite || fetchers.activity ? <div className="flex min-w-0 flex-col gap-5">
         {showDesk ? <HomeCard icon={KanbanSquare} title="Desk" description={scope === "mine" ? "Your active stories by stage" : "Active newsroom stories by stage"} action={storiesLink({}, "board") ? cardLink(storiesLink({}, "board")!, "Board", "Open the Stories board") : undefined}>
           {desk.length ? <DeskStages stages={desk} stageHref={actionUrls?.planning ? (stage) => storiesLink({ workflow: stage.id }, "list")! : undefined} /> : <Quiet>{scope === "mine" ? "You have no active stories." : "No active stories."}</Quiet>}
         </HomeCard> : null}
         {showSite ? <HomeCard icon={Globe} title="Site" description="The public website and its content">
           <SiteRows rows={siteRows} />
+        </HomeCard> : null}
+        {fetchers.activity ? <HomeCard icon={History} title="Activity" description={scope === "mine" ? "Recent work on your stories and projects" : "Recent work across the newsroom"}>
+          <HomeActivity fetchers={fetchers.activity} scope={scope} href={actionUrls?.activity} timezone={timezone} now={now} />
         </HomeCard> : null}
       </div> : null}
     </div>
