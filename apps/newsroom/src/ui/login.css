@@ -130,8 +130,9 @@
 [aria-expanded="true"] > .byline-login-chevron, .byline-login-advanced[open] > summary > .byline-login-chevron { transform: rotate(180deg); }
 
 /* The other methods open in place: the row grows from 0 to its content's height. */
-.byline-login-options { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 200ms ease, opacity 150ms ease; }
-.byline-login-options[data-open] { grid-template-rows: 1fr; opacity: 1; }
+/* Closed, it stays hidden (not just clipped) once the closing transition has run. */
+.byline-login-options { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 200ms ease, opacity 150ms ease, visibility 0s linear 200ms; }
+.byline-login-options[data-open] { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows 200ms ease, opacity 150ms ease, visibility 0s; }
 .byline-login-options-clip { min-height: 0; overflow: hidden; margin-inline: -4px; }
 /* Room inside the clip for focus rings. */
 .byline-login-options-list { display: grid; gap: 8px; padding: 8px 4px 4px; }

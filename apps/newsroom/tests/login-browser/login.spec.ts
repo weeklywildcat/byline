@@ -828,8 +828,8 @@ test.describe("Login layout", () => {
       version: 1, firstName: "Sam", initials: "SS", email: staff, method: "password", at: Date.now() })]);
     await page.goto("/admin/login");
     await expect(page.getByRole("heading", { name: "Welcome back, Sam." })).toBeVisible();
-    const avatar = (await page.locator('[data-slot="avatar"]').boundingBox())!;
-    expect([avatar.width, avatar.height]).toEqual([72, 72]);
+    // Layout size, unaffected by the avatar's brief scale-in.
+    expect(await page.locator('[data-slot="avatar"]').evaluate(element => [(element as HTMLElement).offsetWidth, (element as HTMLElement).offsetHeight])).toEqual([72, 72]);
     expect(await page.locator('[data-slot="avatar-fallback"]').textContent()).toBe("SS");
     const action = (await page.getByRole("button", { name: "Sign in", exact: true }).boundingBox())!;
     expect(action.height).toBeGreaterThanOrEqual(44);
