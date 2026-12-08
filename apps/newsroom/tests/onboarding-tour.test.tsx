@@ -345,6 +345,21 @@ describe("welcome onboarding", () => {
     expect(stored()).toMatchObject({ status: "completed" });
   });
 
+  it("cancels a pending focus-restoration retry when the shell unmounts", async () => {
+    await mount();
+    await until(welcome, "welcome");
+    const timeout = vi.spyOn(window, "setTimeout");
+    const clear = vi.spyOn(window, "clearTimeout");
+    // Model the closing dialog's animation keeping the page temporarily inert.
+    vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(() => {});
+    await click(button("Skip for now"));
+    await until(() => timeout.mock.calls.some(([, delay]) => delay === 60), "focus retry scheduled");
+    const retry = timeout.mock.calls.findLastIndex(([, delay]) => delay === 60);
+    const id = timeout.mock.results[retry]!.value;
+    await unmount();
+    expect(clear).toHaveBeenCalledWith(id);
+  });
+
   it("starting from another screen goes Home through the shell first", async () => {
     env.pathname = "/admin/collections/stories/12";
     await mount();
