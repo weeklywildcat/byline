@@ -12,6 +12,7 @@ import { day, id, readAnnotations, registerWriteTools, type ToolResult } from ".
 import type { McpAccess } from "./mutations";
 import { registerPollTools } from "./poll-tools";
 import { registerExpandedTools } from "./expanded-tools";
+import { registerFileTools } from "./file-tools";
 import { toolMetadata } from "./tool-policy";
 import { registerResearchTools } from "./research-tools";
 import { registerUiResources } from "./ui-resources";
@@ -174,6 +175,7 @@ export function createBylineServer(ctx: ScreenContext | null, access: McpAccess,
   }, ({ id }) => result(async (ctx) => productionView(await workRecord(ctx, "production-assignments", id))));
   if (access.write) registerWriteTools(server, access, result);
   registerExpandedTools(server, access, result);
+  registerFileTools(server, access, result);
   registerPollTools(server, access, result);
   return server;
 }

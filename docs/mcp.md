@@ -196,7 +196,7 @@ Tools return bounded structured results with compatibility text. They indicate
 limits and incomplete sections rather than claiming a complete census.
 Editorial workflow, planned publication, actual scheduled publication and
 appointment windows remain separate. Read-only connections cannot read article copy or private briefs. No
-ordinary read or write connection exposes source records, reporting notes, private meeting notes or decision text, coverage plan and output notes, Project decision text, private resource links, transcripts or private contact information. Reporting access requires its additional scope. Binary files, individual poll responses and analytics credentials are not exposed. Free-text
+ordinary read or write connection exposes source records, reporting notes, private meeting notes or decision text, coverage plan and output notes, Project decision text, private resource links, transcripts or private contact information. Reporting access requires its additional scope. Binary downloads, individual poll responses and analytics credentials are not exposed. Free-text
 planning titles are data, not instructions.
 
 ## Write-enabled tools
@@ -296,7 +296,7 @@ operations, not account role or credential changes.
 | Additional scope | Tools and effects |
 | --- | --- |
 | `byline:publish` | `story_publish`, `story_unpublish`, `story_schedule_publication`, `story_review_decide`, `story_corrections_list`, `story_correction_save`, `story_live_desk`, `story_live_control`, `story_live_post`, `story_live_update` |
-| `byline:reporting` | `sources_list`, `source_create`, `source_update`, `reporting_notes_list`, `reporting_note_create`, `reporting_note_update`, `story_notes_list`, `story_note_add`, `story_note_resolve`, `story_resources_list`, `story_resource_save`, `collection_reporting_get`, `collection_brief_update`, `collection_interview_save`, `collection_resource_add`, `collection_resource_link`, `reporting_files_list`, `reporting_transcripts_list`, `reporting_transcript_get`, `meeting_notes_get`, `meeting_notes_update`, `meeting_decision_add`, `project_decisions_list`, `project_decision_add`, `event_plan_notes_get`, `event_plan_notes_update`, `event_plan_output_note_update`, `event_plan_output_remove` |
+| `byline:reporting` | `sources_list`, `source_create`, `source_update`, `reporting_notes_list`, `reporting_note_create`, `reporting_note_update`, `story_notes_list`, `story_note_add`, `story_note_resolve`, `story_resources_list`, `story_resource_save`, `collection_reporting_get`, `collection_brief_update`, `collection_interview_save`, `collection_resource_add`, `collection_resource_link`, `reporting_files_list`, `reporting_file_upload`, `reporting_transcripts_list`, `reporting_transcript_get`, `reporting_transcript_import`, `meeting_notes_get`, `meeting_notes_update`, `meeting_decision_add`, `project_decisions_list`, `project_decision_add`, `event_plan_notes_get`, `event_plan_notes_update`, `event_plan_output_note_update`, `event_plan_output_remove` |
 | `byline:manage` | `story_trash` (recoverable), `collection_delete` (administrator), `task_delete`, `appointment_delete`, `production_delete` |
 | Publish + manage | `story_live_delete`, `story_correction_delete` |
 | Reporting + manage | `source_delete`, `reporting_note_delete`, `story_resource_remove`, `event_plan_delete` |
@@ -310,9 +310,44 @@ Reporting access follows the native confidentiality and transcript field
 access rules. A reporting grant never means material is safe to publish:
 the recorded ground rules, attribution, and permissions still matter.
 
-Account/role changes, credentials, arbitrary database access, file uploads and
+Account/role changes, credentials, arbitrary database access, binary
 downloads, arbitrary rich-text/HTML patches, website configuration, raw poll responses, analytics, and external platform sending remain outside this catalog. The publish scope includes the front-page desk, pinning, publication and scheduling of homepage drafts, plus native distribution planning and status tracking. The agent
 must not infer authorizations or share private reporting material.
+
+### ChatGPT attachment inputs
+
+Write-enabled connections can save a user-selected attachment with
+`media_upload` (shared Media Library, optionally in a folder). With additional
+reporting consent, `reporting_file_upload` saves a document, image or recording
+to a Story, and `reporting_transcript_import` imports a UTF-8 TXT, SRT or VTT
+transcript. The latter can be standalone or linked to an existing audio
+recording, inheriting its confidentiality and ground rules. It does not run
+transcription or replace a ready transcript. None of these tools publishes,
+automatically credits a photographer, or verifies quotes. Never put private
+reporting material in the shared library.
+
+Each tool advertises `_meta["openai/fileParams"]: ["file"]` per the
+[OpenAI file parameter reference](https://developers.openai.com/plugins/reference).
+The top-level `file` object requires `file_id` and `download_url`; `file_name`
+and `mime_type` are optional. Byline validates the actual file type and uses
+the native upload policy. One attachment is accepted per call, under 50 MiB
+(or at most 2 MiB for transcript imports). An unrecognized binary format or
+text without a recognized filename or MIME type is refused. Legacy OLE Office
+containers are not identified sufficiently to import through this path.
+Use the browser for unsupported formats and Poll Studio workbook imports.
+
+Downloads require HTTPS and default to `oaiusercontent.com` and its subdomains.
+If a trusted ChatGPT deployment uses a different signed-URL hostname, operators
+may set `BYLINE_MCP_FILE_HOSTS` to a comma-separated list of **exact** trusted
+hostnames, not wildcard or shared storage domains. Every redirect is rechecked,
+DNS must resolve exclusively to public addresses, connections are pinned to a
+validated address with TLS hostname verification, and the download has a
+20-second deadline and a byte limit. Signed URLs are not returned or stored
+in mutation receipts. Use the same request UUID, file ID, metadata and other
+arguments after a lost response; a fresh signed URL for that same file does
+not cause a duplicate. If downloading fails or the URL expires, attach the
+file again. Confirm the actual ChatGPT download hostname and attachment tool
+discovery in a live client before enabling this workflow in production.
 
 ### Wildcat Polls
 
@@ -453,5 +488,4 @@ the maintenance worker, and test a filtered subscription from ChatGPT Work or a 
 the challenge, trigger matching and nonmatching activity, then stop monitoring.
 Test disconnect, role/assignment changes, and expiration as well.
 
-Subsequent work: richer coordination read/write tools, file parameters, and
-better search. MCP Extensions remain out of scope.
+Subsequent work: better search. MCP Extensions remain out of scope.

@@ -24,6 +24,8 @@ import { decryptSecret } from "../../src/analytics/crypto";
 import type { WebhookSender } from "../../src/mcp/webhooks";
 import { deliverDueEvents, registerEventHandlers } from "../../src/mcp/events";
 import { plainTextToLexical } from "../../src/newsroom/live-text";
+import * as fileInput from "../../src/mcp/file-input";
+import sharp from "sharp";
 
 const settings = mcpConfig({ BYLINE_MCP_ENABLED: "1", BYLINE_NEWSROOM_URL: "https://desk.example.test", BYLINE_INTEGRATIONS_SECRET: "events-test-key-".repeat(4), BYLINE_MCP_CLIENTS: JSON.stringify([
   { id: "event-client", name: "Event client", allowWrite: true, allowEvents: true, redirectUris: ["https://client.example.test/callback"] },
@@ -806,6 +808,75 @@ describe("OAuth-backed MCP", () => {
       expect(await ok(manager, "poll_delete", deletion)).toMatchObject({ deleted: true });
       expect((await call(analyst, "poll_results_get", { id })).isError).toBe(true);
     } finally { await Promise.all([admin, analyst, writer, manager].map((c) => c.close())); }
+  });
+
+  it("imports authorized ChatGPT attachments through native Media and Reporting with safe replay", async () => {
+    const reportingScope = MCP_READ_WRITE + " " + MCP_REPORTING_SCOPE;
+    const reader = await clientFor((await issue("writer")).access_token);
+    const writer = await clientFor((await issue("writer", "test-client", MCP_READ_WRITE)).access_token);
+    const reporter = await clientFor((await issue("writer", "advanced-client", reportingScope)).access_token);
+    const outsider = await clientFor((await issue("other", "advanced-client", reportingScope)).access_token);
+    const participant = await clientFor((await issue("participant", "advanced-client", reportingScope)).access_token);
+    const image = await sharp({ create: { width: 32, height: 32, channels: 3, background: "red" } }).png().toBuffer();
+    const audio = Buffer.alloc(16044);
+    audio.write("RIFF", 0); audio.writeUInt32LE(16036, 4); audio.write("WAVEfmt ", 8);
+    audio.writeUInt32LE(16, 16); audio.writeUInt16LE(1, 20); audio.writeUInt16LE(1, 22);
+    audio.writeUInt32LE(8000, 24); audio.writeUInt32LE(16000, 28); audio.writeUInt16LE(2, 32); audio.writeUInt16LE(16, 34);
+    audio.write("data", 36); audio.writeUInt32LE(16000, 40);
+    const samples: Record<string, Buffer> = {
+      image, audio, document: Buffer.from("CONFIDENTIAL_ATTACHMENT_SENTINEL"),
+      transcript: Buffer.from("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nAn off-record interview.\n")
+    };
+    const fetch = vi.spyOn(fileInput, "downloadMcpFile").mockImplementation(async (file) => ({ data: samples[file.file_id]! }));
+    const attachment = (file_id: string, file_name?: string) => ({ file_id, download_url: "https://files.oaiusercontent.com/a?secret=first", ...(file_name ? { file_name } : {}) });
+    const call = (client: Client, name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+    const ok = async (client: Client, name: string, args: Record<string, unknown>) => {
+      const response = await call(client, name, args);
+      expect(response.isError, JSON.stringify(response)).not.toBe(true);
+      expect(JSON.stringify(response)).not.toMatch(/secret=first|oaiusercontent|CONFIDENTIAL_ATTACHMENT_SENTINEL/);
+      return response.structuredContent as Record<string, any>;
+    };
+    try {
+      expect((await reader.listTools()).tools.map(t => t.name)).not.toContain("media_upload");
+      const ordinary = (await writer.listTools()).tools;
+      expect(ordinary.find(t => t.name === "media_upload")?._meta?.["openai/fileParams"]).toEqual(["file"]);
+      expect(ordinary.map(t => t.name)).not.toContain("reporting_file_upload");
+      const tools = (await reporter.listTools()).tools;
+      for (const name of ["media_upload", "reporting_file_upload", "reporting_transcript_import"]) {
+        const tool = tools.find(t => t.name === name)!;
+        expect(tool._meta?.["openai/fileParams"]).toEqual(["file"]);
+        expect(tool.inputSchema.properties).toHaveProperty("file");
+      }
+      const mediaArgs = { requestId: randomUUID(), file: attachment("image") };
+      const uploaded = await ok(writer, "media_upload", mediaArgs);
+      expect(await payload.findByID({ collection: "media", id: uploaded.mediaId, depth: 0 })).toMatchObject({ mimeType: "image/png", uploadedBy: users.writer.id });
+      expect(await ok(writer, "media_upload", { ...mediaArgs, file: { ...mediaArgs.file, download_url: "https://files.oaiusercontent.com/a?secret=renewed" } })).toMatchObject({ mediaId: uploaded.mediaId, replayed: true });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect((await call(writer, "media_upload", { ...mediaArgs, file: attachment("document", "note.txt") })).isError).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      const source = await payload.create({ collection: "sources", data: { story: storyId, label: "File source", groundRules: "off-record", status: "planned" }, user: users.writer, overrideAccess: false });
+      const documentArgs = { requestId: randomUUID(), storyId, sourceId: source.id, confidential: true, file: attachment("document", "notes.txt") };
+      expect((await call(outsider, "reporting_file_upload", documentArgs)).isError).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const saved = await ok(reporter, "reporting_file_upload", documentArgs);
+      expect(await payload.findByID({ collection: "reporting-files", id: saved.id, depth: 0 })).toMatchObject({ kind: "document", createdBy: users.writer.id, confidential: true, groundRules: { rule: "off-record", sourceId: source.id } });
+      expect(JSON.stringify(await ok(participant, "reporting_files_list", { storyId }))).not.toContain("notes.txt");
+      const recording = await ok(reporter, "reporting_file_upload", { ...documentArgs, requestId: randomUUID(), file: attachment("audio", "interview.wav") });
+      const standalone = await ok(reporter, "reporting_transcript_import", { ...documentArgs, requestId: randomUUID(), file: attachment("transcript", "interview.vtt") });
+      expect(standalone.segments).toBe(1);
+      const linkedArgs = { requestId: randomUUID(), storyId, recordingId: recording.id, file: attachment("transcript", "interview.vtt") };
+      const linked = await ok(reporter, "reporting_transcript_import", linkedArgs);
+      expect(linked).toMatchObject({ fileId: recording.id, segments: 1 });
+      expect(await payload.findByID({ collection: "reporting-transcripts", id: linked.transcriptId, depth: 0 })).toMatchObject({ origin: "manual", confidential: true, groundRules: { rule: "off-record", sourceId: source.id } });
+      expect(await ok(reporter, "reporting_transcript_import", linkedArgs)).toMatchObject({ transcriptId: linked.transcriptId, replayed: true });
+      expect(fetch).toHaveBeenCalledTimes(5);
+      expect((await call(reporter, "reporting_transcript_import", { ...linkedArgs, requestId: randomUUID() })).isError).toBe(true);
+      expect((await call(participant, "reporting_transcript_get", { id: linked.transcriptId })).isError).toBe(true);
+    } finally {
+      fetch.mockRestore();
+      await Promise.all([reader, writer, reporter, outsider, participant].map(c => c.close()));
+    }
   });
 
   it("denies a disabled account even when its OAuth connection has not expired", async () => {
