@@ -36,13 +36,9 @@ type Capabilities = { immediate: boolean; passkey: boolean };
 
 const ALL_METHODS: Method[] = ["password", "google", "passkey", "saved-password"];
 
-// When the last method is gone, the next best way in for the same person.
-const FALLBACKS: Record<Method, Method[]> = {
-  passkey: ["passkey", "saved-password", "password"],
-  "saved-password": ["saved-password", "password"],
-  google: ["google", "password"],
-  password: ["password"],
-};
+// When the last method is gone, the next best way in leads: a passkey, then a
+// saved password, then email and password (docs/newsroom-ux.md).
+const NEXT_BEST: Method[] = ["passkey", "saved-password", "password"];
 
 const OPTION_LABELS: Record<Method, string> = {
   password: "Use email and password",
@@ -106,7 +102,7 @@ export function LoginForm({ google, googleFailed, showPasswordByDefault = false,
   }), [google, capabilities]);
 
   const primary: Method = useMemo(() => {
-    if (remembered) return FALLBACKS[remembered.method].find(method => available[method]) ?? "password";
+    if (remembered) return [remembered.method, ...NEXT_BEST].find(method => available[method]) ?? "password";
     return !showPasswordByDefault && available.google ? "google" : "password";
   }, [remembered, available, showPasswordByDefault]);
 
