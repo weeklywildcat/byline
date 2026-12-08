@@ -31,7 +31,8 @@ import { atLeast, relationId, relationIds, sameId } from "../access/user";
 import { localToInstant } from "../domain/dates";
 import { COLLECTION_STATUSES, COLLECTION_TYPES, RESOURCE_KIND_OPTIONS, type CollectionStatus, type CollectionType, type ResourceKind } from "../domain/vocabulary";
 import { effectiveWorkflow, workflowLabel } from "../domain/workflow";
-import { decisionDto, milestoneDto, projectActivity } from "../projects/records";
+import { decisionDto, milestoneDto } from "../projects/records";
+import { projectActivity } from "../activity/feed";
 import type { Appointment, Collection as CollectionDoc, CollectionInterview, CollectionResource, Media, StoryPlan, Task } from "../payload-types";
 import { assignable, assigneeList, editorialTask, loadPeople, planningStory, readableStories, resourceKindLabel, storiesWithExtras, userPerson, type People, type ScreenContext } from "./screen-models";
 
@@ -311,7 +312,7 @@ export async function collectionDetail(ctx: ScreenContext, id: number): Promise<
   const titles = new Map(storyRows.map((story) => [story.id, story.title]));
   const media = await mediaFor(ctx, unique((resources.docs as CollectionResource[]).map((row) => num(row.media)).filter((mediaId) => mediaId > 0)));
   const task = (row: Task): EditorialTask => editorialTask(people, row);
-  const activity = await projectActivity(ctx, doc, people, titles);
+  const activity = await projectActivity(ctx, doc.id);
   return {
     collection,
     milestones: (doc.milestones ?? []).map((row) => milestoneDto(people, row)),

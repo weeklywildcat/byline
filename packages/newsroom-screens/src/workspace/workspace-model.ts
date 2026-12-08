@@ -1,18 +1,10 @@
 /** Small presentation-free helpers shared by the Story Workspace sections. */
 import type { ContributorEntry, EditorialTask } from "../editorial/editorial-model";
-import type { EditorialActivityRecord } from "../editorial/activity-model";
 import type { AvatarPerson } from "@byline/newsroom-ui/components/people-avatars";
 import { decodeEntities } from "@byline/newsroom-ui/lib/text";
-import { activityCopy, dayDistance, siteDay } from "../home/newsroom-model";
+import { dayDistance, siteDay } from "../home/newsroom-model";
 import { appointmentTiming } from "./schedule-model";
 import type { Assignee, ReportingSummary, StoryWorkspace } from "./workspace-types";
-
-const REPORTING_ACTIONS = /^(source|appointment|media_assignment|resource|brief)_/;
-
-/** Reporting/production summaries already name the actor; older actions are phrased by Home's helper. */
-export function workspaceActivityCopy(item: EditorialActivityRecord): string {
-  return REPORTING_ACTIONS.test(item.action) && item.summary ? item.summary : activityCopy(item);
-}
 
 /** Selectable people for a picker: `people`, plus anyone already on the record. */
 export function peopleOptions(people: ContributorEntry[], extra: Assignee[] = []): ContributorEntry[] {
