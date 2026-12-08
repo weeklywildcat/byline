@@ -772,7 +772,7 @@ test.describe("Login layout", () => {
     for (const [name, size] of [["portrait tablet", { width: 820, height: 1180 }], ["large portrait tablet", { width: 1024, height: 1366 }], ["phone", { width: 390, height: 844 }], ["small phone", { width: 320, height: 568 }]] as const) {
       test(`hides the photograph, and never requests it, on a ${name}`, async ({ page }) => {
         const requests: string[] = [];
-        page.on("request", request => { if (request.url().includes("images.unsplash.com")) requests.push(request.url()); });
+        page.on("request", request => { if (new URL(request.url()).hostname === "images.unsplash.com") requests.push(request.url()); });
         await photo(page);
         // Give the photo pool time to fill, so a leaked request would show.
         for (let attempt = 0; attempt < 3; attempt++) {
@@ -818,7 +818,8 @@ test.describe("Login layout", () => {
     await page.goto("/admin/login");
     await usePassword(page);
     for (const locator of [page.getByLabel("Email", { exact: true }), page.getByLabel("Password", { exact: true }), page.getByRole("button", { name: "Sign in", exact: true })]) {
-      expect((await locator.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // Layout can land a hair under a whole pixel (43.99998), so round first.
+      expect(Math.round((await locator.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
     }
     expect((await page.getByRole("button", { name: "Sign in", exact: true }).boundingBox())!.height).toBeLessThanOrEqual(48);
   });
@@ -832,7 +833,7 @@ test.describe("Login layout", () => {
     expect(await page.locator('[data-slot="avatar"]').evaluate(element => [(element as HTMLElement).offsetWidth, (element as HTMLElement).offsetHeight])).toEqual([72, 72]);
     expect(await page.locator('[data-slot="avatar-fallback"]').textContent()).toBe("SS");
     const action = (await page.getByRole("button", { name: "Sign in", exact: true }).boundingBox())!;
-    expect(action.height).toBeGreaterThanOrEqual(44);
+    expect(Math.round(action.height)).toBeGreaterThanOrEqual(44);
     expect(action.height).toBeLessThanOrEqual(48);
   });
 
