@@ -330,3 +330,58 @@ BYLINE_TEST_DATABASE_URL=postgres://localhost:5432/byline_newsroom_test npm run 
 ```
 
 Follow the normal disposable database requirements for integration tests.
+
+## MCP Events (webhooks)
+
+Byline can notify a connected application about committed newsroom story and review
+activity using [MCP Events](https://developers.openai.com/plugins/build/mcp-events).
+This is independent of MCP write access and does not use MCP Extensions.
+
+Enable explicitly for a registered client with `allowEvents: true` (including
+the ChatGPT registration), and configure a dedicated `BYLINE_INTEGRATIONS_SECRET`
+of at least 32 characters in the web and maintenance-worker environments.
+The client must obtain a new OAuth grant including `byline:read byline:events`
+(and any other separately approved scopes). Existing grants do not gain
+event access. Rescan the server's catalog in ChatGPT after deployment.
+
+Initial catalog:
+
+| Event | Trigger |
+| --- | --- |
+| `story-created` | A new story is created |
+| `review-submitted` | An editorial review starts |
+| `review-resubmitted` | A story returns to editorial review |
+| `review-changes-requested` | An editorial reviewer requests changes |
+| `review-approved` | The editorial review is approved |
+| `story-published` | A story goes live |
+
+Every event accepts an optional numeric `storyId` filter. Without it, the
+subscription covers only stories the account currently manages or participates in.
+The event data contains only `storyId`; authorized read tools retrieve the details.
+No historical replay is provided (`cursor: null`). Imported activity is excluded.
+
+The same OAuth-protected MCP endpoint implements `events/list`,
+`events/subscribe`, and `events/unsubscribe`. Subscriptions are verified using
+a signed challenge, last at most 24 hours (and never beyond the OAuth grant),
+and can be refreshed idempotently. Each grant can hold up to 20 subscriptions.
+Callback URL and signing keys are encrypted; delivery accepts only public HTTPS
+DNS destinations on port 443, checks every resolved address, pins the connection
+to a vetted address, verifies TLS, and never follows redirects.
+
+Committed activity and pending deliveries are written in the same database
+transaction. The existing `jobs:maintenance` worker drains the outbox once
+per minute, with bounded retries and stable event IDs. Access is rechecked before
+each send. Disconnecting the app or unsubscribing removes pending deliveries
+(a request already in flight may still arrive). Events from the same application
+acting for the same account are suppressed to avoid automation feedback loops.
+Delivery is best-effort with bounded retries, may be out of order, and can be
+duplicated if an acknowledgement is lost. Do not treat webhook receipt as a
+guarantee of ChatGPT task execution.
+
+Before enabling in production, apply the migration, run the maintenance
+worker, and test a filtered subscription from ChatGPT Work or a dot: verify
+the challenge, trigger matching and nonmatching activity, then stop monitoring.
+Test disconnect, role/assignment changes, and expiration as well.
+
+Subsequent work: more native events (assignments, projects, meetings and forward
+planning), corresponding read/write tools, file parameters, and better search.

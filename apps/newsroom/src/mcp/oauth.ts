@@ -119,7 +119,7 @@ export function oauthServer(payload: Payload, config: McpConfig, mode: "authoriz
 }
 
 export async function connectedApps(payload: Payload, userId: number) {
-  return mcpDb(payload).select({ id: mcpGrants.id, clientId: mcpGrants.clientId, createdAt: mcpGrants.createdAt, expiresAt: mcpGrants.expiresAt, writeEnabled: mcpGrants.writeEnabled, publishEnabled: mcpGrants.publishEnabled, reportingEnabled: mcpGrants.reportingEnabled, manageEnabled: mcpGrants.manageEnabled, pollsEnabled: mcpGrants.pollsEnabled, pollResultsEnabled: mcpGrants.pollResultsEnabled })
+  return mcpDb(payload).select({ id: mcpGrants.id, clientId: mcpGrants.clientId, createdAt: mcpGrants.createdAt, expiresAt: mcpGrants.expiresAt, writeEnabled: mcpGrants.writeEnabled, publishEnabled: mcpGrants.publishEnabled, reportingEnabled: mcpGrants.reportingEnabled, manageEnabled: mcpGrants.manageEnabled, pollsEnabled: mcpGrants.pollsEnabled, pollResultsEnabled: mcpGrants.pollResultsEnabled, eventsEnabled: mcpGrants.eventsEnabled })
     .from(mcpGrants).where(and(eq(mcpGrants.userId, userId), gt(mcpGrants.expiresAt, new Date())));
 }
 export async function revokeConnection(payload: Payload, userId: number, id: string) {
