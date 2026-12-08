@@ -141,7 +141,7 @@ export function MediaBulkDeleteDialog({ assets, open, onOpenChange, fetchers, on
       <AlertDialogContent data-media-bulk-delete="">
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {files(assets.length)}?</AlertDialogTitle>
-          <AlertDialogDescription>The originals and their previews are removed from the newsroom. This can't be undone. Files still linked from a story, assignment, Collection or profile are kept.</AlertDialogDescription>
+          <AlertDialogDescription>The originals and their previews are removed from the newsroom. This can't be undone. Files still linked from a story, assignment, Project or profile are kept.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep files</AlertDialogCancel>

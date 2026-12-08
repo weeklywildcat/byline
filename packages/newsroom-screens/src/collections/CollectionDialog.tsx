@@ -47,13 +47,13 @@ export function CollectionDialog({
   return (
     <WorkspaceDialog
       open={open}
-      title={collection ? "Edit collection" : "New collection"}
+      title={collection ? "Edit project" : "New project"}
       description={
         collection
-          ? "The Collection's name, type and dates. The team and brief are edited in the workspace."
+          ? "The Project's name, type and dates. The team and brief are edited in the workspace."
           : "A shared desk for related reporting. Add the team, dates and brief once it's open."
       }
-      submitLabel={collection ? "Save details" : "Create collection"}
+      submitLabel={collection ? "Save details" : "Create project"}
       onClose={onClose}
       finalFocus={() => null}
       pending={save.isPending}
@@ -68,7 +68,7 @@ export function CollectionDialog({
         value={name}
         onChange={setName}
         maxLength={240}
-        error={attempted && !name.trim() ? "Give the Collection a name." : undefined}
+        error={attempted && !name.trim() ? "Give the Project a name." : undefined}
       />
       <SelectField
         label="Type"

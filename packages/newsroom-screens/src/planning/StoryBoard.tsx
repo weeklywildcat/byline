@@ -318,6 +318,7 @@ export function StoryBoard(props: StoryBoardProps) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [board, setBoard] = useState<HTMLDivElement | null>(null);
   const [moved, setMoved] = useState<{ storyId: number; statusId: string } | null>(null);
+  const mounted = useRef(false);
   const [dragActive, setDragActive] = useState(false);
   const [choices, setChoices] = useState<BoardCollapsedChoices>(() => readBoardCollapsed(browserStorage()));
   const byId = useRef(new Map<number, PlanningStory>());
@@ -350,20 +351,31 @@ export function StoryBoard(props: StoryBoardProps) {
 
   // One move path: the drop, the menu and the keyboard all end here. A moved card is flashed briefly and focus follows it to its new stage.
   // A folded destination (a rail, a Dense slot, a sidelined chip) keeps the reader's fold: it flashes instead, and focus lands on its control.
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const move = useCallback(async (story: PlanningStory, status: string) => {
     await onMoveStory(story, status);
-    const flash = { storyId: story.id, statusId: status };
-    setMoved(flash);
-    window.setTimeout(() => setMoved((current) => current === flash ? null : current), 1400);
-    requestAnimationFrame(() => {
+    if (mounted.current) setMoved({ storyId: story.id, statusId: status });
+  }, [onMoveStory]);
+
+  // Own the flash and focus work in the mounted board. A move may finish
+  // after navigation, and a subsequent move replaces the previous flash.
+  useEffect(() => {
+    if (!moved || !board) return;
+    const { storyId, statusId } = moved;
+    const timeout = window.setTimeout(() => setMoved((current) => current === moved ? null : current), 1400);
+    const focus = window.requestAnimationFrame(() => {
       const focused = document.activeElement;
       if (focused && focused !== document.body && !(focused instanceof HTMLElement && !focused.isConnected)) return;
-      const title = board?.querySelector<HTMLElement>(`[data-story-title="${story.id}"]`);
+      const title = board.querySelector<HTMLElement>(`[data-story-title="${storyId}"]`);
       if (title) { title.focus(); return; }
-      const stage = Array.from(board?.querySelectorAll<HTMLElement>("[data-status]") ?? []).find((element) => element.dataset.status === status);
+      const stage = Array.from(board.querySelectorAll<HTMLElement>("[data-status]")).find((element) => element.dataset.status === statusId);
       (stage?.matches("button") ? stage : stage?.querySelector<HTMLElement>("button"))?.focus();
     });
-  }, [board, onMoveStory]);
+    return () => { window.clearTimeout(timeout); window.cancelAnimationFrame(focus); };
+  }, [board, moved]);
 
   useEffect(() => {
     if (!canMoveStories) return undefined;

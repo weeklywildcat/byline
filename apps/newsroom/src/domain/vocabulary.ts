@@ -200,19 +200,21 @@ export const CORRECTION_TYPE_OPTIONS = options<(typeof CORRECTION_TYPES)[number]
 ]);
 
 /**
- * Collections: the private newsroom's reporting projects. A Collection's
+ * Collections (labelled Projects in the newsroom): reporting projects and
+ * newsroom operations work. A Collection's
  * type and status are newsroom vocabulary (the same as WordPress's
  * `byline_collection_types()` / `byline_collection_statuses()` and the shared
  * collection-model.ts); public coverage is only an optional presentation of
  * one, with its own reader-facing vocabulary below.
  */
-export const COLLECTION_TYPES = ["event", "ongoing", "series", "project", "other"] as const;
+export const COLLECTION_TYPES = ["event", "ongoing", "series", "project", "operations", "other"] as const;
 export type CollectionType = (typeof COLLECTION_TYPES)[number];
 export const COLLECTION_TYPE_OPTIONS = options<CollectionType>([
   ["event", "Event coverage"],
   ["ongoing", "Ongoing coverage"],
   ["series", "Series"],
   ["project", "Special project"],
+  ["operations", "Operations"],
   ["other", "Other"]
 ]);
 export const COLLECTION_STATUSES = ["planning", "active", "wrapping-up", "archived"] as const;
@@ -286,5 +288,8 @@ export const LIMITS = {
   publicDescription: 320,
   publicOverview: 10000,
   interviewers: 8,
-  url: 2048
+  url: 2048,
+  /** A Project's milestones and its append-only decision log. */
+  milestones: 60,
+  decisions: 500
 } as const;

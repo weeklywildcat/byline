@@ -338,7 +338,7 @@ export function InterviewPeek({
                       value={contact}
                       onChange={setContact}
                       maxLength={2000}
-                      hint="Visible only to editors and this Collection’s lead and team. Never shown on the Calendar, in search or in Story Peek."
+                      hint="Visible only to editors and this Project’s lead and team. Never shown on the Calendar, in search or in Story Peek."
                     />
                   </fieldset>
                 ) : null}

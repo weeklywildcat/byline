@@ -19,6 +19,7 @@ export const collectionTypes = {
   ongoing: "Ongoing coverage",
   series: "Series",
   project: "Special project",
+  operations: "Operations",
   other: "Other",
 };
 export const collectionStatuses = {
@@ -135,7 +136,7 @@ export type SharedResource = {
 };
 export type CollectionCapabilities = {
   canCreate: boolean;
-  /** WordPress keeps the Collection activity list; Payload has no activity domain yet. */
+  /** The host serves an Activity list with the detail. */
   activity?: boolean;
 };
 export type CollectionList = {
@@ -147,7 +148,33 @@ export type CollectionList = {
   total: number;
   pages: number;
 };
+/** A dated checkpoint on a Project (a calendar day). */
+export type ProjectMilestone = {
+  id: string;
+  label: string;
+  /** YYYY-MM-DD. */
+  day: string;
+  done: boolean;
+  doneAt: string | null;
+  doneBy: PlanningPerson | null;
+};
+/** One entry in a Project's append-only decision log. */
+export type ProjectDecision = {
+  id: string;
+  text: string;
+  decidedAt: string;
+  decidedBy: PlanningPerson | null;
+};
+/** Overdue is a past day, like Story Attention; a reached milestone is never overdue. */
+export function milestoneState(milestone: Pick<ProjectMilestone, "day" | "done">, today: string): "done" | "overdue" | "today" | "upcoming" {
+  if (milestone.done) return "done";
+  if (milestone.day < today) return "overdue";
+  return milestone.day === today ? "today" : "upcoming";
+}
+export type MilestoneInput = { label?: string; day?: string; done?: boolean };
 export type CollectionDetail = {
+  milestones?: ProjectMilestone[];
+  decisions?: ProjectDecision[];
   appointments?: ScheduleAppointment[];
   collection: Collection;
   stories: PlanningStory[];
@@ -156,7 +183,7 @@ export type CollectionDetail = {
   /** Open tasks on member stories, for coordinators; labelled with their story. */
   storyTasks?: EditorialTask[];
   resources: SharedResource[];
-  /** Only where the host keeps Collection activity (WordPress). */
+  /** The Project's stories' activity, its own tasks, milestones reached and decisions, newest first. */
   activity?: EditorialActivityRecord[];
 };
 export type StoryCollections = {
@@ -370,7 +397,7 @@ export function collectionActions(
 ): { id: CollectionAction; label: string }[] {
   const archive = collection.canArchive ?? collection.canEdit;
   return [
-    { id: "open", label: "Open collection" },
+    { id: "open", label: "Open project" },
     ...(collection.canEdit
       ? ([
           { id: "story", label: "Add story" },
@@ -385,7 +412,7 @@ export function collectionActions(
       ? [
           {
             id: "archive" as const,
-            label: collection.archived ? "Restore collection" : "Archive",
+            label: collection.archived ? "Restore project" : "Archive",
           },
         ]
       : []),
@@ -395,8 +422,8 @@ export function collectionActions(
 /* ----------------------------------------------------------------- route */
 
 /**
- * The open Collection's workspace sections. Activity exists only where the
- * host keeps Collection activity (WordPress); Public only when the reader may
+ * The open Collection's workspace sections. Activity only where the host
+ * serves it; Public only when the reader may
  * present the Collection publicly or it already is public.
  */
 export const collectionTabs = {
