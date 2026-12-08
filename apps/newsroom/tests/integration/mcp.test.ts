@@ -750,3 +750,113 @@ describe("MCP event subscriptions and transactional outbox", () => {
     }
   });
 });
+
+describe("native coordination events", () => {
+  it("observes native mutations, filters assignments to the recipient and rechecks access before sending", async () => {
+    vi.stubEnv("BYLINE_MCP_ENABLED", "1");
+    vi.stubEnv("BYLINE_MCP_CLIENTS", JSON.stringify(settings.clients));
+    vi.stubEnv("BYLINE_INTEGRATIONS_SECRET", "events-test-key-".repeat(4));
+    const db = mcpDb(payload);
+    const token = await issue("writer", "event-client", "byline:read byline:events");
+    const [grant] = await db.select().from(mcpGrants).where(eq(mcpGrants.accessHash, digest(token.access_token)));
+    const ctx = screenContext(await createLocalReq({ user: users.writer }, payload), "America/New_York");
+    const challenge = vi.fn(async (_url: string, _headers: Record<string, string>, body: string) => ({
+      status: 200, body: JSON.stringify({ challenge: JSON.parse(body).challenge })
+    }));
+    const handler = createMcpHandler(() => {
+      const server = new McpServer({ name: "byline-test", version: "1" }, { capabilities: { events: {} } as ServerCapabilities });
+      registerEventHandlers(server, ctx, { write: false, eventsEnabled: true, grantId: grant!.id, accessHash: digest(token.access_token) }, challenge);
+      return server;
+    }, { responseMode: "json" });
+    const client = new Client({ name: "test", version: "1" }, { versionNegotiation: { mode: { pin: "2026-07-28" } } });
+    await client.connect(new StreamableHTTPClientTransport(new URL(settings.resource), { fetch: (url, init) => handler.fetch(new Request(url, init)) }));
+    const delivery = { mode: "webhook", url: "https://receiver.example.test/coordination", secret: "whsec_" + Buffer.alloc(32, 11).toString("base64") };
+    const subscribe = (name: string, args: Record<string, unknown> = {}) => client.request(
+      { method: "events/subscribe", params: { name, arguments: args, delivery, cursor: null } }, z.object({ id: z.string() }));
+    const admin = { user: users.admin, overrideAccess: false as const };
+    const received: { name: string; data: Record<string, number> }[] = [];
+    const send = vi.fn<WebhookSender>(async (_url, _headers, body, options) => {
+      if (!await options?.beforeSend?.()) throw new Error("Event no longer authorized");
+      const event = JSON.parse(body);
+      received.push({ name: event.name, data: event.data });
+      return { status: 200, body: "" };
+    });
+
+    try {
+      await subscribe("task-assigned", { assignedToMe: true });
+      await subscribe("meeting-created");
+      await subscribe("coverage-plan-created");
+      await subscribe("coverage-event-changed");
+      await subscribe("project-created");
+      expect(challenge).toHaveBeenCalledTimes(1);
+
+      const assigned = await payload.create({ collection: "tasks", data: { title: "ASSIGNMENT_PRIVATE", assignees: [users.writer.id] }, ...admin });
+      const unrelated = await payload.create({ collection: "tasks", data: { title: "OTHER_PRIVATE", assignees: [users.participant.id] }, ...admin });
+      await expect(subscribe("task-created", { taskId: unrelated.id })).rejects.toThrow("This connection cannot subscribe");
+      const reassigned = await payload.create({ collection: "tasks", data: { title: "REASSIGNED_PRIVATE", assignees: [users.writer.id] }, ...admin });
+      await payload.update({ collection: "tasks", id: reassigned.id, data: { assignees: [users.participant.id] }, ...admin });
+      // Adding another assignee does not send a second 'assigned to me' event.
+      await payload.update({ collection: "tasks", id: assigned.id, data: { assignees: [users.writer.id, users.participant.id] }, ...admin });
+      const startAt = "2027-01-12T15:00:00.000Z";
+      const meeting = await payload.create({ collection: "meetings", data: { title: "MEETING_PRIVATE", startAt, status: "scheduled", notes: "PRIVATE_MEETING_NOTES" }, ...admin });
+      const plan = await payload.create({ collection: "event-plans", data: { title: "PLAN_PRIVATE", startAt, decision: "cover", notes: "PRIVATE_PLANNING_NOTES" }, ...admin });
+      const project = await payload.create({ collection: "collections", data: { name: "PROJECT_PRIVATE", type: "project", status: "planning" }, ...admin });
+      const event = await payload.create({ collection: "events", data: { title: "Public school event", slug: "mcp-linked-event", startAt, eventStatus: "scheduled", _status: "published" }, ...admin });
+      const linked = await payload.create({ collection: "event-plans", data: { event: event.id, decision: "cover" }, ...admin });
+      const newStart = "2027-01-12T18:00:00.000Z";
+      await payload.update({ collection: "events", id: event.id, draft: true, data: { startAt: newStart }, ...admin });
+      await deliverDueEvents(payload, settings, send);
+      expect(received).toEqual(expect.arrayContaining([
+        { name: "task-assigned", data: { taskId: assigned.id } },
+        { name: "meeting-created", data: { meetingId: meeting.id } },
+        { name: "coverage-plan-created", data: { planId: plan.id } },
+        { name: "coverage-plan-created", data: { planId: linked.id } },
+        { name: "project-created", data: { projectId: project.id } }
+      ]));
+      expect(received).toHaveLength(5);
+      await payload.update({ collection: "events", id: event.id, data: { startAt: newStart, _status: "published" }, ...admin });
+      await deliverDueEvents(payload, settings, send);
+      expect(received).toHaveLength(6);
+      expect(received[5]).toEqual({ name: "coverage-event-changed", data: { planId: linked.id } });
+      expect(JSON.stringify(received)).not.toContain("PRIVATE");
+    } finally {
+      await revokeConnection(payload, users.writer.id, grant!.id);
+      await client.close();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("MCP event resource migration", () => {
+  it("preserves story subscriptions and pending deliveries across upgrade and safe rollback", async () => {
+    const { up, down } = await import("../../src/migrations/20261208_032314_mcp_event_resources");
+    const token = await issue("writer", "event-client", "byline:read byline:events");
+    const db = mcpDb(payload);
+    const [grant] = await db.select().from(mcpGrants).where(eq(mcpGrants.accessHash, digest(token.access_token)));
+    const expiresAt = new Date(Date.now() + 3600_000);
+    const storySub = "migration-story-sub";
+    const taskSub = "migration-task-sub";
+    await db.insert(mcpEventSubscriptions).values([
+      { id: storySub, grantId: grant!.id, name: "story-created", resourceId: 42, destination: {}, expiresAt },
+      { id: taskSub, grantId: grant!.id, name: "task-assigned", resourceId: 43, assignedToMe: true, destination: {}, expiresAt }
+    ]);
+    await db.insert(mcpEventDeliveries).values([
+      { id: "migration-story-event", subscriptionId: storySub, resourceId: 42, occurredAt: new Date(), nextAt: new Date() },
+      { id: "migration-task-event", subscriptionId: taskSub, resourceId: 43, occurredAt: new Date(), nextAt: new Date() }
+    ]);
+    const req = await createLocalReq({ user: users.admin }, payload);
+    // Run the real generated migration, not a schema push. On downgrade,
+    // later subscriptions and their deliveries must be removed before rename.
+    await down({ db, payload, req });
+    await up({ db, payload, req });
+    try {
+      const rows = await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.grantId, grant!.id));
+      expect(rows).toMatchObject([{ id: storySub, resourceId: 42, assignedToMe: false }]);
+      const deliveries = await db.select().from(mcpEventDeliveries).where(eq(mcpEventDeliveries.subscriptionId, storySub));
+      expect(deliveries).toMatchObject([{ id: "migration-story-event", resourceId: 42 }]);
+      expect(await db.select().from(mcpEventDeliveries).where(eq(mcpEventDeliveries.subscriptionId, taskSub))).toHaveLength(0);
+    } finally {
+      await revokeConnection(payload, users.writer.id, grant!.id);
+    }
+  });
+});

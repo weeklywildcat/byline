@@ -2,11 +2,12 @@ import { McpServer, ProtocolError } from "@modelcontextprotocol/server";
 import { and, eq, gt, lte, sql } from "drizzle-orm";
 import { createLocalReq, type Payload, type PayloadRequest, type TaskConfig } from "payload";
 import { z } from "zod";
+import { relationIds, requestUser, sameId } from "../access/user";
 import { scopeManages, scopeParticipates, storyScope } from "../access/story-context";
 import { decryptSecret, encryptSecret } from "../analytics/crypto";
 import { digest, mcpConfig, type McpConfig } from "./config";
 import { mcpDb, mcpEventDeliveries, mcpEventSubscriptions, mcpGrants } from "./db";
-import { eventArguments, eventCatalog, isStoryEvent } from "./events-catalog";
+import { eventCatalog, eventData, eventSpecs, isEventName, parseEventArguments, type EventName } from "./events-catalog";
 import type { McpAccess } from "./mutations";
 import { activeAccount, grantScopesAllowed } from "./oauth";
 import type { ScreenContext } from "../newsroom/screen-models";
@@ -17,8 +18,9 @@ const MAX_SUBSCRIPTIONS = 20;
 const VERIFY_CACHE_MS = 15 * 60_000;
 const MAX_ATTEMPTS = 6;
 const key = () => process.env.BYLINE_INTEGRATIONS_SECRET ?? "";
-const subscriptionId = (grantId: string, name: string, storyId: number | null, url: string) =>
-  digest(JSON.stringify(["byline-event-v1", grantId, name, storyId, url]));
+// Keep the original IDs stable for first-slice subscriptions.
+const subscriptionId = (grantId: string, name: string, resourceId: number | null, url: string, assignedToMe: boolean) =>
+  digest(JSON.stringify(["byline-event-v1", grantId, name, resourceId, url, ...(assignedToMe ? ["assigned-to-me"] : [])]));
 const destinationSchema = z.object({
   url: z.string(), secret: z.string(), verifiedAt: z.number(),
   previous: z.object({ secret: z.string(), until: z.number() }).optional()
@@ -37,8 +39,25 @@ async function canSeeStory(req: PayloadRequest, storyId: number) {
   return result.docs.length > 0;
 }
 
+/** Check the real owning collection, including task/appointment/production
+ * record ACLs (story access alone is not sufficient for private assignments). */
+export async function canSeeEventResource(req: PayloadRequest, name: EventName, resourceId: number, assignedToMe: boolean) {
+  const spec = eventSpecs[name];
+  if (spec.resource === "story") return canSeeStory(req, resourceId);
+  const query = { where: { id: { equals: resourceId } }, req, overrideAccess: false as const, depth: 0, limit: 1 };
+  if (spec.resource === "task" || spec.resource === "appointment" || spec.resource === "production") {
+    const collection = spec.resource === "task" ? "tasks" : spec.resource === "appointment" ? "appointments" : "production-assignments";
+    const result = await req.payload.find({ collection, ...query, select: { assignees: true } });
+    const row = result.docs[0];
+    return !!row && (!assignedToMe || relationIds(row.assignees).some((id) => sameId(id, requestUser(req)?.id)));
+  }
+  const collection = spec.resource === "project" ? "collections" : spec.resource === "meeting" ? "meetings" : "event-plans";
+  const result = await req.payload.find({ collection, ...query, select: { updatedAt: true } });
+  return result.docs.length > 0;
+}
+
 const identitySchema = {
-  name: z.string().max(64), arguments: eventArguments.default({}),
+  name: z.string().max(64), arguments: z.record(z.string(), z.unknown()).default({}),
 };
 const deliverySchema = { mode: z.literal("webhook"), url: z.string().max(2048) };
 const subscribeSchema = z.object({
@@ -65,13 +84,15 @@ export function registerEventHandlers(server: McpServer, ctx: ScreenContext | nu
   server.server.setRequestHandler("events/subscribe", { params: subscribeSchema }, async (params) => {
     const context = owner();
     const { name, arguments: args, delivery } = params;
-    if (!isStoryEvent(name)) throw badInput();
+    if (!isEventName(name)) throw badInput();
+    const filters = parseEventArguments(name, args);
+    if (!filters) throw badInput();
     let url: string;
     try { url = callbackUrl(delivery.url).href; signingKey(delivery.secret); }
     catch { throw badInput(); }
-    if (args.storyId !== undefined && !await canSeeStory(context.req, args.storyId)) throw denied();
+    if (filters.resourceId !== null && !await canSeeEventResource(context.req, name, filters.resourceId, false)) throw denied();
     const db = mcpDb(context.req.payload);
-    const id = subscriptionId(access.grantId, name, args.storyId ?? null, url);
+    const id = subscriptionId(access.grantId, name, filters.resourceId, url, filters.assignedToMe);
     const now = new Date();
     const [grant] = await db.select().from(mcpGrants).where(grantWhere(Number(context.user.id), now));
     if (!grant) throw denied();
@@ -116,7 +137,7 @@ export function registerEventHandlers(server: McpServer, ctx: ScreenContext | nu
       if (existing?.secret && existing.secret !== delivery.secret) destination.previous = { secret: existing.secret, until: currentTime.getTime() + VERIFY_CACHE_MS };
       else if (existing?.previous && existing.previous.until > currentTime.getTime()) destination.previous = existing.previous;
       const encrypted = encryptSecret(JSON.stringify(destination), key());
-      await tx.insert(mcpEventSubscriptions).values({ id, grantId: active.id, name, storyId: args.storyId ?? null, destination: encrypted, expiresAt })
+      await tx.insert(mcpEventSubscriptions).values({ id, grantId: active.id, name, resourceId: filters.resourceId, assignedToMe: filters.assignedToMe, destination: encrypted, expiresAt })
         .onConflictDoUpdate({ target: mcpEventSubscriptions.id, set: { destination: encrypted, expiresAt } });
       return { id, refreshBefore: expiresAt.toISOString(), cursor: null, truncated: false };
     });
@@ -124,14 +145,16 @@ export function registerEventHandlers(server: McpServer, ctx: ScreenContext | nu
 
   server.server.setRequestHandler("events/unsubscribe", { params: unsubscribeSchema }, async ({ name, arguments: args, delivery }) => {
     const context = owner();
-    if (!isStoryEvent(name)) throw badInput();
+    if (!isEventName(name)) throw badInput();
+    const filters = parseEventArguments(name, args);
+    if (!filters) throw badInput();
     let url: string;
     try { url = callbackUrl(delivery.url).href; } catch { throw badInput(); }
     const db = mcpDb(context.req.payload);
     await db.transaction(async (tx) => {
       const [grant] = await tx.select().from(mcpGrants).where(grantWhere(Number(context.user.id), new Date())).for("update");
       if (!grant) throw denied();
-      await tx.delete(mcpEventSubscriptions).where(and(eq(mcpEventSubscriptions.id, subscriptionId(grant.id, name, args.storyId ?? null, url)), eq(mcpEventSubscriptions.grantId, grant.id)));
+      await tx.delete(mcpEventSubscriptions).where(and(eq(mcpEventSubscriptions.id, subscriptionId(grant.id, name, filters.resourceId, url, filters.assignedToMe)), eq(mcpEventSubscriptions.grantId, grant.id)));
     });
     return {};
   });
@@ -162,12 +185,12 @@ export async function deliverDueEvents(payload: Payload, config: McpConfig | nul
       const user = await activeAccount(payload, grant.userId);
       if (!user) { await db.delete(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, sub.id)); return; }
       const req = await createLocalReq({ user }, payload);
-      if (!await canSeeStory(req, delivery.storyId)) { await discard(id); return; }
+      if (!isEventName(sub.name) || !await canSeeEventResource(req, sub.name, delivery.resourceId, sub.assignedToMe)) { await discard(id); return; }
       const [current] = await db.select().from(mcpEventSubscriptions)
         .where(and(eq(mcpEventSubscriptions.id, sub.id), gt(mcpEventSubscriptions.expiresAt, new Date())));
       if (!current) { await discard(id); return; }
       const destination = readDestination(current.destination);
-      const body = JSON.stringify({ eventId: id, name: sub.name, timestamp: delivery.occurredAt.toISOString(), data: { storyId: delivery.storyId }, cursor: null });
+      const body = JSON.stringify({ eventId: id, name: sub.name, timestamp: delivery.occurredAt.toISOString(), data: eventData(sub.name, delivery.resourceId), cursor: null });
       const secrets = [destination.secret, ...(destination.previous && destination.previous.until > Date.now() ? [destination.previous.secret] : [])];
       // Recheck after DNS/TLS, immediately before transmitting the event.
       const sameDestination = and(eq(mcpEventSubscriptions.id, sub.id), eq(mcpEventSubscriptions.destination, current.destination));
@@ -178,7 +201,7 @@ export async function deliverDueEvents(payload: Payload, config: McpConfig | nul
             gt(mcpGrants.expiresAt, new Date()), eq(mcpGrants.eventsEnabled, true)));
         if (!latest || !grantScopesAllowed(config, latest.grant.clientId, latest.grant)) return false;
         const owner = await activeAccount(payload, latest.grant.userId);
-        return !!owner && await canSeeStory(await createLocalReq({ user: owner }, payload), delivery.storyId);
+        return !!owner && isEventName(sub.name) && await canSeeEventResource(await createLocalReq({ user: owner }, payload), sub.name, delivery.resourceId, sub.assignedToMe);
       };
       const response = await send(destination.url, signedHeaders(id, sub.id, body, secrets), body, { beforeSend });
       if (response.status === 410) {

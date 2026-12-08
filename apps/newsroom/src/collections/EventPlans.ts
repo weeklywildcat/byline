@@ -1,5 +1,6 @@
 import { APIError, type Access, type CollectionBeforeChangeHook, type CollectionConfig } from "payload";
 import { atLeast, editorsOnly, editorsOnlyField, newsroomUser, nobody, relationId, requestUser, signedIn } from "../access/user";
+import { eventProducer } from "../mcp/event-producers";
 import { DECISION_LABELS, OUTPUT_KINDS, OUTPUT_LABELS, PLAN_DECISIONS, PLAN_LIMITS } from "../forward-planning/model";
 
 /**
@@ -50,7 +51,7 @@ export const EventPlans: CollectionConfig = {
   admin: { group: "System", useAsTitle: "title", defaultColumns: ["title", "event", "decision", "lead"], hidden: ({ user }) => !atLeast(newsroomUser(user), "administrator") },
   lockDocuments: false,
   access: { read: signedIn, create: editorsOnly, update: updatePlan, delete: editorsOnly },
-  hooks: { beforeChange: [shape] },
+  hooks: { beforeChange: [shape], afterChange: [eventProducer("plan")] },
   fields: [
     // One plan per public event; private plans have none.
     { name: "event", type: "relationship", relationTo: "events", unique: true, index: true, access: editorField },

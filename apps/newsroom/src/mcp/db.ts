@@ -53,19 +53,20 @@ export const mcpEventSubscriptions = pgTable("byline_mcp_event_subscriptions", {
   id: varchar("id", { length: 64 }).primaryKey(),
   grantId: varchar("grant_id", { length: 36 }).notNull().references(() => mcpGrants.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 64 }).notNull(),
-  storyId: integer("story_id"),
+  resourceId: integer("resource_id"),
+  assignedToMe: boolean("assigned_to_me").notNull().default(false),
   destination: jsonb("destination").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull()
 }, (table) => [
   index("byline_mcp_event_subscriptions_grant").on(table.grantId),
-  index("byline_mcp_event_subscriptions_match").on(table.name, table.storyId),
+  index("byline_mcp_event_subscriptions_match").on(table.name, table.resourceId),
   index("byline_mcp_event_subscriptions_expiry").on(table.expiresAt)
 ]);
 
 export const mcpEventDeliveries = pgTable("byline_mcp_event_deliveries", {
   id: varchar("id", { length: 64 }).primaryKey(),
   subscriptionId: varchar("subscription_id", { length: 64 }).notNull().references(() => mcpEventSubscriptions.id, { onDelete: "cascade" }),
-  storyId: integer("story_id").notNull(),
+  resourceId: integer("resource_id").notNull(),
   occurredAt: timestamp("occurred_at", { withTimezone: true, mode: "date" }).notNull(),
   attempts: integer("attempts").notNull().default(0),
   nextAt: timestamp("next_at", { withTimezone: true, mode: "date" }).notNull()

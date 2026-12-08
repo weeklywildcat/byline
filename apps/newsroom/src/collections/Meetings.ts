@@ -1,6 +1,7 @@
 import { APIError, type Access, type CollectionBeforeChangeHook, type CollectionConfig } from "payload";
 import { atLeast, editorsOnly, editorsOnlyField, newsroomUser, relationIds, requestUser, signedIn } from "../access/user";
 import { LIMITS } from "../domain/vocabulary";
+import { eventProducer } from "../mcp/event-producers";
 import { appendDecisions } from "./Collections";
 
 /**
@@ -59,6 +60,7 @@ export const Meetings: CollectionConfig = {
   access: { read: signedIn, create: editorsOnly, update: updateMeeting, delete: editorsOnly },
   hooks: {
     beforeChange: [shape],
+    afterChange: [eventProducer("meeting")],
     beforeDelete: [
       async ({ id, req }) => {
         // Action items outlive the meeting: they stay as ordinary newsroom tasks.

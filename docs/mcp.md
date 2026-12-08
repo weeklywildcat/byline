@@ -333,7 +333,7 @@ Follow the normal disposable database requirements for integration tests.
 
 ## MCP Events (webhooks)
 
-Byline can notify a connected application about committed newsroom story and review
+Byline can notify a connected application about committed newsroom story, assignment, project, meeting and planning
 activity using [MCP Events](https://developers.openai.com/plugins/build/mcp-events).
 This is independent of MCP write access and does not use MCP Extensions.
 
@@ -344,21 +344,40 @@ The client must obtain a new OAuth grant including `byline:read byline:events`
 (and any other separately approved scopes). Existing grants do not gain
 event access. Rescan the server's catalog in ChatGPT after deployment.
 
-Initial catalog:
+Event catalog (40 events):
 
-| Event | Trigger |
-| --- | --- |
-| `story-created` | A new story is created |
-| `review-submitted` | An editorial review submission is recorded (routing is not confirmed) |
-| `review-resubmitted` | An editorial review resubmission is recorded (routing is not confirmed) |
-| `review-changes-requested` | An editorial reviewer requests changes |
-| `review-approved` | The editorial review is approved |
-| `story-published` | A story goes live |
+| Domain | Event names | Optional ID filter |
+| --- | --- | --- |
+| Editorial | `story-created`, `workflow-changed`, `editor-changed`, `review-submitted`, `review-resubmitted`, `review-changes-requested`, `review-approved` | `storyId` |
+| Publication | `publication-scheduled`, `publication-rescheduled`, `publication-cancelled`, `story-published`, `story-unpublished` | `storyId` |
+| Projects | `project-created`, `project-status-changed`, `project-team-changed`, `milestone-reached`, `decision-recorded` | `projectId` |
+| Tasks | `task-created`, `task-assigned`, `task-completed`, `task-reopened`, `task-blocked`, `task-unblocked` | `taskId` |
+| Appointments | `appointment-added`, `appointment-assigned`, `appointment-updated`, `appointment-completed` | `appointmentId` |
+| Production | `production-added`, `production-assigned`, `production-changed` | `productionId` |
+| Meetings | `meeting-created`, `meeting-rescheduled`, `meeting-held`, `meeting-cancelled`, `meeting-decision-recorded` | `meetingId` |
+| Forward planning | `coverage-plan-created`, `coverage-decision-changed`, `coverage-lead-changed`, `coverage-plan-rescheduled`, `coverage-event-changed` | `planId` |
 
-Every event accepts an optional numeric `storyId` filter. Without it, the
-subscription covers only stories the account currently manages or participates in.
-The event data contains only `storyId`; authorized read tools retrieve the details.
-No historical replay is provided (`cursor: null`). Imported activity is excluded.
+Review submission and resubmission events report submission attempts, not successful routing.
+
+All filters are optional positive integer resource IDs. Omit the ID for
+all matching records the account may access. Task, appointment, and production
+events also accept `assignedToMe: true`: they match work assigned to the
+account at the time of the change and still assigned at delivery. For the
+three `*-assigned` events, this specifically matches newly added assignees
+(not people already assigned when another person joins). Event names and
+filters are independently validated, so a task filter cannot match a story
+with the same numeric ID.
+
+Story events require the connected account to manage or participate in the
+story. All other events use the owning collection's native read access.
+A project member who cannot read a particular task does not receive that
+task's events. Deleted or inaccessible records are dropped rather than sent.
+Every event payload contains only its resource ID, not headlines, task
+descriptions, blocker reasons, meeting decisions, notes or contacts. Authorized
+read tools retrieve the details when available. The public school event linked
+to a coverage plan emits a change only when the committed published row's
+timing or cancellation status changes, not when a private draft is saved.
+No historical replay is provided (`cursor: null`). Imported records are excluded.
 
 The same OAuth-protected MCP endpoint implements `events/list`,
 `events/subscribe`, and `events/unsubscribe`. Subscriptions are verified using
@@ -368,8 +387,10 @@ Callback URL and signing keys are encrypted; delivery accepts only public HTTPS
 DNS destinations on port 443, checks every resolved address, pins connection attempts
 to vetted addresses, verifies TLS, and never follows redirects.
 
-Committed activity and pending deliveries are written in the same database
-transaction. The existing `jobs:maintenance` worker drains the outbox once
+Committed activity or native collection mutations and pending deliveries are
+written in the same database transaction. Existing story/project activity is
+the producer where available; private task, meeting and planning hooks enqueue
+without creating a second activity log. The existing `jobs:maintenance` worker drains the outbox once
 per minute, with bounded retries and stable event IDs. Access is rechecked before
 each send. Disconnecting the app or unsubscribing removes pending deliveries
 (a request already in flight may still arrive). Events from the same application
@@ -384,5 +405,5 @@ the maintenance worker, and test a filtered subscription from ChatGPT Work or a 
 the challenge, trigger matching and nonmatching activity, then stop monitoring.
 Test disconnect, role/assignment changes, and expiration as well.
 
-Subsequent work: more native events (assignments, projects, meetings and forward
-planning), corresponding read/write tools, file parameters, and better search.
+Subsequent work: richer coordination read/write tools, file parameters, and
+better search. MCP Extensions remain out of scope.

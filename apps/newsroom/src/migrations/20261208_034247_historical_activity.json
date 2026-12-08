@@ -22129,11 +22129,18 @@
           "primaryKey": false,
           "notNull": true
         },
-        "story_id": {
-          "name": "story_id",
+        "resource_id": {
+          "name": "resource_id",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "assigned_to_me": {
+          "name": "assigned_to_me",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "destination": {
           "name": "destination",
@@ -22174,7 +22181,7 @@
               "nulls": "last"
             },
             {
-              "expression": "story_id",
+              "expression": "resource_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -22238,8 +22245,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "story_id": {
-          "name": "story_id",
+        "resource_id": {
+          "name": "resource_id",
           "type": "integer",
           "primaryKey": false,
           "notNull": true
