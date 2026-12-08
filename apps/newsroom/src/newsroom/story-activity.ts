@@ -1,6 +1,9 @@
 import type { CollectionAfterChangeHook, CollectionBeforeChangeHook, PayloadRequest } from "payload";
 import { relationChanged, relationId, relationIds } from "../access/user";
 import { actAsScheduledJob, actorFor, attributionData, attributionFor } from "../activity/attribution";
+import { inTransaction } from "../db/locks";
+import { enqueueStoryEvent } from "../mcp/event-outbox";
+import { isStoryEvent } from "../mcp/events-catalog";
 import { ACTIVITY_CATALOG, type LoggedAction } from "../activity/catalog";
 
 /**
@@ -28,7 +31,7 @@ export async function recordActivity(req: PayloadRequest, input: ActivityInput) 
   const project = positive(input.project);
   if (story === null && project === null && !input.subject) return;
   const { onBehalfOf } = attributionFor(req);
-  await req.payload.create({
+  const writeActivity = () => req.payload.create({
     collection: "story-activity",
     data: {
       story, project, action: input.action, recordId: positive(input.record), recordKey: input.recordKey?.slice(0, 64) ?? null,
@@ -36,6 +39,13 @@ export async function recordActivity(req: PayloadRequest, input: ActivityInput) 
     } as never,
     req, depth: 0, overrideAccess: true
   });
+  if (story !== null && isStoryEvent(input.action)) {
+    const name = input.action;
+    await inTransaction(req, async () => {
+      const activity = await writeActivity();
+      await enqueueStoryEvent(req, name, story, activity.id, new Date(activity.createdAt));
+    });
+  } else await writeActivity();
 }
 
 export async function recordStoryActivity(req: PayloadRequest, story: unknown, action: LoggedAction, record?: unknown) {

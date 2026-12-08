@@ -860,6 +860,13 @@
           "notNull": true,
           "default": false
         },
+        "events_enabled": {
+          "name": "events_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "redirect_uri": {
           "name": "redirect_uri",
           "type": "varchar(500)",
@@ -962,6 +969,13 @@
         },
         "poll_results_enabled": {
           "name": "poll_results_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "events_enabled": {
+          "name": "events_enabled",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -22092,6 +22106,216 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.byline_mcp_event_subscriptions": {
+      "name": "byline_mcp_event_subscriptions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(64)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "varchar(36)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "story_id": {
+          "name": "story_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "destination": {
+          "name": "destination",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "byline_mcp_event_subscriptions_grant": {
+          "name": "byline_mcp_event_subscriptions_grant",
+          "columns": [
+            {
+              "expression": "grant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "byline_mcp_event_subscriptions_match": {
+          "name": "byline_mcp_event_subscriptions_match",
+          "columns": [
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "story_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "byline_mcp_event_subscriptions_expiry": {
+          "name": "byline_mcp_event_subscriptions_expiry",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "byline_mcp_event_subscriptions_grant_id_byline_mcp_grants_id_fk": {
+          "name": "byline_mcp_event_subscriptions_grant_id_byline_mcp_grants_id_fk",
+          "tableFrom": "byline_mcp_event_subscriptions",
+          "tableTo": "byline_mcp_grants",
+          "columnsFrom": [
+            "grant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.byline_mcp_event_deliveries": {
+      "name": "byline_mcp_event_deliveries",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(64)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "subscription_id": {
+          "name": "subscription_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "story_id": {
+          "name": "story_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "next_at": {
+          "name": "next_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "byline_mcp_event_deliveries_due": {
+          "name": "byline_mcp_event_deliveries_due",
+          "columns": [
+            {
+              "expression": "next_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "byline_mcp_event_deliveries_subscription": {
+          "name": "byline_mcp_event_deliveries_subscription",
+          "columns": [
+            {
+              "expression": "subscription_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "byline_mcp_event_deliveries_subscription_id_byline_mcp_event_subscriptions_id_fk": {
+          "name": "byline_mcp_event_deliveries_subscription_id_byline_mcp_event_subscriptions_id_fk",
+          "tableFrom": "byline_mcp_event_deliveries",
+          "tableTo": "byline_mcp_event_subscriptions",
+          "columnsFrom": [
+            "subscription_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -23129,6 +23353,7 @@
         "refresh-video-facts",
         "deliver-notification",
         "send-due-digest",
+        "deliver-mcp-events",
         "activate-front-page",
         "schedulePublish"
       ]
@@ -23154,6 +23379,7 @@
         "refresh-video-facts",
         "deliver-notification",
         "send-due-digest",
+        "deliver-mcp-events",
         "activate-front-page",
         "schedulePublish"
       ]

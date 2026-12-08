@@ -1,20 +1,32 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { getPayload, type Payload } from "payload";
+import { createLocalReq, getPayload, type Payload } from "payload";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { authorization, CHATGPT_CLIENT_ID, consentTicket, MCP_READ_WRITE, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE, MCP_POLLS_SCOPE, MCP_POLL_RESULTS_SCOPE, mcpConfig } from "../../src/mcp/config";
 import { authorizationMetadata, beginAuthorization, disconnect, exchangeToken, finishAuthorization, handleMcp, resourceMetadata } from "../../src/mcp/http";
 import { resolveClient } from "../../src/mcp/cimd";
-import { connectedApps } from "../../src/mcp/oauth";
-import { mcpDb, mcpGrants } from "../../src/mcp/db";
+import { connectedApps, revokeConnection } from "../../src/mcp/oauth";
+import { mcpDb, mcpGrants, mcpEventSubscriptions, mcpEventDeliveries } from "../../src/mcp/db";
 import type { Story, User } from "../../src/payload-types";
 import { relationId } from "../../src/access/user";
 import { publicationLocalMinute } from "@byline/content";
 import { pollDb } from "../../src/polls/server";
 import { pollResponses } from "../../src/polls/db";
+import { McpServer, createMcpHandler, type ServerCapabilities } from "@modelcontextprotocol/server";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { digest } from "../../src/mcp/config";
+import { screenContext } from "../../src/newsroom/screen-models";
+import { recordStoryActivity } from "../../src/newsroom/story-activity";
+import { actThroughApplication } from "../../src/activity/attribution";
+import { inTransaction } from "../../src/db/locks";
+import { decryptSecret } from "../../src/analytics/crypto";
+import type { WebhookSender } from "../../src/mcp/webhooks";
+import { deliverDueEvents, registerEventHandlers } from "../../src/mcp/events";
 import { plainTextToLexical } from "../../src/newsroom/live-text";
 
-const settings = mcpConfig({ BYLINE_MCP_ENABLED: "1", BYLINE_NEWSROOM_URL: "https://desk.example.test", BYLINE_MCP_CLIENTS: JSON.stringify([
+const settings = mcpConfig({ BYLINE_MCP_ENABLED: "1", BYLINE_NEWSROOM_URL: "https://desk.example.test", BYLINE_INTEGRATIONS_SECRET: "events-test-key-".repeat(4), BYLINE_MCP_CLIENTS: JSON.stringify([
+  { id: "event-client", name: "Event client", allowWrite: true, allowEvents: true, redirectUris: ["https://client.example.test/callback"] },
   { id: "test-client", name: "Test client", allowWrite: true, redirectUris: ["https://client.example.test/callback"] },
   { id: "advanced-client", name: "Advanced client", allowWrite: true, allowPublish: true, allowReporting: true, allowManage: true, redirectUris: ["https://client.example.test/callback"] },
   { id: "poll-client", name: "Poll client", allowWrite: true, allowPolls: true, allowPollResults: true, allowManage: true, redirectUris: ["https://client.example.test/callback"] },
@@ -606,5 +618,135 @@ describe("OAuth-backed MCP", () => {
     const token = await issue("other");
     await payload.update({ collection: "users", id: users.other.id, data: { enabled: false } });
     expect((await handleMcp(payload, rpc(token.access_token), settings)).status).toBe(401);
+  });
+});
+
+
+describe("MCP event subscriptions and transactional outbox", () => {
+  it("verifies, refreshes, filters, rolls back, retries and revokes without sending private content", async () => {
+    vi.stubEnv("BYLINE_MCP_ENABLED", "1");
+    vi.stubEnv("BYLINE_MCP_CLIENTS", JSON.stringify(settings.clients));
+    vi.stubEnv("BYLINE_INTEGRATIONS_SECRET", "events-test-key-".repeat(4));
+    const db = mcpDb(payload);
+    const token = await issue("writer", "event-client", "byline:read byline:write byline:events");
+    const [grant] = await db.select().from(mcpGrants).where(eq(mcpGrants.accessHash, digest(token.access_token)));
+    expect(grant?.eventsEnabled).toBe(true);
+    const req = await createLocalReq({ user: users.writer }, payload);
+    const ctx = screenContext(req, "America/New_York");
+    const challenge = vi.fn(async (_url: string, _headers: Record<string, string>, body: string) => ({
+      status: 200, body: JSON.stringify({ challenge: JSON.parse(body).challenge })
+    }));
+    const handler = createMcpHandler(() => {
+      const server = new McpServer({ name: "byline-test", version: "1" }, { capabilities: { events: {} } as ServerCapabilities });
+      registerEventHandlers(server, ctx, { write: false, eventsEnabled: true, grantId: grant!.id, accessHash: digest(token.access_token) }, challenge);
+      return server;
+    }, { responseMode: "json" });
+    const client = new Client({ name: "test", version: "1" }, { versionNegotiation: { mode: { pin: "2026-07-28" } } });
+    await client.connect(new StreamableHTTPClientTransport(new URL(settings.resource), { fetch: (url, init) => handler.fetch(new Request(url, init)) }));
+    const url = "https://receiver.example.test/callback";
+    const secret = "whsec_" + Buffer.alloc(32, 9).toString("base64");
+    const params = { name: "review-submitted", arguments: { storyId }, delivery: { mode: "webhook", url, secret }, cursor: null };
+    const resultSchema = z.object({ id: z.string(), refreshBefore: z.string(), cursor: z.null(), truncated: z.boolean() });
+    try {
+      const first = await client.request({ method: "events/subscribe", params }, resultSchema);
+      expect(await client.request({ method: "events/subscribe", params }, resultSchema)).toMatchObject({ id: first.id });
+      expect(challenge).toHaveBeenCalledTimes(1);
+      const [stored] = await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, first.id));
+      expect(JSON.stringify(stored)).not.toContain(secret);
+      expect(JSON.stringify(stored)).not.toContain(url);
+
+      // Both rotations verify against the same initial destination; the second
+      // commit must keep the first committed replacement as its previous key.
+      const rotations = [10, 11].map((byte) => "whsec_" + Buffer.alloc(32, byte).toString("base64"));
+      const gates = rotations.map(() => {
+        let entered!: () => void, release!: () => void;
+        const ready = new Promise<void>((resolve) => { entered = resolve; });
+        const wait = new Promise<void>((resolve) => { release = resolve; });
+        challenge.mockImplementationOnce(async (_url, _headers, body) => {
+          entered();
+          await wait;
+          return { status: 200, body: JSON.stringify({ challenge: JSON.parse(body).challenge }) };
+        });
+        return { ready, release };
+      });
+      const rotated = (key: string) => ({ ...params, delivery: { ...params.delivery, secret: key } });
+      const firstRotation = client.request({ method: "events/subscribe", params: rotated(rotations[0]!) }, resultSchema);
+      await gates[0]!.ready;
+      const secondRotation = client.request({ method: "events/subscribe", params: rotated(rotations[1]!) }, resultSchema);
+      await gates[1]!.ready;
+      gates[0]!.release();
+      await firstRotation;
+      gates[1]!.release();
+      await secondRotation;
+      const [latest] = await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, first.id));
+      expect(JSON.parse(decryptSecret(latest!.destination, process.env.BYLINE_INTEGRATIONS_SECRET!))).toMatchObject({
+        secret: rotations[1], previous: { secret: rotations[0] }
+      });
+
+      const fresh = () => createLocalReq({ user: users.writer }, payload);
+      const rollbackReq = await fresh();
+      await expect(inTransaction(rollbackReq, async () => {
+        await recordStoryActivity(rollbackReq, storyId, "review-submitted");
+        throw new Error("rollback");
+      })).rejects.toThrow("rollback");
+      expect(await db.select().from(mcpEventDeliveries).where(eq(mcpEventDeliveries.subscriptionId, first.id))).toHaveLength(0);
+
+      const ownReq = await fresh();
+      actThroughApplication(ownReq, { id: "event-client", name: "Event client", icon: "generic" });
+      await recordStoryActivity(ownReq, storyId, "review-submitted");
+      await recordStoryActivity(await fresh(), storyId, "review-approved");
+      expect(await db.select().from(mcpEventDeliveries).where(eq(mcpEventDeliveries.subscriptionId, first.id))).toHaveLength(0);
+
+      await recordStoryActivity(await fresh(), storyId, "review-submitted");
+      const [pending] = await db.select().from(mcpEventDeliveries).where(eq(mcpEventDeliveries.subscriptionId, first.id));
+      expect(pending).toBeTruthy();
+      const send = vi.fn(async (_url: string, _headers: Record<string, string>, body: string) => {
+        expect(JSON.parse(body)).toMatchObject({ eventId: pending!.id, name: params.name, data: { storyId }, cursor: null });
+        expect(Object.keys(JSON.parse(body).data)).toEqual(["storyId"]);
+        return { status: 503, body: "" };
+      });
+      await deliverDueEvents(payload, settings, send);
+      expect(send).toHaveBeenCalledTimes(1);
+      await db.update(mcpEventDeliveries).set({ nextAt: new Date(0) }).where(eq(mcpEventDeliveries.id, pending!.id));
+      send.mockResolvedValueOnce({ status: 200, body: "" });
+      await deliverDueEvents(payload, settings, send);
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(await db.select().from(mcpEventDeliveries).where(eq(mcpEventDeliveries.subscriptionId, first.id))).toHaveLength(0);
+
+      // Removing a previously approved scope invalidates the entire event grant.
+      await recordStoryActivity(await fresh(), storyId, "review-submitted");
+      const restricted = { ...settings, clients: settings.clients.map((entry) => entry.id === "event-client" ? { ...entry, allowWrite: false } : entry) };
+      await deliverDueEvents(payload, restricted, send);
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(await db.select().from(mcpEventDeliveries).where(eq(mcpEventDeliveries.subscriptionId, first.id))).toHaveLength(0);
+
+      // An old 410 cannot accidentally erase a subscription refreshed during delivery.
+      await recordStoryActivity(await fresh(), storyId, "review-submitted");
+      const authorization: (boolean | undefined)[] = [];
+      const stale: WebhookSender = async (_url, _headers, _body, options) => {
+        authorization.push(await options?.beforeSend?.());
+        await client.request({ method: "events/subscribe", params: rotated(rotations[1]!) }, resultSchema);
+        authorization.push(await options?.beforeSend?.());
+        return { status: 410, body: "" };
+      };
+      await deliverDueEvents(payload, settings, stale);
+      expect(authorization).toEqual([true, false]);
+      expect(await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, first.id))).toHaveLength(1);
+      expect(await db.select().from(mcpEventDeliveries).where(eq(mcpEventDeliveries.subscriptionId, first.id))).toHaveLength(1);
+      await db.update(mcpEventDeliveries).set({ nextAt: new Date(0) }).where(eq(mcpEventDeliveries.subscriptionId, first.id));
+      await deliverDueEvents(payload, settings, async () => ({ status: 410, body: "" }));
+      expect(await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, first.id))).toHaveLength(0);
+
+      await client.request({ method: "events/unsubscribe", params: { name: params.name, arguments: params.arguments, delivery: { mode: "webhook", url } } }, z.object({}));
+      expect(await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, first.id))).toHaveLength(0);
+      await client.request({ method: "events/subscribe", params }, resultSchema);
+      await recordStoryActivity(await fresh(), storyId, "review-submitted");
+      await revokeConnection(payload, users.writer.id, grant!.id);
+      expect(await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, first.id))).toHaveLength(0);
+      expect(await db.select().from(mcpEventDeliveries).where(eq(mcpEventDeliveries.subscriptionId, first.id))).toHaveLength(0);
+    } finally {
+      await client.close();
+      vi.unstubAllEnvs();
+    }
   });
 });

@@ -218,6 +218,7 @@ export interface Config {
       'refresh-video-facts': TaskRefreshVideoFacts;
       'deliver-notification': TaskDeliverNotification;
       'send-due-digest': TaskSendDueDigest;
+      'deliver-mcp-events': TaskDeliverMcpEvents;
       'activate-front-page': TaskActivateFrontPage;
       schedulePublish: TaskSchedulePublish;
       inline: {
@@ -2013,6 +2014,7 @@ export interface PayloadJob {
           | 'refresh-video-facts'
           | 'deliver-notification'
           | 'send-due-digest'
+          | 'deliver-mcp-events'
           | 'activate-front-page'
           | 'schedulePublish';
         taskID: string;
@@ -2058,6 +2060,7 @@ export interface PayloadJob {
         | 'refresh-video-facts'
         | 'deliver-notification'
         | 'send-due-digest'
+        | 'deliver-mcp-events'
         | 'activate-front-page'
         | 'schedulePublish'
       )
@@ -3948,6 +3951,14 @@ export interface TaskSendDueDigest {
     recordId?: number | null;
     expectedAt?: string | null;
   };
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDeliver-mcp-events".
+ */
+export interface TaskDeliverMcpEvents {
+  input?: unknown;
   output?: unknown;
 }
 /**

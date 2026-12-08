@@ -3,6 +3,7 @@ import { ContentHealth } from "./collections/ContentHealth";
 import { VideoFacts } from "./collections/VideoFacts";
 import { Notifications } from "./collections/Notifications";
 import { DonationWaitlist } from "./collections/DonationWaitlist";
+import { deliverMcpEventsTask } from "./mcp/events";
 import { deliverNotificationTask, sendDueDigestTask, withFailureNotice } from "./newsroom/notifications";
 import { refreshVideoFactsTask } from "./newsroom/video-facts";
 import { contentHealthTask } from "./newsroom/health/content-health";
@@ -279,7 +280,7 @@ export default buildConfig({
       withFailureNotice(preparePublicationMediaTask, "Media preparation"),
       withFailureNotice(preparePublicSnapshotTask, "Public snapshot preparation"),
       withFailureNotice(deployPublicSiteTask, "Public site deployment"),
-      advancePublicRevisionTask, contentHealthTask, refreshVideoFactsTask, deliverNotificationTask, sendDueDigestTask,
+      advancePublicRevisionTask, contentHealthTask, refreshVideoFactsTask, deliverNotificationTask, sendDueDigestTask, deliverMcpEventsTask,
       withFailureNotice(activateFrontPageTask, "Front Page activation")
     ]
   },

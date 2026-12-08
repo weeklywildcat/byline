@@ -14,6 +14,7 @@ export const mcpCodes = pgTable("byline_mcp_codes", {
   manageEnabled: boolean("manage_enabled").notNull().default(false),
   pollsEnabled: boolean("polls_enabled").notNull().default(false),
   pollResultsEnabled: boolean("poll_results_enabled").notNull().default(false),
+  eventsEnabled: boolean("events_enabled").notNull().default(false),
   redirectUri: varchar("redirect_uri", { length: 500 }).notNull(),
   challenge: varchar("challenge", { length: 43 }).notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
@@ -29,6 +30,7 @@ export const mcpGrants = pgTable("byline_mcp_grants", {
   manageEnabled: boolean("manage_enabled").notNull().default(false),
   pollsEnabled: boolean("polls_enabled").notNull().default(false),
   pollResultsEnabled: boolean("poll_results_enabled").notNull().default(false),
+  eventsEnabled: boolean("events_enabled").notNull().default(false),
   accessHash: varchar("access_hash", { length: 64 }).unique(),
   refreshHash: varchar("refresh_hash", { length: 64 }).unique(),
   accessExpiresAt: timestamp("access_expires_at", { withTimezone: true, mode: "date" }).notNull(),
@@ -46,8 +48,34 @@ export const mcpOperations = pgTable("byline_mcp_operations", {
   expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull()
 }, (table) => [index("byline_mcp_operations_expiry").on(table.expiresAt)]);
 
+/** Private, expiring webhook destinations and transactional delivery outbox. */
+export const mcpEventSubscriptions = pgTable("byline_mcp_event_subscriptions", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  grantId: varchar("grant_id", { length: 36 }).notNull().references(() => mcpGrants.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 64 }).notNull(),
+  storyId: integer("story_id"),
+  destination: jsonb("destination").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull()
+}, (table) => [
+  index("byline_mcp_event_subscriptions_grant").on(table.grantId),
+  index("byline_mcp_event_subscriptions_match").on(table.name, table.storyId),
+  index("byline_mcp_event_subscriptions_expiry").on(table.expiresAt)
+]);
+
+export const mcpEventDeliveries = pgTable("byline_mcp_event_deliveries", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  subscriptionId: varchar("subscription_id", { length: 64 }).notNull().references(() => mcpEventSubscriptions.id, { onDelete: "cascade" }),
+  storyId: integer("story_id").notNull(),
+  occurredAt: timestamp("occurred_at", { withTimezone: true, mode: "date" }).notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  nextAt: timestamp("next_at", { withTimezone: true, mode: "date" }).notNull()
+}, (table) => [
+  index("byline_mcp_event_deliveries_due").on(table.nextAt),
+  index("byline_mcp_event_deliveries_subscription").on(table.subscriptionId)
+]);
+
 type SchemaHook = NonNullable<PostgresAdapterArgs["beforeSchemaInit"]>[number];
 export const addMcpTables: SchemaHook = ({ schema }) => ({
-  ...schema, tables: { ...schema.tables, byline_mcp_codes: mcpCodes, byline_mcp_grants: mcpGrants, byline_mcp_operations: mcpOperations }
+  ...schema, tables: { ...schema.tables, byline_mcp_codes: mcpCodes, byline_mcp_grants: mcpGrants, byline_mcp_operations: mcpOperations, byline_mcp_event_subscriptions: mcpEventSubscriptions, byline_mcp_event_deliveries: mcpEventDeliveries }
 });
 export const mcpDb = (payload: Payload) => (payload.db as unknown as Pick<PostgresAdapter, "drizzle">).drizzle;
