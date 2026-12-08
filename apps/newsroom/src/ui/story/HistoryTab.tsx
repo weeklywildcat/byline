@@ -9,7 +9,7 @@ import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@byline/news
 import { Attribution, attributionLabel } from "@byline/newsroom-ui/components/attribution";
 import { useDocumentInfo, useForm, useFormBackgroundProcessing, useFormModified, useFormProcessing } from "@payloadcms/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ExternalLink } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { StoryVersion, StoryVersions } from "../../newsroom/story-history";
@@ -91,6 +91,9 @@ export function HistoryTab({ context }: { context: StoryScreenContext }) {
       <ItemTitle className="[overflow-wrap:anywhere]">{entry.kind}{entry.id === history.data?.current ? <Badge>Currently published</Badge> : null}</ItemTitle>
       <p className="text-xs text-muted-foreground">{formatDay(entry.at, context.timeZone)} · {attributionLabel(entry.attribution)}</p>
     </ItemContent>
+    <Button nativeButton={false} size="sm" variant="outline" render={<a href={`/preview/story-version?story=${id}&version=${entry.id}`} target="_blank" rel="noopener noreferrer" aria-label={`Preview version from ${formatDay(entry.at, context.timeZone)} (opens in a new tab)`} />}>
+      Preview <ExternalLink data-icon="inline-end" aria-hidden="true" />
+    </Button>
     <Button type="button" size="sm" variant="outline" aria-expanded={selected?.id === entry.id} onClick={() => setSelected(selected?.id === entry.id ? null : entry)}>{selected?.id === entry.id ? "Hide details" : "View details"}</Button>
     {selected?.id === entry.id ? <div className="w-full border-t border-border pt-2">
       {version.isPending ? <p role="status">Loading version…</p> : version.isError ? <p role="alert">The version could not be loaded.</p> : <div className="grid gap-2 text-sm [overflow-wrap:anywhere]">
@@ -108,6 +111,7 @@ export function HistoryTab({ context }: { context: StoryScreenContext }) {
   return <div className="mx-auto grid w-full max-w-3xl gap-5">
     <section className="grid gap-2" aria-label="Versions">
       <SectionHeading action={hasPublishPermission && hasPublishedDoc && unpublishedVersionCount > 0 && history.data?.current ? <Button type="button" size="sm" variant="outline" disabled={!canRestore} onClick={() => openRestore({ version: history.data!.current!, discard: true })}>Discard unpublished changes…</Button> : null}>Versions</SectionHeading>
+      <p className="text-sm text-muted-foreground">Preview any saved version without changing the current draft. Restoring a version is a separate action.</p>
       {hasPublishedDoc && unpublishedVersionCount > 0 ? <p className="text-sm text-muted-foreground">The published story has unpublished changes.</p> : null}
       {history.isError ? <p className="text-sm" role="status">Versions are unavailable for this story or your account. <Button type="button" size="xs" variant="outline" onClick={() => void history.refetch()}>Retry</Button></p> : history.isPending ? <p role="status" className="text-sm">Loading versions…</p> : !history.data.versions.length ? <p className="text-sm text-muted-foreground">No saved versions yet.</p> : null}
       <ItemGroup className="gap-2">

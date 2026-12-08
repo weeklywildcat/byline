@@ -107,3 +107,7 @@ The Stories Board has one column per lifecycle stage (On Hold and Dropped are co
 ## Forms inside the Story
 
 The Story screen renders inside Payload's document form, so a native `<form>` submit would be caught by it and reload the Story. Inline composers (note, link, transcript, review reply) use `InlineForm`: explicit `type="button"` saves, Enter saves single-line fields, Cmd/Ctrl+Enter saves multi-line ones, Escape cancels. Dialogs and Sheets that portal out of the document form may use a normal form.
+
+### Preview a saved version
+
+In **View history → Versions**, choose **Preview** beside any saved version (including autosaves). The private, read-only preview opens in a new tab using the shared article renderer and the saved version’s article fields. It does not subscribe to the current draft or restore anything. Linked media, data and presentation styles are not archived with a version and may have changed. Return to History and use **View details → Restore to draft…** only if you intend to replace the working draft.

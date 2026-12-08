@@ -482,6 +482,37 @@ test("a Pitch can be moved to Trash from either workspace", async ({ page, reque
   expect((await trashed.json()).deletedAt).toBeTruthy();
 });
 
+test("History previews the old saved article in a separate tab without restoring it", async ({ page, request, baseURL }) => {
+  const id = await createStory(request, baseURL!, token, {
+    headline: `Original history draft ${stamp}`, section: sectionId,
+    body: lexical([paragraph("This is the original article text.")])
+  });
+  const history = async () => {
+    const response = await request.get(`/api/byline/stories/${id}/versions`, { headers: headers(baseURL!) });
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  const originalVersion = (await history()).latest;
+  const updated = await request.patch(`/api/stories/${id}?draft=true`, { headers: headers(baseURL!), data: {
+    headline: `Revised history draft ${stamp}`, body: lexical([paragraph("This is the revised article text.")])
+  } });
+  expect(updated.ok(), await updated.text()).toBeTruthy();
+  await open(page, id, "?view=history");
+  const preview = page.locator(`a[href="/preview/story-version?story=${id}&version=${originalVersion}"]`);
+  await expect(preview).toBeVisible();
+  const before = (await history()).latest;
+  const popupPromise = page.waitForEvent("popup");
+  await preview.click();
+  const popup = await popupPromise;
+  await expect(popup.getByText("Read-only. The current draft is unchanged.", { exact: false })).toBeVisible({ timeout: 60_000 });
+  await expect(popup.getByRole("heading", { name: `Original history draft ${stamp}` })).toBeVisible({ timeout: 60_000 });
+  await expect(popup.getByText("This is the original article text.")).toBeVisible();
+  await expect(popup.getByText("This is the revised article text.")).toHaveCount(0);
+  await popup.close();
+  expect((await history()).latest).toBe(before);
+  expect((await readDraft(request, baseURL!, token, id)).headline).toBe(`Revised history draft ${stamp}`);
+});
+
 test("the breadcrumb is Stories › this Story, and a focused view adds its name and a way back", async ({ page }) => {
   await open(page, draftId, "?view=write");
   const crumbs = page.getByRole("navigation", { name: "breadcrumb" });
