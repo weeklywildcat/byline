@@ -12,6 +12,7 @@ import {
   actorLabel,
   dayHeading,
   groupActivity,
+  historicalSourceLabel,
   type ActivityEntry,
   type ActivityGroup,
   type ActivitySubject
@@ -56,6 +57,7 @@ export function ActivityRow({ group, timezone, now, here, className }: { group: 
         {" "}
         {parts.map((part, index) => part.kind === "text" ? <Fragment key={index}>{part.text}</Fragment> : <SubjectText key={index} subject={part.subject} here={here} />)}
       </ItemTitle>
+      {first.historical ? <ItemDescription className="text-xs leading-4">Archived · {historicalSourceLabel(first.historical.source)}{first.historical.evidence === "unattributed" ? " · Actor not recorded" : first.historical.evidence === "revision" ? " · Saved revision" : first.historical.evidence === "verified-media" ? " · Verified upload" : " · Original activity log"}</ItemDescription> : null}
       {detail ? <ItemDescription className="line-clamp-2 text-xs leading-4">{detail}</ItemDescription> : null}
     </ItemContent>
     <ItemActions className="pt-0.5"><When at={first.occurredAt} timezone={timezone} now={now} /></ItemActions>

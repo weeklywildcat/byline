@@ -46,6 +46,18 @@ describe("activity grouping", () => {
     expect(groups.map((group) => group.count)).toEqual([1, 1, 1, 1, 1, 1]);
   });
 
+  it("keeps historical provenance separate and does not name an unrecorded actor", () => {
+    const revised = { action: "legacy-story-revised", attribution: { origin: "unknown" as const, application: null } };
+    const groups = groupActivity([
+      entry({ ...revised, historical: { source: "ionos_wp", evidence: "revision" } }),
+      entry({ ...revised, historical: { source: "bell_wp", evidence: "revision" } }),
+      entry({ ...revised, historical: { source: "bell_wp", evidence: "revision" } }),
+      entry({ ...revised, historical: { source: "bell_wp", evidence: "unattributed" }, actor: null })
+    ]);
+    expect(groups.map(group => group.count)).toEqual([1, 2, 1]);
+    expect(activityPlainText(groups[2]!)).toBe("Unknown actor updated Budget vote");
+  });
+
   it("reads a bulk upload as one row with a count, not one of the files", () => {
     const upload = (id: number, image: boolean) => entry({ action: "media-uploaded", category: "media", text: "uploaded {subject}", plural: "uploaded {count} {things}", subject: { kind: "media", id, label: image ? "a photo" : "a file", href: null, image } });
     const [photos] = groupActivity([upload(1, true), upload(2, true), upload(3, true)]);

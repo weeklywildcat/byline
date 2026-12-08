@@ -56,19 +56,26 @@ export function tallyContributions(entries: Array<{ key: string; category: Activ
   return { days: [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)), totals };
 }
 
-async function contributions(ctx: ScreenContext, userId: number): Promise<StaffProfile["contributions"]> {
-  const end = localDay(ctx.now, ctx.timeZone);
-  const start = addDays(end, -364);
+export function contributionWindow(ctx: Pick<ScreenContext, "now" | "timeZone">, year: string | null) {
+  const today = localDay(ctx.now, ctx.timeZone);
+  if (year === null) return { start: addDays(today, -364), end: today };
+  if (!/^\d{4}$/.test(year) || Number(year) < 1900 || year > today.slice(0, 4)) throw new APIError("That contribution year isn't valid.", 400);
+  return { start: `${year}-01-01`, end: year === today.slice(0, 4) ? today : `${year}-12-31` };
+}
+
+async function contributions(ctx: ScreenContext, userId: number, year: string | null): Promise<StaffProfile["contributions"]> {
+  const { start, end } = contributionWindow(ctx, year);
   const since = localToInstant(`${start}T00:00`, ctx.timeZone);
+  const until = localToInstant(`${addDays(end, 1)}T00:00`, ctx.timeZone);
   const [log, versions] = await Promise.all([
     ctx.req.payload.find({
       collection: "story-activity", sort: "-createdAt", limit: CONTRIBUTION_READ_LIMIT, pagination: false, depth: 0, req: ctx.req, overrideAccess: false,
-      where: { and: [{ actor: { equals: userId } }, { createdAt: { greater_than_equal: since } }, { action: { not_in: REPORTING_ACTIONS } }] },
+      where: { and: [{ actor: { equals: userId } }, { createdAt: { greater_than_equal: since } }, { createdAt: { less_than: until } }, { action: { not_in: REPORTING_ACTIONS } }] },
       select: { story: true, project: true, action: true, recordId: true, recordKey: true, subject: true, createdAt: true }
     }),
     ctx.req.payload.findVersions({
       collection: "stories", sort: "-updatedAt", limit: CONTRIBUTION_READ_LIMIT, pagination: false, depth: 0, req: ctx.req, overrideAccess: false,
-      where: { and: [{ "version.versionActor": { equals: userId } }, { "version._status": { equals: "draft" } }, { updatedAt: { greater_than_equal: since } },
+      where: { and: [{ "version.versionActor": { equals: userId } }, { "version._status": { equals: "draft" } }, { updatedAt: { greater_than_equal: since } }, { updatedAt: { less_than: until } },
         { or: [{ "version.versionRestored": { exists: false } }, { "version.versionRestored": { equals: false } }] }] },
       select: { parent: true, updatedAt: true }
     })
@@ -108,7 +115,7 @@ async function credits(ctx: ScreenContext, personId: number | null): Promise<Sta
   };
 }
 
-export async function staffProfile(ctx: ScreenContext, userId: number): Promise<StaffProfile> {
+export async function staffProfile(ctx: ScreenContext, userId: number, year: string | null = null): Promise<StaffProfile> {
   const user = await ctx.req.payload.findByID({
     collection: "users", id: userId, depth: 0, disableErrors: true, req: ctx.req, overrideAccess: false,
     select: { name: true, role: true, enabled: true, linkedPerson: true }
@@ -123,7 +130,7 @@ export async function staffProfile(ctx: ScreenContext, userId: number): Promise<
     }),
     // Presence is a heartbeat Byline already shares with every signed-in account; never a location here.
     user.enabled === false ? null : readPresenceSessions(ctx.req.payload, [user.id], ctx.now.getTime()),
-    contributions(ctx, user.id),
+    contributions(ctx, user.id, year),
     credits(ctx, personId)
   ]);
   const base = people.get(user.id) ?? { id: user.id, name: user.name, avatarUrl: null, href: staffHref(ctx, user.id), active: user.enabled !== false };

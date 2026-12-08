@@ -174,9 +174,13 @@ jobs:
         run: npm run payload --workspace @byline/newsroom -- run scripts/payload-snapshot-parity.ts "${{ runner.temp }}/parity"
 
   newsroom-login:
-    name: Newsroom staff sign-in browser tests
+    name: Newsroom staff sign-in browser tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     container:
       image: mcr.microsoft.com/playwright:v1.62.1-noble
       options: --ipc=host
@@ -205,7 +209,10 @@ jobs:
           BYLINE_LOGIN_TEST_DB_PUSH: "0"
         run: |
           DATABASE_URL="$BYLINE_LOGIN_TEST_DATABASE_URL" PAYLOAD_SECRET=byline-login-fixture-payload-secret-0123456789 BYLINE_DB_PUSH=0 npm run migrate --workspace @byline/newsroom
-          npm run test:login:browser --workspace @byline/newsroom -- --grep "Chromebook privacy|Chromebook Immediate UI|Modern personal-device sign-in|the staff entrance opens Byline Home|Remembered account|Login layout"
+          # All login tests live in one file; shard at test granularity.
+          # Each matrix job has an isolated database, server and seeded accounts.
+          # Keep one worker per shard to avoid concurrent auth mutations.
+          npm run test:login:browser --workspace @byline/newsroom -- --fully-parallel --shard=${{ matrix.shard }}/3 --workers=1 --grep "Chromebook privacy|Chromebook Immediate UI|Modern personal-device sign-in|the staff entrance opens Byline Home|Remembered account|Login layout"
 
   newsroom-image:
     name: Build and smoke-test newsroom image

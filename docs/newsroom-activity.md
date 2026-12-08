@@ -20,7 +20,7 @@ There are two sources, merged newest first by `apps/newsroom/src/activity/feed.t
    - `recordId` or `recordKey`, plus a `subject` kind where the action alone doesn't say what the record is;
    - its `actor`, and the attribution fields (see [Attribution](#attribution)).
 
-   Rows are written only by `recordActivity` (`apps/newsroom/src/newsroom/story-activity.ts`) and are never edited.
+   Native rows are written only by `recordActivity` (`apps/newsroom/src/newsroom/story-activity.ts`) and are never edited. Reviewed historical evidence has separate provenance and enters only through the [offline archive importer](#historical-wordpress-archive).
 2. **Story versions.** A Story's saved drafts are its edit history, and they are read in place as `story-edited`. They are never copied into the log.
    - Every version is stamped with `versionActor`, `versionOrigin` and `versionApplication` when it is saved.
    - Restored versions, Byline's own saves and the version saved with a new Story (its creation, which the log already records) are left out.
@@ -42,7 +42,7 @@ Both sources are read as the viewer (`overrideAccess: false`), so Payload's coll
 | --- | --- |
 | `GET /api/byline/activity` | A page of the feed. Query parameters: `limit` (≤ 50), `cursor`, `person`, `category`, `story`, `project`, `from`/`to` (YYYY-MM-DD, newsroom time zone), `scope=mine`. |
 | `GET /api/byline/activity/filters` | The people and projects the viewer may filter by, drawn from what they can read. |
-| `GET /api/byline/staff/:id` | A staff profile ([Staff profiles](#staff-profiles)). |
+| `GET /api/byline/staff/:id` | A staff profile (optional `year=YYYY` for the contribution calendar) ([Staff profiles](#staff-profiles)). |
 | `GET /api/byline/stories/:id/activity` | One Story's activity (403 when the viewer isn't part of the Story). |
 
 Project activity comes with the Project workspace payload. Story activity comes with the Story workspace payload.
@@ -170,7 +170,7 @@ There are no likes, followers, mentions or messages.
 `/admin/staff/:id` is read-only and open to any signed-in staff member. It shows:
 
 - **Identity.** Name, role and presence (active, away or offline). Presence is hidden for disabled accounts.
-- **Contribution calendar.** A year by day, shaded by the number of distinct things the person worked on that day.
+- **Contribution calendar.** A rolling year or a selected calendar year by day, shaded by the number of distinct things the person worked on that day.
   - One per category, day and record: twelve saves of one Story is one contribution.
   - Media uploads count once per day.
   - Categories are totalled beneath the calendar.
@@ -209,3 +209,91 @@ Nothing is backfilled with a guessed app, person or time.
 3. If the action reads something new, extend the read rule in `StoryActivity.ts` and the hydration in `feed.ts`.
 4. Generate a migration, since the action list is a Postgres enum.
 5. Add a case to `tests/integration/activity.test.ts`.
+
+## Historical WordPress archive
+
+Historical editorial evidence can be added to the **same** private activity log
+without creating fake Story versions, changing Story content, changing a public
+byline or publishing anything. The original time is stored in `createdAt` for
+the existing cursor, date filters and contribution calendar; `historicalImportedAt`
+and `updatedAt` record the import time. A globally unique
+`historicalKey` (`source:kind:recordId`) preserves source identity;
+`historicalBatch` supports selective rollback. The UI labels archived rows with
+the original installation and evidence type. The same Story access and
+viewer-scoped contribution tally apply as for native activity.
+
+The offline operator command (`history:activity`) accepts a **reviewed**
+manifest, not a WordPress XML/SQL dump. Never execute unknown SQL against the
+production database. Extract the necessary metadata separately, and never
+commit private export data, content, names or password hashes to Git.
+
+Example (synthetic IDs and names):
+
+```json
+{
+  "format": "byline-historical-activity/v1",
+  "batch": "wordpress-history-2026",
+  "before": "2026-11-08T00:00:00Z",
+  "records": [
+    {
+      "source": "ionos_wp",
+      "kind": "revision",
+      "sourceRecordId": 42,
+      "storyLegacyId": 14,
+      "occurredAt": "2026-04-03T15:30:00Z",
+      "actor": { "sourceUserId": 7, "name": "Example Writer" }
+    }
+  ]
+}
+```
+
+- `storyLegacyId` is the **canonical self-hosted WP post ID** already preserved
+  on the native Story as `legacyWordPressId`. For an older installation,
+  review and reconcile the old parent ID to this canonical ID first. The
+  importer only accepts a unique, non-trashed match; never use headline
+  guesses or assign native numeric IDs directly.
+- `actor` is the recorded source account ID and reviewed account name. Exact,
+  unique current account names are required; IDs are not reused across
+  installations. Disabled historic accounts can still be attributed. For an
+  ambiguous identity, stop and resolve it outside the importer.
+- `kind: "activity"` accepts allowlisted original `bell_wp` event
+  names as `originalAction`. Creation and publication events **must** have
+  `actor: null` because the old logger stored the Story author, not necessarily
+  the person performing the action. Unknown actors are shown without an
+  individual contribution. System website builds are not importable.
+- `kind: "revision"` is a recovered WordPress revision, not a native version.
+  Review autosaves, duplicates, migration windows and unmatched/trashed
+  stories first. The revision author is the recorded account, not proof of
+  who physically typed the change.
+- `kind: "attachment"` requires `mediaLegacyId` (canonical self-hosted WP ID),
+  a resolved actor and `verifiedFileAndUploader: true`: verify both the actual
+  binary/file identity and the original uploader. A migrated WP author field
+  or matching filename is not enough. Do not count design assets as reporting.
+- The cutover instant (`before`) is mandatory: every original event must
+  predate native activity. Use source GMT dates, never a guessed local time.
+  Retain excluded/orphaned records privately outside Byline.
+- Public bylines are credit, not activity. Do not manufacture edits,
+  publication actions or upload activity from bylines or last-modified dates.
+
+After applying the committed schema migration, take a database backup and copy
+the private manifest into the newsroom container (or mount it read-only). The
+command defaults to dry-run, prints each resolution to standard output, and
+will not persist anything if any source key/identity/record is blocked.
+
+```sh
+docker cp /secure/wordpress-history.json byline-newsroom-1:/tmp/wordpress-history.json
+docker exec byline-newsroom-1 npm run history:activity --workspace @byline/newsroom -- import /tmp/wordpress-history.json
+# Review the keys, targets, people, blocked and duplicate rows, then apply:
+docker exec byline-newsroom-1 npm run history:activity --workspace @byline/newsroom -- import /tmp/wordpress-history.json --apply
+# Preview a batch rollback; append --apply only when deliberately rolling it back:
+docker exec byline-newsroom-1 npm run history:activity --workspace @byline/newsroom -- rollback wordpress-history-2026
+docker exec byline-newsroom-1 rm /tmp/wordpress-history.json
+```
+
+Import and rollback are transactional and serialized by a database advisory
+lock. Re-running an identical import skips already-imported source keys;
+a key with different historical evidence blocks the whole batch. Exact
+overlaps across installations (same event, actor, record and instant) are
+skipped; distinct events in the same source are retained. Rollback removes
+only rows carrying that batch's historical key. All imported activity is
+restricted to the normal private newsroom read model, not public output.
