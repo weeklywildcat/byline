@@ -55,8 +55,8 @@ globalThis.fetch = async (input, init) => {
         url.searchParams.get("orientation") !== "landscape" ||
         url.searchParams.get("content_filter") !== "high") return Response.json({}, { status: 429 });
     return Response.json([{
-      width: 2400, height: 1400,
-      urls: { regular: "https://images.unsplash.com/photo-byline-fixture" },
+      width: 6000, height: 4000,
+      urls: { raw: "https://images.unsplash.com/photo-byline-fixture?ixid=byline-fixture", regular: "https://images.unsplash.com/photo-byline-fixture?ixid=byline-fixture&w=1080&q=80" },
       user: { name: "Test Photographer", links: { html: "https://unsplash.com/@fixture" } },
       links: { html: "https://unsplash.com/photos/fixture" },
     }]);

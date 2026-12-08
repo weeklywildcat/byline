@@ -214,7 +214,9 @@ least 900px wide; portrait tablets and phones get a single column, and the
 photograph is not drawn or requested there (a `<picture>` source gated on the
 same media query). The photograph is optional: without one the panel is neutral
 and nothing else changes. `src/auth/unsplash.ts` keeps its server-side pool,
-validation, referral parameters and attribution (shown bottom right). The page
+validation, referral parameters and attribution (shown bottom right). High-resolution
+responsive sources account for the cover crop and device pixel ratio, bounded by
+the original photo dimensions and a 5120-pixel maximum width. The page
 follows the system's light or dark appearance (Byline itself is light-only) and
 `prefers-reduced-motion`; the only motion is a 180ms fade between views.
 

@@ -769,6 +769,24 @@ test.describe("Login layout", () => {
       });
     }
 
+    test.describe("high-density display", () => {
+      test.use({ deviceScaleFactor: 2 });
+
+      test("requests a sharp source sized for the cover crop", async ({ page }) => {
+        await photo(page);
+        await load(page, { width: 1440, height: 900 });
+        const image = panel(page).locator("img");
+        await expect(image).toHaveAttribute("data-loaded", "true");
+        const currentSrc = () => image.evaluate(element => (element as HTMLImageElement).currentSrc);
+        await expect.poll(currentSrc).toContain("https://images.unsplash.com/");
+        const selected = new URL(await currentSrc());
+        expect(Number(selected.searchParams.get("w"))).toBeGreaterThanOrEqual(2560);
+        expect(Number(selected.searchParams.get("w"))).toBeLessThanOrEqual(5120);
+        expect(selected.searchParams.get("q")).toBe("90");
+        expect(selected.searchParams.get("ixid")).toBe("byline-fixture");
+      });
+    });
+
     test("attributes the photograph legibly in its lower-right corner", async ({ page }) => {
       await photo(page);
       await load(page, { width: 1440, height: 900 });

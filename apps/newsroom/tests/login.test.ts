@@ -50,12 +50,13 @@ it("loads photos off the request path, coalesces refreshes and excludes untruste
   vi.resetModules();
   const { loginPhoto } = await import("../src/auth/unsplash");
   const photo = {
-    width: 2400, height: 1600, urls: { regular: "https://images.unsplash.com/photo-fixture" },
+    width: 6000, height: 4000, urls: { raw: "https://images.unsplash.com/photo-fixture?ixid=test-photo", regular: "https://images.unsplash.com/photo-fixture?w=1080&q=80" },
     user: { name: "Photographer", links: { html: "https://unsplash.com/@photo" } },
     links: { html: "https://unsplash.com/photos/example" },
   };
   const fetch = vi.fn().mockResolvedValue(Response.json([
-    { ...photo, width: 1200 }, { ...photo, urls: { regular: "https://bad.test/photo" } },
+    { ...photo, width: 1200 }, { ...photo, width: 2000, height: 1200 },
+    { ...photo, urls: { raw: "https://bad.test/photo" } },
     { ...photo, user: { ...photo.user, name: "server-fixture-photo-key" } }, photo,
   ]));
   vi.stubGlobal("fetch", fetch);
@@ -65,12 +66,40 @@ it("loads photos off the request path, coalesces refreshes and excludes untruste
   expect(fetch).not.toHaveBeenCalled();
   expect(schedule).toHaveBeenCalledTimes(1);
   await schedule.mock.calls[0][0]();
-  expect(loginPhoto(schedule)).toEqual({
-    image: photo.urls.regular, name: "Photographer",
+  const result = loginPhoto(schedule)!;
+  expect(result).toMatchObject({
+    sizes: "max(50vw, 150.00vh)", name: "Photographer",
     photographer: "https://unsplash.com/@photo?utm_source=weekly_wildcat_cms&utm_medium=referral",
     photo: "https://unsplash.com/photos/example?utm_source=weekly_wildcat_cms&utm_medium=referral",
   });
+  const candidates = result.srcSet.split(", ").map(candidate => {
+    const [url, descriptor] = candidate.split(" ");
+    const image = new URL(url!);
+    expect(image.origin).toBe("https://images.unsplash.com");
+    expect(image.searchParams.get("ixid")).toBe("test-photo");
+    expect(image.searchParams.get("auto")).toBe("format");
+    expect(image.searchParams.get("q")).toBe("90");
+    expect(image.searchParams.get("w") + "w").toBe(descriptor);
+    return Number(image.searchParams.get("w"));
+  });
+  expect(candidates).toEqual([1280, 1920, 2560, 3200, 3840, 5120]);
   expect(schedule).toHaveBeenCalledTimes(1);
+});
+
+it("never requests more pixels than the photo has", async () => {
+  vi.stubEnv("BYLINE_UNSPLASH_ACCESS_KEY", "server-fixture-photo-key");
+  vi.resetModules();
+  const { loginPhoto } = await import("../src/auth/unsplash");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([{
+    width: 3000, height: 1800, urls: { raw: "https://images.unsplash.com/photo-fixture?ixid=test-photo" },
+    user: { name: "Photographer", links: { html: "https://unsplash.com/@photo" } },
+    links: { html: "https://unsplash.com/photos/example" },
+  }])));
+  const schedule = vi.fn<(task: () => Promise<void>) => void>();
+  loginPhoto(schedule);
+  await schedule.mock.calls[0][0]();
+  expect(loginPhoto(schedule)!.srcSet.split(", ").map(candidate => Number(candidate.split(" ")[1]!.slice(0, -1))))
+    .toEqual([1280, 1920, 2560, 3000]);
 });
 
 describe("expired session", () => {
