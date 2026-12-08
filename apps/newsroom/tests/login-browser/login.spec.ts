@@ -121,6 +121,9 @@ async function google(page: Page, mode: string) {
 }
 
 test("the staff entrance opens Byline Home after sign-in", async ({ page, request }) => {
+  // The first authenticated navigation cold-compiles the full Home route in
+  // next dev. Give that navigation time without relaxing the other login checks.
+  test.setTimeout(120_000);
   const root = await request.get("/", { maxRedirects: 0 });
   expect(root.status()).toBe(307);
   expect(root.headers().location).toBe("/admin");
@@ -132,7 +135,7 @@ test("the staff entrance opens Byline Home after sign-in", async ({ page, reques
   await expect(page.getByText("School Chromebook privacy warning")).toHaveCount(0);
   await usePassword(page);
   await signIn(page, staff, password);
-  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page).toHaveURL(/\/admin$/, { timeout: 60_000 });
   expect(await currentAccount(page)).toMatchObject({ email: staff });
 
   await page.goto("/");
