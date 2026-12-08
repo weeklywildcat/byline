@@ -177,8 +177,9 @@ The private Byline newsroom uses Payload, Next.js, and PostgreSQL. The public si
   second save path.
 - **Navigation** lists a destination (`src/domain/navigation.ts`) only once its
   Byline screen exists; never a generic Payload collection. Raw collections are
-  reached by administrators from *System administration* (`/admin/system`) in
-  the account menu.
+  reached by administrators from *System administration* in the account menu,
+  which opens on Site (`/admin/site`) with Raw records (`/admin/system`) as its
+  other tab.
 - **Create** goes through `useBylineCreate().openCreate(kind)`; the shared
   dialogs are mounted once in `src/ui/shell/create.tsx`. A new kind joins
   `CREATE_ACTIONS` and gets its dialog there when its flow exists; no

@@ -253,9 +253,10 @@ forgets the account). If that method is unavailable the next best one leads
 (passkey, then saved password, then email and password). First-time visitors
 see no greeting, Google first (email and password first on Chromebooks), and the
 same quiet options, plus **Remember me on this browser** (on by default; off
-forgets the account and stops remembering). Normal sign-out keeps the account;
-**Sign out and forget this account** in the account menu clears it, for shared
-devices. Device-bound sign-in lives under **Advanced** in the options and is
+forgets the account and stops remembering). The account menu has one
+**Sign out**: when this device remembers the account it asks whether to keep it
+(**Keep and sign out**) or clear it for a shared device (**Forget and sign
+out**); with nothing remembered it signs out at once. Device-bound sign-in lives under **Advanced** in the options and is
 never turned on by remembering. Storage and network failures never prevent
 signing in.
 
@@ -269,7 +270,7 @@ signing in.
   Chrome policy still governs password availability. Byline never stores a
   user's password in its own browser storage. Do not save passwords on shared
   or school-managed devices.
-- **Passkeys:** on non-ChromeOS devices, Account → Account security lets staff
+- **Passkeys:** on non-ChromeOS devices, My profile → Security lets staff
   name, register (within five minutes of a fresh sign-in), list and remove
   discoverable WebAuthn credentials. Sign-in requires authenticator user
   verification. The server derives the RP ID and origin exclusively from
