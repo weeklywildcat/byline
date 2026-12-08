@@ -1,5 +1,6 @@
 import type { CollectionConfig } from "payload";
 import { administratorsOnly, atLeast, newsroomUser, signedIn } from "../access/user";
+import { beforeCoverageEventChange, afterCoverageEventChange } from "../mcp/event-producers";
 import { legacyIdField, slugField } from "../fields/slug";
 
 /**
@@ -28,6 +29,7 @@ export const Events: CollectionConfig = {
   versions: { maxPerDoc: 50, drafts: { validate: true } },
   trash: true,
   access: { read: signedIn, create: administratorsOnly, update: administratorsOnly, delete: administratorsOnly },
+  hooks: { beforeChange: [beforeCoverageEventChange], afterChange: [afterCoverageEventChange] },
   fields: [
     { name: "title", type: "text", required: true, maxLength: 200 },
     slugField("title", "events"),

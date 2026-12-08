@@ -4,7 +4,8 @@ import { createMcpHandler, McpServer, type ServerCapabilities } from "@modelcont
 import { z } from "zod";
 import { describe, expect, it, vi } from "vitest";
 import { clientScopes, mcpConfig, normalizedScopes } from "../src/mcp/config";
-import { eventCatalog, storyEvents } from "../src/mcp/events-catalog";
+import { eventCatalog, eventData, parseEventArguments } from "../src/mcp/events-catalog";
+import { nativeEventNames } from "../src/mcp/event-producers";
 import { registerEventHandlers } from "../src/mcp/events";
 import { callbackUrl, publicAddress, signedHeaders, signingKey, verifyCallback } from "../src/mcp/webhooks";
 
@@ -45,7 +46,7 @@ describe("MCP events", () => {
       expect(discovery).toContain('"events":{}');
       const result = await client.request({ method: "events/list", params: {} }, z.object({ events: z.array(z.unknown()) }));
       expect(result.events).toEqual(eventCatalog);
-      expect(result.events).toHaveLength(Object.keys(storyEvents).length);
+      expect(result.events.length).toBeGreaterThan(30);
       await expect(client.request({ method: "events/subscribe", params: { name: "story-created", arguments: {}, delivery, cursor: null } }, z.object({}))).rejects.toThrow("This connection cannot subscribe");
     } finally { await client.close(); }
   });
@@ -79,5 +80,47 @@ describe("MCP events", () => {
     expect(await verifyCallback(delivery.url, secret, "sub", send)).toBe(true);
     expect(await verifyCallback(delivery.url, secret, "sub", async () => ({ status: 200, body: '{"challenge":"wrong"}' }))).toBe(false);
     expect(await verifyCallback(delivery.url, secret, "sub", async (_url, _headers, body) => ({ status: 302, body }))).toBe(false);
+  });
+});
+
+
+describe("native newsroom event catalog", () => {
+  it("uses resource-specific IDs and rejects filters from another domain", () => {
+    expect(parseEventArguments("story-created", { storyId: 7 })).toEqual({ resourceId: 7, assignedToMe: false });
+    expect(parseEventArguments("task-assigned", { taskId: 4, assignedToMe: true })).toEqual({ resourceId: 4, assignedToMe: true });
+    expect(parseEventArguments("task-assigned", { assignedToMe: false })).toEqual({ resourceId: null, assignedToMe: false });
+    expect(parseEventArguments("task-assigned", { storyId: 7 })).toBeNull();
+    expect(parseEventArguments("meeting-created", { assignedToMe: true })).toBeNull();
+    expect(parseEventArguments("coverage-decision-changed", { planId: -1 })).toBeNull();
+    expect(parseEventArguments("project-created", { projectId: "7" })).toBeNull();
+    for (const [event, key] of [["task-assigned", "taskId"], ["meeting-held", "meetingId"], ["coverage-decision-changed", "planId"], ["milestone-reached", "projectId"]] as const) {
+      expect(eventData(event, 7)).toEqual({ [key]: 7 });
+      expect(eventCatalog.find((definition) => definition.name === event)?.payloadSchema.required).toEqual([key]);
+    }
+  });
+
+  it("emits meaningful task and assignment transitions without no-op or order-change noise", () => {
+    const task = { assignees: [5, 3], state: "open", blockedReason: null };
+    expect(nativeEventNames("task", task, null)).toEqual(["task-created", "task-assigned"]);
+    expect(nativeEventNames("task", { ...task, assignees: [{ id: 3 }, 5] }, task)).toEqual([]);
+    expect(nativeEventNames("task", { ...task, state: "completed", blockedReason: "Needs answer" }, task)).toEqual(["task-completed", "task-blocked"]);
+    expect(nativeEventNames("task", { ...task, assignees: [7] }, task)).toEqual(["task-assigned"]);
+    expect(nativeEventNames("task", { ...task, assignees: [] }, task)).toEqual([]);
+    expect(nativeEventNames("task", task, { ...task, state: "completed", blockedReason: "Waiting" })).toEqual(["task-reopened", "task-unblocked"]);
+    expect(nativeEventNames("appointment", { assignees: [1], status: "planned" }, null)).toEqual(["appointment-added", "appointment-assigned"]);
+    expect(nativeEventNames("production", { assignees: [1], status: "ready" }, { assignees: [1], status: "planned" })).toEqual(["production-changed"]);
+  });
+
+  it("detects meeting, project and planning changes, not unrelated note edits", () => {
+    const meeting = { startAt: "2026-12-08T18:00:00Z", status: "scheduled", decisions: [] };
+    expect(nativeEventNames("meeting", meeting, null)).toEqual(["meeting-created"]);
+    expect(nativeEventNames("meeting", { ...meeting, status: "held", decisions: [{ id: "a" }] }, meeting)).toEqual(["meeting-held", "meeting-decision-recorded"]);
+    expect(nativeEventNames("meeting", { ...meeting, notes: "private" }, meeting)).toEqual([]);
+    const plan = { decision: "undecided", lead: 1, startAt: "2026-12-08T18:00:00Z" };
+    expect(nativeEventNames("plan", { ...plan, decision: "cover", lead: { id: 2 }, startAt: "2026-12-09T18:00:00Z" }, plan))
+      .toEqual(["coverage-decision-changed", "coverage-lead-changed", "coverage-plan-rescheduled"]);
+    expect(nativeEventNames("plan", { ...plan, lead: { id: 1 }, notes: "private" }, plan)).toEqual([]);
+    expect(nativeEventNames("project", { status: "active", lead: 5, members: [1] }, { status: "planned", lead: 2, members: [1] })).toEqual(["project-status-changed", "project-team-changed"]);
+    expect(nativeEventNames("project", { status: "active" }, null)).toEqual([]);
   });
 });

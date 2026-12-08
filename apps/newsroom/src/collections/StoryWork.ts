@@ -1,3 +1,4 @@
+import { eventProducer } from "../mcp/event-producers";
 import { activityFor } from "../newsroom/story-activity";
 import { GROUND_RULE_OPTIONS, REPORTING_LIMITS } from "../domain/reporting";
 import { APIError, type Access, type CollectionBeforeChangeHook, type CollectionConfig, type Field, type PayloadRequest, type Where } from "payload";
@@ -147,7 +148,7 @@ export const Tasks: CollectionConfig = {
     delete: ({ req }) => taskWhere(req, false),
     create: createTask
   },
-  hooks: { afterChange: [activityFor("task"), notifyAfterTaskChange], beforeChange: [taskContext, meetingGuard, (args) => assignedWorkGuard(args, (scope, storyId, record) => taskManager(scope, storyId, record, args.req)), guardAcknowledgments] },
+  hooks: { afterChange: [activityFor("task"), eventProducer("task"), notifyAfterTaskChange], beforeChange: [taskContext, meetingGuard, (args) => assignedWorkGuard(args, (scope, storyId, record) => taskManager(scope, storyId, record, args.req)), guardAcknowledgments] },
   fields: [
     { ...storyField, required: false } as Field,
     { name: "collection", type: "relationship", relationTo: "collections", index: true, access: { update: () => false } },
@@ -229,7 +230,7 @@ export const Appointments: CollectionConfig = {
   admin: { ...shared.admin, useAsTitle: "title", defaultColumns: ["title", "story", "scheduleMode", "startAt", "status"] },
   // Participants who hold only assigned work may create appointments for themselves.
   access: { ...shared.access, create: createStoryRecords({ allowParticipants: true }) },
-  hooks: { afterChange: [activityFor("appointment"), notifyAfterAppointmentChange], beforeChange: [guardAssignedWork, guardAcknowledgments, normalizeTiming, limitPerStory("appointments", LIMITS.appointmentsPerStory, "appointments")] },
+  hooks: { afterChange: [activityFor("appointment"), eventProducer("appointment"), notifyAfterAppointmentChange], beforeChange: [guardAssignedWork, guardAcknowledgments, normalizeTiming, limitPerStory("appointments", LIMITS.appointmentsPerStory, "appointments")] },
   fields: [
     storyField,
     { name: "title", type: "text", required: true, maxLength: LIMITS.line },
@@ -260,7 +261,7 @@ export const ProductionAssignments: CollectionConfig = {
   ...shared,
   admin: { ...shared.admin, useAsTitle: "title", defaultColumns: ["title", "type", "story", "deadline", "status"] },
   access: { ...shared.access, create: createStoryRecords({ allowParticipants: false }) },
-  hooks: { afterChange: [activityFor("production"), notifyAfterProductionChange], beforeChange: [guardAssignedWork, guardAcknowledgments, limitPerStory("production-assignments", LIMITS.productionPerStory, "production assignments")] },
+  hooks: { afterChange: [activityFor("production"), eventProducer("production"), notifyAfterProductionChange], beforeChange: [guardAssignedWork, guardAcknowledgments, limitPerStory("production-assignments", LIMITS.productionPerStory, "production assignments")] },
   fields: [
     storyField,
     { name: "type", type: "select", required: true, defaultValue: "photo", options: [...PRODUCTION_TYPE_OPTIONS], access: { update: managersOnlyField } },
