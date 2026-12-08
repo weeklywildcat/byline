@@ -27,7 +27,7 @@ import { addActionItem, addMeetingDecision, createMeeting, meetingDetail, meetin
 import { MEETING_LIMITS, MEETING_STATUSES } from "../collections/Meetings";
 import { addDecision, saveMilestone } from "../projects/records";
 import { addDays, localDay, localToInstant } from "../domain/dates";
-import { forwardPlanning, forwardRange } from "../forward-planning/server";
+import { registerForwardTools } from "./forward-tools";
 import { ASSIGNMENT_VIEWS, ASSIGNMENT_KINDS, ASSIGNMENT_ACTIONS, parseAssignmentId, selectAssignments, type Assignment, type AssignmentSource, type Clock } from "../assignments/model";
 import { validResourceUrl } from "../collections/StoryPlans";
 import { draftRevision, editableStory, lockDraft, requireManager, taskView, appointmentView, productionView, workRecord } from "./editorial";
@@ -154,15 +154,7 @@ export function registerExpandedTools(server: McpServer, access: McpAccess, resu
       return { ...meetingReceipt(r), decisionId: r.decisions.find((row) => !before.decisions?.some((old) => old.id === row.id))?.id ?? null };
     }, MCP_REPORTING_SCOPE);
   }
-  // Forward planning (docs/newsroom-coordination.md#phase-2): events and the newsroom's decisions. Plan notes stay in Byline.
-  read("event_plans_list", "List upcoming school events and private newsroom events with their coverage decision, lead, outputs and any move or cancellation since planning.", z.strictObject({ days: z.number().int().min(1).max(120).default(21), needsDecision: z.boolean().optional() }), async (ctx, i) => {
-    const plan = await forwardPlanning(ctx, forwardRange(ctx, i.days));
-    const items = plan.items.filter((item) => !i.needsDecision || (!item.cancelled && (item.decision === null || item.decision === "undecided")));
-    return {
-      from: plan.from, to: plan.to, counts: plan.counts,
-      events: items.map((item) => ({ key: item.key, title: item.title, startAt: item.startAt, endAt: item.endAt, allDay: item.allDay, private: item.private, cancelled: item.cancelled, decision: item.decision, lead: item.lead, outputs: item.outputs.map((output) => ({ kind: output.kind, storyId: output.storyId, storyTitle: output.storyTitle })), changed: item.change }))
-    };
-  });
+  registerForwardTools(read, write, access, (ctx, id, expected) => fresh(ctx, "event-plans", "event_plans", id, expected));
   read("tasks_list", "List accessible tasks with pagination and optional story, project (collection), meeting, assignee or completion filter.", z.strictObject({ ...list, storyId: id.optional(), collectionId: id.optional(), meetingId: id.optional(), assigneeId: id.optional(), state: z.enum(["open", "completed"]).optional() }), async (ctx, i) => {
     const and: Where[] = [];
     if (i.storyId) and.push({ story: { equals: i.storyId } });

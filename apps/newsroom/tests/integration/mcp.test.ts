@@ -217,7 +217,7 @@ describe("OAuth-backed MCP", () => {
       const client = await clientFor(token.access_token, modern);
       try {
         const catalog = await client.listTools();
-        expect(catalog.tools.map((row) => row.name).sort()).toEqual(["appointment_get", "appointments_list", "assignment_get", "assignments_list", "byline_identity", "byline_profile", "collection_get", "collections_list", "event_plans_list", "fetch", "meeting_get", "meetings_list", "newsroom_schedule", "newsroom_today", "production_get", "production_list", "search", "sections_list", "staff_list", "stories_list", "stories_search", "story_get", "task_get", "tasks_list", "topics_list"]);
+        expect(catalog.tools.map((row) => row.name).sort()).toEqual(["appointment_get", "appointments_list", "assignment_get", "assignments_list", "byline_identity", "byline_profile", "collection_get", "collections_list", "event_plan_get", "event_plans_list", "fetch", "meeting_get", "meetings_list", "newsroom_schedule", "newsroom_today", "production_get", "production_list", "search", "sections_list", "staff_list", "stories_list", "stories_search", "story_get", "task_get", "tasks_list", "topics_list"]);
         expect(catalog.tools.every((row) => row.annotations?.readOnlyHint === true)).toBe(true);
         if (key === "writer") {
           const denied = await client.callTool({ name: "story_create", arguments: { requestId: randomUUID(), title: "Forbidden read-only pitch" } }).catch(() => ({ isError: true }));
@@ -463,6 +463,98 @@ describe("OAuth-backed MCP", () => {
       expect(JSON.stringify(publicToNewsroom)).not.toContain("MCP_PROJECT_DECISION_SENTINEL");
       expect(await ok(reader, "collections_list", { search: "MCP milestone project", type: "project" })).toMatchObject({ total: 1 });
     } finally { await Promise.all([admin.close(), attendee.close(), other.close(), reader.close()]); }
+  });
+
+  it("plans public and private events through native coverage permissions, revisions and reporting scopes", async () => {
+    const admin = await clientFor((await issue("admin", "advanced-client", `${MCP_READ_WRITE} ${MCP_REPORTING_SCOPE} ${MCP_MANAGE_SCOPE}`)).access_token);
+    const lead = await clientFor((await issue("writer", "test-client", MCP_READ_WRITE)).access_token);
+    const leadReporting = await clientFor((await issue("writer", "advanced-client", `${MCP_READ_WRITE} ${MCP_REPORTING_SCOPE}`)).access_token);
+    const other = await clientFor((await issue("other", "test-client", MCP_READ_WRITE)).access_token);
+    const reader = await clientFor((await issue("other")).access_token);
+    const call = (client: Client, name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+    const ok = async (client: Client, name: string, args: Record<string, unknown>) => {
+      const result = await call(client, name, args);
+      expect(result.isError, JSON.stringify(result)).not.toBe(true);
+      return result.structuredContent as Record<string, any>;
+    };
+    const request = () => ({ requestId: randomUUID() });
+    const first = "2026-12-15T20:00:00.000Z";
+    const second = "2026-12-17T20:00:00.000Z";
+    const third = "2026-12-18T20:00:00.000Z";
+    try {
+      const leadTools = (await lead.listTools()).tools.map((tool) => tool.name);
+      expect(leadTools).toContain("event_plan_output_save");
+      for (const name of ["event_plan_create", "event_plan_update", "event_plan_notes_get", "event_plan_notes_update", "event_plan_acknowledge_change", "event_plan_delete", "event_plan_output_remove"]) expect(leadTools).not.toContain(name);
+      const reportingTools = (await leadReporting.listTools()).tools.map((tool) => tool.name);
+      expect(reportingTools).toEqual(expect.arrayContaining(["event_plan_notes_get", "event_plan_notes_update", "event_plan_output_note_update", "event_plan_output_remove"]));
+      expect(reportingTools).not.toContain("event_plan_delete");
+      expect((await admin.listTools()).tools.map((tool) => tool.name)).toContain("event_plan_delete");
+
+      const event = await payload.create({ collection: "events", data: { title: "MCP public coverage event", slug: "mcp-public-coverage-event", startAt: first, eventStatus: "scheduled", _status: "published" } });
+      const draft = await payload.create({ collection: "events", draft: true, data: { title: "MCP unpublished event", slug: "mcp-unpublished-event", startAt: first } });
+      const project = await ok(admin, "collection_create", { ...request(), name: "MCP planning project", type: "project" });
+      const unplanned = await ok(reader, "event_plan_get", { key: `event-${event.id}` });
+      expect(unplanned).toMatchObject({ eventId: event.id, planId: null, decision: null, can: { plan: false } });
+      expect((await call(reader, "event_plan_get", { key: `event-${draft.id}` })).isError).toBe(true);
+      expect((await call(admin, "event_plan_create", { ...request(), eventId: draft.id })).isError).toBe(true);
+      expect((await call(admin, "event_plan_create", { ...request(), eventId: event.id, startAt: second })).isError).toBe(true);
+      expect(await ok(reader, "event_plans_list", { from: "2026-12-15", to: "2026-12-15", decision: "unplanned" })).toMatchObject({ events: [expect.objectContaining({ eventId: event.id })] });
+      expect((await call(reader, "event_plans_list", { from: "2026-01-01", to: "2026-12-31" })).isError).toBe(true);
+      const create = { ...request(), eventId: event.id, decision: "cover", leadId: users.writer.id, projectId: project.id };
+      const plan = await ok(admin, "event_plan_create", create);
+      expect(await ok(admin, "event_plan_create", create)).toMatchObject({ planId: plan.planId, replayed: true });
+      expect((await call(admin, "event_plan_create", { ...create, ...request() })).isError).toBe(true);
+      expect((await call(admin, "event_plan_update", { ...request(), id: plan.planId, expectedUpdatedAt: plan.updatedAt, patch: { startAt: second } })).isError).toBe(true);
+      expect(await ok(lead, "event_plans_list", { from: "2026-12-15", to: "2026-12-15", projectId: project.id, leadId: users.writer.id, decision: "cover", limit: 1 })).toMatchObject({ total: 1, events: [{ planId: plan.planId, updatedAt: plan.updatedAt }] });
+      const hiddenStory = await payload.create({ collection: "stories", draft: true, data: { headline: "MCP_HIDDEN_OUTPUT_STORY_SENTINEL", contributors: [users.other.linkedPerson as number] }, user: users.other, overrideAccess: false });
+      const firstOutput = await ok(admin, "event_plan_output_save", { ...request(), id: plan.planId, expectedUpdatedAt: plan.updatedAt, kind: "recap", storyId: hiddenStory.id });
+      expect(firstOutput.outputId).toBeTruthy();
+      const note = await ok(admin, "event_plan_output_note_update", { ...request(), id: plan.planId, expectedUpdatedAt: firstOutput.updatedAt, outputId: firstOutput.outputId, note: "MCP_OUTPUT_NOTE_SENTINEL" });
+      expect(JSON.stringify(note)).not.toContain("MCP_OUTPUT_NOTE_SENTINEL");
+      const notes = await ok(leadReporting, "event_plan_notes_update", { ...request(), id: plan.planId, expectedUpdatedAt: note.updatedAt, notes: "MCP_PRIVATE_PLAN_SENTINEL" });
+      expect(JSON.stringify(notes)).not.toContain("MCP_PRIVATE_PLAN_SENTINEL");
+      const detail = await ok(lead, "event_plan_get", { key: plan.key });
+      expect(detail).toMatchObject({ can: { edit: false, editOutputs: true }, outputs: [{ id: firstOutput.outputId, storyId: null, storyTitle: null, linkedStory: true }] });
+      expect(JSON.stringify(detail)).not.toMatch(/MCP_(OUTPUT_NOTE|PRIVATE_PLAN|HIDDEN_OUTPUT_STORY)_SENTINEL/);
+      expect((await call(lead, "event_plan_output_save", { ...request(), id: plan.planId, expectedUpdatedAt: notes.updatedAt, kind: "photos", storyId: hiddenStory.id })).isError).toBe(true);
+      expect((await call(other, "event_plan_output_save", { ...request(), id: plan.planId, expectedUpdatedAt: notes.updatedAt, kind: "photos" })).isError).toBe(true);
+      const save = { ...request(), id: plan.planId, expectedUpdatedAt: notes.updatedAt, kind: "preview", storyId };
+      const output = await ok(lead, "event_plan_output_save", save);
+      expect(await ok(lead, "event_plan_output_save", save)).toMatchObject({ outputId: output.outputId, replayed: true });
+      expect((await call(lead, "event_plan_output_save", { ...request(), id: plan.planId, expectedUpdatedAt: notes.updatedAt, kind: "social" })).isError).toBe(true);
+      const edit = await ok(lead, "event_plan_output_save", { ...request(), id: plan.planId, expectedUpdatedAt: output.updatedAt, outputId: output.outputId, kind: "live" });
+      const privateNotes = await ok(admin, "event_plan_notes_get", { key: plan.key });
+      expect(privateNotes).toMatchObject({ notes: "MCP_PRIVATE_PLAN_SENTINEL", outputs: [{ id: firstOutput.outputId, storyId: hiddenStory.id, note: "MCP_OUTPUT_NOTE_SENTINEL" }, { id: output.outputId, kind: "live", storyId }] });
+      expect(edit.updatedAt).toBe(privateNotes.updatedAt);
+      const changed = await ok(admin, "event_plan_update", { ...request(), id: plan.planId, expectedUpdatedAt: edit.updatedAt, patch: { decision: "skip" } });
+      const appointment = await ok(admin, "appointment_create", { ...request(), storyId, kind: "interview", title: "MCP event appointment", assigneeIds: [users.writer.id], timing: { scheduleMode: "exact", startAt: first } });
+      await payload.update({ collection: "events", id: event.id, data: { startAt: second } });
+      const moved = await ok(admin, "event_plan_get", { key: plan.key });
+      expect(moved).toMatchObject({ decision: "skip", startAt: second, changed: { moved: true, previousStartAt: first }, affectedAppointments: [{ id: appointment.appointmentId }] });
+      expect(await ok(admin, "event_plans_list", { from: "2026-12-15", to: "2026-12-15", changedOnly: true })).toMatchObject({ events: [{ planId: plan.planId }] });
+      await payload.update({ collection: "events", id: event.id, data: { startAt: third } });
+      expect(await call(admin, "event_plan_acknowledge_change", { ...request(), id: plan.planId, expectedUpdatedAt: changed.updatedAt, expectedStartAt: second, expectedCancelled: false })).toMatchObject({ isError: true, structuredContent: { status: 409 } });
+      const ack = await ok(admin, "event_plan_acknowledge_change", { ...request(), id: plan.planId, expectedUpdatedAt: changed.updatedAt, expectedStartAt: third, expectedCancelled: false });
+      expect(await ok(admin, "event_plan_get", { key: plan.key })).toMatchObject({ startAt: third, changed: null });
+      expect(await ok(admin, "appointment_get", { id: appointment.appointmentId })).toMatchObject({ startAt: first });
+      await payload.update({ collection: "events", id: event.id, data: { eventStatus: "canceled" } });
+      const cancelled = await ok(admin, "event_plan_get", { key: plan.key });
+      expect(cancelled).toMatchObject({ cancelled: true, changed: { cancelled: true } });
+      const ackCancel = await ok(admin, "event_plan_acknowledge_change", { ...request(), id: plan.planId, expectedUpdatedAt: ack.updatedAt, expectedStartAt: third, expectedCancelled: true });
+      expect(await ok(admin, "event_plan_get", { key: plan.key })).toMatchObject({ cancelled: true, changed: null });
+      const removed = await ok(leadReporting, "event_plan_output_remove", { ...request(), id: plan.planId, expectedUpdatedAt: ackCancel.updatedAt, outputId: output.outputId, confirm: "remove output" });
+      expect(await ok(admin, "event_plan_get", { key: plan.key })).toMatchObject({ outputs: [{ id: firstOutput.outputId }] });
+      expect(await ok(admin, "story_get", { id: storyId })).toBeTruthy();
+      const deleted = await ok(admin, "event_plan_delete", { ...request(), id: plan.planId, expectedUpdatedAt: removed.updatedAt, confirm: "remove plan" });
+      expect(deleted.deleted).toBe(plan.planId);
+      expect(await ok(admin, "event_plan_get", { key: `event-${event.id}` })).toMatchObject({ eventId: event.id, planId: null, cancelled: true });
+
+      const privatePlan = await ok(admin, "event_plan_create", { ...request(), title: "MCP private coverage event", startAt: "2026-12-16T14:00:00-05:00", decision: "undecided", leadId: users.writer.id });
+      const rescheduled = await ok(admin, "event_plan_update", { ...request(), id: privatePlan.planId, expectedUpdatedAt: privatePlan.updatedAt, patch: { startAt: "2026-12-16T15:00:00-05:00", endAt: "2026-12-16T16:00:00-05:00", location: "Newsroom", decision: "cover" } });
+      expect(await ok(reader, "event_plan_get", { key: privatePlan.key })).toMatchObject({ private: true, eventId: null, startAt: "2026-12-16T20:00:00.000Z", location: "Newsroom", updatedAt: rescheduled.updatedAt });
+      expect(await ok(reader, "event_plans_list", { from: "2026-12-16", to: "2026-12-16", private: true, leadId: users.writer.id })).toMatchObject({ total: 1, events: [{ planId: privatePlan.planId }] });
+      expect((await payload.find({ collection: "events", where: { title: { equals: "MCP private coverage event" } }, overrideAccess: true })).totalDocs).toBe(0);
+    } finally { await Promise.all([admin.close(), lead.close(), leadReporting.close(), other.close(), reader.close()]); }
   });
 
   it("isolates every legacy batch call in its own Payload transaction", async () => {
