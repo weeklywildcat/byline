@@ -107,7 +107,10 @@ describe("Account menu → Take the Byline tour", () => {
     const between = ordered.slice(ordered.indexOf("Take the Byline tour") + 1, ordered.indexOf("Sign out"));
     expect(between).toContain("—");
     await click(buttonNamed("Take the Byline tour"));
-    await act(tick);
-    expect(document.body.textContent).toContain("Welcome back, Maycie.");
+    // The welcome is lazy-loaded; wait for its actual render, not a fixed delay.
+    await vi.waitFor(async () => {
+      await act(tick);
+      expect(document.body.textContent).toContain("Welcome back, Maycie.");
+    }, { timeout: 3_000 });
   });
 });
