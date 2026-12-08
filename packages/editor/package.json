@@ -12,7 +12,8 @@
     "./fields": "./src/fields.ts",
     "./data-project": "./src/data-project.ts",
     "./canvas.css": "./src/canvas.css",
-    "./permissions": "./src/permissions.ts"
+    "./permissions": "./src/permissions.ts",
+    "./collab": "./src/collab/index.ts"
   },
   "scripts": {
     "test": "vitest run"
@@ -21,7 +22,9 @@
     "@byline/article-body": "0.1.0",
     "@byline/core": "0.1.0",
     "@byline/newsroom-ui": "0.1.0",
-    "@byline/ui": "0.1.0"
+    "@byline/ui": "0.1.0",
+    "@lexical/yjs": "0.50.0",
+    "yjs": "13.6.33"
   },
   "peerDependencies": {
     "@payloadcms/richtext-lexical": "3.92.1",

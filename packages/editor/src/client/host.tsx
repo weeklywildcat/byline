@@ -81,6 +81,31 @@ export type BylineEditorHost = {
    * "Insert quote") insert through the same Lexical command as the slash menu.
    */
   registerInserter?: (insert: StoryBlockInserter | null) => void;
+  /**
+   * Writing together (docs/collaborative-writing.md). When present, the
+   * canvas binds to a shared document instead of its stored value. The host
+   * owns the connection; the editor only binds to what it is given.
+   */
+  collaboration?: EditorCollaboration | null;
+};
+
+/** One editor mount's share of a collaborative document. */
+export type CollaborationHandle = {
+  doc: import("yjs").Doc;
+  provider: import("@lexical/yjs").Provider;
+  /** May the writer type now (connected, synced and allowed to write)? */
+  editable: () => boolean;
+  subscribe: (listener: () => void) => () => void;
+  /** This writer's cursor label (the server replaces it with the account's own). */
+  name: string;
+  color: string;
+  /** Called when the editor unmounts. */
+  close: () => void;
+};
+
+export type EditorCollaboration = {
+  /** Open a share for one editor mount (Payload remounts the editor after some saves). */
+  open: () => CollaborationHandle;
 };
 
 /** Inserts one Byline block with initial fields where the writer is; false when the editor is read-only. */

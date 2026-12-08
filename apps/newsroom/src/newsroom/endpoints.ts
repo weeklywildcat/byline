@@ -11,6 +11,7 @@ import { publicationSettings, savePublicationSettings, saveSiteRow, sectionImpac
 import { commandSearch } from "./command-search";
 import { changeCorrection, storyCorrections } from "./story-corrections";
 import { restoreStoryVersion, storyVersion, storyVersions } from "./story-history";
+import { collabSession, saveCollaborativeDraft, setCollaboration } from "../collab/session";
 import { storyReadiness } from "./story-readiness";
 import { setScheduledPublication, trashStory } from "./scheduled-publication";
 import { storyURLContext } from "./story-url";
@@ -610,6 +611,9 @@ export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/stories/:id/corrections", method: "post", handler: handle(async (ctx, req) => changeCorrection(ctx, idParam(req), null, await body(req))) },
   { path: "/byline/stories/:id/corrections/:correction", method: "patch", handler: handle(async (ctx, req) => changeCorrection(ctx, idParam(req), idParam(req, "correction"), await body(req))) },
   { path: "/byline/stories/:id/corrections/:correction", method: "delete", handler: handle(async (ctx, req) => changeCorrection(ctx, idParam(req), idParam(req, "correction"), await body(req), true)) },
+  { path: "/byline/stories/:id/collab", method: "get", handler: handle((ctx, req) => collabSession(ctx, idParam(req))) },
+  { path: "/byline/stories/:id/collab", method: "post", handler: handle(async (ctx, req) => setCollaboration(ctx, idParam(req), (await body<{ enabled?: unknown }>(req)).enabled === true)) },
+  { path: "/byline/stories/:id/collab/save", method: "post", handler: handle((ctx, req) => saveCollaborativeDraft(ctx, idParam(req))) },
   { path: "/byline/stories/:id/versions", method: "get", handler: handle((ctx, req) => storyVersions(ctx, idParam(req))) },
   { path: "/byline/stories/:id/versions/:version", method: "get", handler: handle((ctx, req) => storyVersion(ctx, idParam(req), idParam(req, "version"))) },
   { path: "/byline/stories/:id/restore-version", method: "post", handler: handle(async (ctx, req) => restoreStoryVersion(ctx, idParam(req), await body(req))) },

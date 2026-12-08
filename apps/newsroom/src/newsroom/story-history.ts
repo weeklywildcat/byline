@@ -1,4 +1,5 @@
 import { stableDigest } from "@byline/content";
+import { checkpointStory } from "../collab/document";
 import { APIError, commitTransaction, initTransaction, killTransaction, restoreVersionOperation, type TypeWithVersion } from "payload";
 import { atLeast, sameId } from "../access/user";
 import type { Story } from "../payload-types";
@@ -70,6 +71,8 @@ export async function restoreStoryVersion(ctx: ScreenContext, story: number, inp
   const payload = req.payload;
   const started = await initTransaction(req);
   try {
+    // A shared draft is saved first, so "the latest version" includes everything written together (and the restore retires it).
+    await checkpointStory(req, story);
     const version = await versionFor(ctx, story, Number(input.version));
     const history = await storyVersions(ctx, story);
     if (String(history.latest) !== String(input.expected)) throw new APIError("The story changed. Review the latest version and try again.", 409);

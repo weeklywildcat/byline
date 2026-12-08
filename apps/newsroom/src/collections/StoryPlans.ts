@@ -122,6 +122,8 @@ export const StoryPlans: CollectionConfig = {
     { name: "preset", type: "text", maxLength: 60, admin: { readOnly: true }, access: { update: systemOnly, create: systemOnly } },
     // When the configured Distribution was created (first publication): seeding happens once.
     { name: "distributionSeededAt", type: "date", admin: { readOnly: true }, access: { update: systemOnly, create: systemOnly } },
+    // Collaborative writing (docs/collaborative-writing.md): changed only through /api/byline/stories/:id/collab, which saves the shared draft before turning it off.
+    { name: "collaborative", type: "checkbox", defaultValue: false, admin: { readOnly: true }, access: { update: systemOnly, create: systemOnly } },
     {
       // "May publish live updates" (access/live-context.ts): this Story's live updates only. Editors control it.
       name: "livePublishers",
