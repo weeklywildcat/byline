@@ -12,6 +12,7 @@ import type {
 } from "./home-model";
 import type { HomeBootstrap } from "./newsroom-model";
 import type { StoryFetchers } from "../story/story-fetchers";
+import type { ActivityFetchers } from "../activity/activity-api";
 
 export type HomeFetchers = StoryFetchers & {
   getHome?: () => Promise<HomeBootstrap>;
@@ -23,6 +24,8 @@ export type HomeFetchers = StoryFetchers & {
   getDeployment?: () => Promise<HomeDeploymentStatus>;
   retryDeployment?: () => Promise<HomeDeploymentStatus>;
   getActivity?: () => Promise<HomeActivityPayload>;
+  /** Newsroom activity (docs/newsroom-activity.md). Without it Home has no Activity card. */
+  activity?: ActivityFetchers;
   updatePreset?: (type: string, changes: Record<string, unknown>) => Promise<HomePresetMutation>;
   resetPreset?: (type: string) => Promise<HomePresetMutation>;
 };

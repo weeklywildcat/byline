@@ -13,7 +13,8 @@ import { useDialogTarget } from "../workspace/dialog-target";
 import { APPOINTMENT_KIND_LABELS, MEDIA_TYPE_LABELS, labelFor } from "../workspace/reporting-model";
 import { appointmentTiming } from "../workspace/schedule-model";
 import { useWorkspace } from "../workspace/workspace-context";
-import { names, openTasks, sectionNames, workspaceActivityCopy } from "../workspace/workspace-model";
+import { names, openTasks, sectionNames } from "../workspace/workspace-model";
+import { ActivityList } from "../activity/ActivityList";
 import type { StoryAppointment, StoryWorkspace } from "../workspace/workspace-types";
 import { Angle, Checklist, ContextSection, MediaContext } from "./StoryContext";
 
@@ -184,15 +185,7 @@ export function StoryRecentActivity({ onOpenHistory, limit = 6 }: { onOpenHistor
   return (
     <ContextSection id="plan-recent-activity" title="Recent changes" level={3} action={onOpenHistory ? <Button type="button" variant="ghost" size="xs" onClick={onOpenHistory}>Full history<ArrowRight data-icon="inline-end" aria-hidden="true" /></Button> : null}>
       {items.length ? (
-        <ItemGroup className="gap-0" aria-label="Recent changes">
-          {items.map((item) => (
-            <Item key={item.id} size="xs" className="px-0">
-              <ItemMedia variant="icon" className="text-muted-foreground [&_svg]:size-3.5"><Check aria-hidden="true" /></ItemMedia>
-              <ItemContent><ItemTitle className="line-clamp-none font-normal">{workspaceActivityCopy(item)}</ItemTitle></ItemContent>
-              <ItemActions><time className="text-xs whitespace-nowrap text-muted-foreground" dateTime={item.occurredAt} title={exactDate(item.occurredAt, timezone)}>{relativeTime(item.occurredAt, timezone, now)}</time></ItemActions>
-            </Item>
-          ))}
-        </ItemGroup>
+        <ActivityList entries={items} timezone={timezone} now={now} here={{ kind: "story", id: data.story.id }} label="Recent changes" />
       ) : <p className="text-sm text-muted-foreground">Nothing yet.</p>}
     </ContextSection>
   );

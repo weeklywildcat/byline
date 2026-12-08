@@ -2,6 +2,7 @@ import type { CollectionConfig, Where } from "payload";
 import { inIds, storyScope } from "../access/story-context";
 import { editorsOnly, nobody, requestUser } from "../access/user";
 import { RUN_STATUSES } from "../domain/review";
+import { attributionFields } from "../activity/attribution";
 import { STORY_FORMAT_OPTIONS } from "../domain/vocabulary";
 
 /**
@@ -101,6 +102,8 @@ export const ReviewComments: CollectionConfig = {
     { name: "run", type: "relationship", relationTo: "review-runs", required: true, index: true },
     { name: "story", type: "relationship", relationTo: "stories", required: true, index: true },
     { name: "round", type: "number", required: true },
+    // In Byline or through a connected app (docs/newsroom-activity.md#attribution).
+    ...attributionFields(),
     { name: "stepId", type: "text", required: true },
     // The submitted version the quote comes from. Never re-anchored to later text.
     { name: "version", type: "text", required: true },

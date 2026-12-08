@@ -5,8 +5,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "@byline/newsroom-ui/ui/avat
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@byline/newsroom-ui/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@byline/newsroom-ui/ui/sidebar";
 import { cn } from "@byline/newsroom-ui/lib/utils";
-import { ChevronsUpDown, Compass, Keyboard, LogOut, NotebookPen, Plug, UserRound, Wrench } from "lucide-react";
+import { ChevronsUpDown, Compass, Keyboard, LogOut, NotebookPen, Plug, ShieldCheck, UserRound, UserX, Wrench } from "lucide-react";
 import { ShellLink } from "./navigation";
+import { initials } from "../person-name";
 import { useSignOut } from "./sign-out";
 import { useBylineShortcuts } from "./shortcuts";
 import { useOnboarding } from "../onboarding/OnboardingProvider";
@@ -14,13 +15,7 @@ import { tourAnchor } from "../onboarding/tour-targets";
 
 export type ShellUser = { name: string; subtitle: string; avatarUrl: string | null; profileHref?: string | null };
 
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return "?";
-  const first = words[0]![0] ?? "";
-  const last = words.length > 1 ? (words[words.length - 1]![0] ?? "") : "";
-  return (first + last).toLocaleUpperCase();
-}
+export { initials };
 
 function Identity({ user, compact = false }: { user: ShellUser; compact?: boolean }) {
   const avatar = (
@@ -51,9 +46,10 @@ function Identity({ user, compact = false }: { user: ShellUser; compact?: boolea
  */
 export function NavUser({ user, systemHref, logoutUrl, loginHref, compact = false }: { user: ShellUser; systemHref: string | null; logoutUrl: string; loginHref: string; compact?: boolean }) {
   const account = useNewsroomAccount();
+  const canManagePeople = account?.role === "editor" || account?.role === "administrator";
   const { admin } = useNewsroomRoutes();
   const { isMobile, state } = useSidebar();
-  const { signingOut, signOut } = useSignOut(logoutUrl, loginHref);
+  const { signingOut, signOut, signOutAndForget } = useSignOut(logoutUrl, loginHref);
   const { openHelp } = useBylineShortcuts();
   const { replayWelcome } = useOnboarding();
 
@@ -73,21 +69,23 @@ export function NavUser({ user, systemHref, logoutUrl, loginHref, compact = fals
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             {user.profileHref ? <DropdownMenuItem render={<ShellLink href={user.profileHref} />}><UserRound aria-hidden="true" />My profile</DropdownMenuItem> : null}
+            <DropdownMenuItem render={<ShellLink href={`${admin}/security`} />}><ShieldCheck aria-hidden="true" />Account security</DropdownMenuItem>
             <DropdownMenuItem render={<ShellLink href={`${admin}/connected-apps`} />}><Plug aria-hidden="true" />Connected apps</DropdownMenuItem>
             {/* Field Mode: the reporter's phone-first capture screen (its own shell, docs/field-mode.md). */}
             <DropdownMenuItem render={<ShellLink href={`${admin}/field`} />}><NotebookPen aria-hidden="true" />Field Mode</DropdownMenuItem>
             <DropdownMenuItem onClick={openHelp}><Keyboard aria-hidden="true" />Keyboard shortcuts<DropdownMenuShortcut>?</DropdownMenuShortcut></DropdownMenuItem>
             <DropdownMenuItem onClick={replayWelcome}><Compass aria-hidden="true" />Take the Byline tour</DropdownMenuItem>
             <DropdownMenuSeparator />
-            {systemHref ? (
+            {canManagePeople ? (
               <>
                 <DropdownMenuGroup>
                   <DropdownMenuItem render={<ShellLink href={`${admin}/site`} />}>Site</DropdownMenuItem>
-                  <DropdownMenuItem render={<ShellLink href={systemHref} />}><Wrench aria-hidden="true" />System administration</DropdownMenuItem>
+                  {systemHref ? <DropdownMenuItem render={<ShellLink href={systemHref} />}><Wrench aria-hidden="true" />System administration</DropdownMenuItem> : null}
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
               </>
             ) : null}
+            <DropdownMenuItem onClick={signOutAndForget} disabled={signingOut}><UserX aria-hidden="true" />Sign out and forget this account</DropdownMenuItem>
             <DropdownMenuItem onClick={signOut} disabled={signingOut}><LogOut aria-hidden="true" />{signingOut ? "Signing out…" : "Sign out"}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

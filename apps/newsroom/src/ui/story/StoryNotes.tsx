@@ -14,6 +14,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { StoryNotes as Notes } from "../../newsroom/story-notes";
 import { getJson, patchJson, postJson } from "./api";
+import { CommentAttribution } from "../activity/CommentAttribution";
 import { formatDay, SectionHeading } from "./parts";
 import type { StoryScreenContext } from "./StoryScreen";
 
@@ -111,13 +112,13 @@ function NoteThread({ context, note, path, refresh }: { context: StoryScreenCont
   return <Collapsible>
     <Item variant="outline" size="sm">
       <ItemContent className="min-w-0">
-        <ItemTitle>{note.author.name} <time dateTime={note.createdAt} className="text-xs font-normal text-muted-foreground">{formatDay(note.createdAt, context.timeZone)}</time></ItemTitle>
+        <ItemTitle><CommentAttribution author={note.author} via={note.via} /> {note.author.name} <time dateTime={note.createdAt} className="text-xs font-normal text-muted-foreground">{formatDay(note.createdAt, context.timeZone)}</time></ItemTitle>
         <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{note.text}</p>
         <CollapsibleTrigger render={<Button type="button" size="xs" variant="ghost" className="w-fit" />}>{note.replies.length ? `Replies (${note.replies.length})` : "Open thread"}</CollapsibleTrigger>
       </ItemContent>
       <CollapsibleContent className="w-full border-t pt-2">
         <div className="grid gap-2">{note.replies.map((entry, i) => <div key={entry.id ?? i} className="border-l-2 pl-2">
-          <p className="text-xs text-muted-foreground">{entry.author.name} · {formatDay(entry.at, context.timeZone)}</p>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><CommentAttribution author={entry.author} via={entry.via} />{entry.author.name} · {formatDay(entry.at, context.timeZone)}</p>
           <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{entry.text}</p>
         </div>)}</div>
         {!note.resolved ? <InlineForm label="Reply to note" className="mt-2 grid gap-2" onSubmit={() => { if (!busy && reply.trim()) void save({ text: reply }); }}>

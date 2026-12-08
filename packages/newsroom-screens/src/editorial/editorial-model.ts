@@ -416,7 +416,7 @@ export type CorrectionRecord = {
 
 export type CorrectionInput = Pick<CorrectionRecord, "type" | "date" | "publicText"> & { expectedUpdatedAt?: string };
 
-export type { EditorialActivityActor, EditorialActivityPayload, EditorialActivityRecord, EditorialActivityStory } from "./activity-model";
+export type { EditorialActivityPayload } from "./activity-model";
 
 export function correctionTypeLabel(type: CorrectionType): string {
   if (type === "editor-note" || type === "editors-note") return "Editor's note";

@@ -1,7 +1,6 @@
 import { WEEK_STARTS_ON } from "@byline/newsroom-ui/lib/week";
 import type { CollectionHref } from "../collections/collection-model";
 import type { EditorialTask, ContributorEntry } from "../editorial/editorial-model";
-import type { EditorialActivityRecord } from "../editorial/activity-model";
 import type { PlanningPerson, PlanningStory } from "../planning/planning-model";
 import { schedulingNeed, upcomingConfirmed } from "../workspace/schedule-model";
 import type { HomeAppointment, MediaAssignmentStatus, MediaAssignmentType, ResourcePurpose } from "../workspace/workspace-types";
@@ -41,11 +40,10 @@ export type HomeBootstrap = {
   visualWork: HomeVisualWork[];
   /** The signed-in user's open appointments. Windows carry no instant; Home never invents one. */
   appointments: HomeAppointment[];
-  activity: EditorialActivityRecord[];
   /** Editors only, on hosts with an assignments read model. */
   newsroom?: HomeNewsroomDesk | null;
-  errors: Partial<Record<"stories" | "tasks" | "visualWork" | "appointments" | "activity" | "newsroom", string>>;
-  limits: { stories: number; tasks: number; visualWork: number; appointments: number; activity: number };
+  errors: Partial<Record<"stories" | "tasks" | "visualWork" | "appointments" | "newsroom", string>>;
+  limits: { stories: number; tasks: number; visualWork: number; appointments: number };
 };
 
 export const mediaTypeLabels: Record<MediaAssignmentType, string> = { photo: "Photo", gallery: "Gallery", graphic: "Graphic", video: "Video", audio: "Audio", other: "Visual" };
@@ -366,13 +364,3 @@ export function myWork(data: HomeBootstrap, now = new Date(), collectionHref?: C
   );
 }
 
-export function activityCopy(item: EditorialActivityRecord): string {
-  const actor = item.actor?.name;
-  const context = item.context || {};
-  if (item.action === "task_completed" && context.taskTitle) return `${actor || "Someone"} completed “${context.taskTitle}”`;
-  if (item.action === "workflow_changed" && context.to) {
-    const labels: Record<string, string> = { pitch: "Pitch", assigned: "Assigned", reporting: "Reporting", writing: "Writing", editing: "Editing", ready: "Ready for Review", "on-hold": "On Hold", dropped: "Dropped" };
-    return `${actor || "Someone"} moved the story to ${labels[String(context.to)] || "another stage"}`;
-  }
-  return actor ? `${actor} · ${item.summary}` : item.summary;
-}

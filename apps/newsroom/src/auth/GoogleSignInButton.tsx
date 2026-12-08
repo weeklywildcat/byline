@@ -3,6 +3,7 @@
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 import { buttonVariants } from "@byline/newsroom-ui/ui/button";
+import { cn } from "@byline/newsroom-ui/lib/utils";
 
 export type GoogleSignIn = {
   clientId: string;
@@ -25,11 +26,13 @@ type GoogleIdentityServices = {
     type: "standard";
     size: "large";
     text: "continue_with";
+    theme?: "outline" | "filled_black";
     width: number;
   }): void;
 };
 
-export function GoogleSignInButton({ google, onFailure }: { google: GoogleSignIn; onFailure(): void }) {
+/** The official button; `onSuccess` runs once the newsroom has accepted the credential and made a session. */
+export function GoogleSignInButton({ google, onSuccess, onFailure }: { google: GoogleSignIn; onSuccess(returnTo: string): void; onFailure(): void }) {
   const host = useRef<HTMLDivElement>(null);
   const [scriptReady, setScriptReady] = useState(false);
 
@@ -64,7 +67,7 @@ export function GoogleSignInButton({ google, onFailure }: { google: GoogleSignIn
             });
             if (login.ok) {
               const { returnTo } = await login.json();
-              window.location.assign(returnTo);
+              onSuccess(returnTo);
               return;
             }
           } catch {
@@ -80,7 +83,8 @@ export function GoogleSignInButton({ google, onFailure }: { google: GoogleSignIn
         if (!width || width === renderedWidth) return;
         renderedWidth = width;
         container.replaceChildren();
-        gis.renderButton(container, { type: "standard", size: "large", text: "continue_with", width });
+        const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        gis.renderButton(container, { type: "standard", size: "large", text: "continue_with", theme: dark ? "filled_black" : "outline", width });
       }
       render();
       resize = new ResizeObserver(render);
@@ -94,15 +98,18 @@ export function GoogleSignInButton({ google, onFailure }: { google: GoogleSignIn
       resize?.disconnect();
       element.replaceChildren();
     };
-  }, [google, onFailure, scriptReady]);
+  }, [google, onSuccess, onFailure, scriptReady]);
 
   return <>
     <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onReady={() => setScriptReady(true)} />
-    <div ref={host} className="byline-google-button" />
-    <GoogleRedirectLink href={google.href} />
+    <div className="byline-google">
+      <div ref={host} className="byline-google-button" />
+      <GoogleRedirectLink href={google.href} />
+    </div>
   </>;
 }
 
+/** Google's OAuth redirect: the fallback whenever its own button cannot load or sign in. */
 export function GoogleRedirectLink({ href }: { href: string }) {
-  return <a href={href} className={buttonVariants({ size: "lg" })}>Continue with Google</a>;
+  return <a href={href} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "byline-login-action")}>Continue with Google</a>;
 }

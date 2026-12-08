@@ -1,12 +1,13 @@
 import type { PostgresAdapter } from "@payloadcms/db-postgres";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { APIError } from "payload";
+import type { ApplicationIdentity } from "../activity/attribution";
 import { inTransaction } from "../db/locks";
 import type { ScreenContext } from "../newsroom/screen-models";
 import { digest, MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE, MCP_POLLS_SCOPE, MCP_POLL_RESULTS_SCOPE, type AdvancedScope } from "./config";
 import { mcpGrants, mcpOperations } from "./db";
 
-export type McpAccess = { role?: ScreenContext["user"]["role"]; write: boolean; grantId: string; accessHash: string; publishEnabled?: boolean; reportingEnabled?: boolean; manageEnabled?: boolean; pollsEnabled?: boolean; pollResultsEnabled?: boolean };
+export type McpAccess = { role?: ScreenContext["user"]["role"]; write: boolean; application?: ApplicationIdentity; grantId: string; accessHash: string; publishEnabled?: boolean; reportingEnabled?: boolean; manageEnabled?: boolean; pollsEnabled?: boolean; pollResultsEnabled?: boolean };
 
 const scopeFlag = {
   [MCP_PUBLISH_SCOPE]: "publishEnabled", [MCP_REPORTING_SCOPE]: "reportingEnabled",

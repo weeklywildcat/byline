@@ -1,6 +1,7 @@
 import type { CollectionConfig } from "payload";
 import { inIds, storyScope } from "../access/story-context";
 import { nobody } from "../access/user";
+import { attributionFields } from "../activity/attribution";
 
 export const StoryNotes: CollectionConfig = {
   slug: "story-notes",
@@ -21,7 +22,10 @@ export const StoryNotes: CollectionConfig = {
     { name: "replies", type: "array", maxRows: 100, fields: [
       { name: "author", type: "relationship", relationTo: "users" },
       { name: "text", type: "textarea", required: true, maxLength: 4000 },
-      { name: "at", type: "date", required: true }
-    ] }
+      { name: "at", type: "date", required: true },
+      ...attributionFields()
+    ] },
+    // In Byline or through a connected app (docs/newsroom-activity.md#attribution).
+    ...attributionFields()
   ]
 };

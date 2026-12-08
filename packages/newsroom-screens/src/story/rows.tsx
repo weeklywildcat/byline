@@ -8,8 +8,7 @@ import { Button } from "@byline/newsroom-ui/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@byline/newsroom-ui/ui/item";
 import { Skeleton } from "@byline/newsroom-ui/ui/skeleton";
 import type { ContributorEntry, EditorialTask } from "../editorial/editorial-model";
-import type { EditorialActivityRecord } from "../editorial/activity-model";
-import { activityCopy, dateLabel, dayDistance, exactDate, relativeTime } from "../home/newsroom-model";
+import { dateLabel, dayDistance, exactDate } from "../home/newsroom-model";
 import { decodeEntities } from "@byline/newsroom-ui/lib/text";
 import { StoryHoverCard } from "./StoryHoverCard";
 import { TaskQuickFields, type TaskQuickUpdate } from "./TaskQuickFields";
@@ -42,10 +41,3 @@ export function TaskRow({ task, storyTitle, compact, dense = false, timezone, on
   </Item>;
 }
 
-export function ActivityRow({ item, compact, dense = false, timezone, now, onOpen }: { item: EditorialActivityRecord; compact?: boolean; dense?: boolean; timezone: string; now: Date; onOpen?: () => void }) {
-  const row = <Row size="xs" onOpen={onOpen} className={dense ? denseRowClassName : undefined}>
-    <ItemContent className={dense ? "min-w-0 gap-0.5" : undefined}><ItemTitle className={dense ? "block w-full line-clamp-2 font-normal leading-5" : "line-clamp-none font-normal"}>{activityCopy(item)}</ItemTitle>{item.story?.title && !compact ? <ItemDescription className={dense ? "line-clamp-1 text-xs leading-4" : undefined} title={decodeEntities(item.story.title)}>{decodeEntities(item.story.title)}</ItemDescription> : null}</ItemContent>
-    <ItemActions><time className="text-xs whitespace-nowrap text-muted-foreground" dateTime={item.occurredAt} title={exactDate(item.occurredAt, timezone)}>{relativeTime(item.occurredAt, timezone, now)}</time></ItemActions>
-  </Row>;
-  return item.story?.id && item.story.title && !compact ? <StoryHoverCard storyId={item.story.id} title={item.story.title}>{row}</StoryHoverCard> : row;
-}
