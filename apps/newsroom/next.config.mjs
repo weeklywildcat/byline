@@ -31,7 +31,7 @@ function newsroomDistDir() {
 const nextConfig = {
   distDir: newsroomDistDir(),
   // The design system and the shared article packages ship TypeScript source.
-  transpilePackages: ["@byline/newsroom-ui", "@byline/newsroom-screens", "@byline/admin-runtime", "@byline/core", "@byline/article-body", "@byline/content", "@byline/editor", "@byline/story-presentations", "@byline/ui", "@byline/theme-weekly-wildcat", "@byline/theme-contract"],
+  transpilePackages: ["@byline/newsroom-ui", "@byline/newsroom-screens", "@byline/admin-runtime", "@byline/core", "@byline/article-body", "@byline/content", "@byline/editor", "@byline/story-presentations", "@byline/ui", "@byline/theme-weekly-wildcat", "@byline/theme-contract", "@byline/site", "@byline/site-contract"],
   poweredByHeader: false,
   // Only the CI image build opts out. The release gate independently requires
   // next typegen + tsc on the complete newsroom project before promotion.
