@@ -75,6 +75,7 @@
     "@xyflow/react": "12.12.1",
     "driver.js": "1.14.0",
     "drizzle-orm": "0.45.2",
+    "file-type": "21.3.4",
     "google-auth-library": "11.3.3",
     "graphql": "16.14.2",
     "libheif-js": "1.23.5",
