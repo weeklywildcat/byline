@@ -7,6 +7,7 @@ const postcss = require("postcss");
 const tailwind = require("@tailwindcss/postcss");
 const nesting = require("postcss-nesting");
 const scope = require("@byline/newsroom-ui/postcss-scope");
+const adaptTouchLayout = require("./input-layout.cjs");
 
 // Payload pins the admin's root font size to 13px. Nova is sized in rem against
 // the browser's 16px, as in the WordPress admin, so Byline compiles its rem
@@ -27,6 +28,7 @@ module.exports = () => ({
     const file = root.source?.input.file ?? "";
     if (!BYLINE_STYLESHEET.test(file)) return;
     const compiled = await postcss([tailwind(), nesting(), scope, fixedRem]).process(root.toString(), { from: file });
+    adaptTouchLayout(compiled.root);
     root.removeAll();
     root.append(compiled.root.nodes);
     // Keep Tailwind's file/dir dependencies so dev rebuilds when a component changes.

@@ -8,6 +8,7 @@ import { Checkbox } from "@byline/newsroom-ui/ui/checkbox";
 import { Input } from "@byline/newsroom-ui/ui/input";
 import { Label } from "@byline/newsroom-ui/ui/label";
 import { Spinner } from "@byline/newsroom-ui/ui/spinner";
+import { isTouchLayout } from "@byline/newsroom-ui/lib/input-layout";
 import { trackVisualViewport } from "@byline/newsroom-ui/lib/visual-viewport";
 import { ChevronDown, KeyRound, Mail, ShieldCheck } from "lucide-react";
 import { GoogleRedirectLink, GoogleSignInButton, type GoogleSignIn } from "./GoogleSignInButton";
@@ -47,9 +48,6 @@ const OPTION_LABELS: Record<Method, string> = {
   "saved-password": "Use saved password",
 };
 const OPTION_ICONS = { password: Mail, google: null, passkey: ShieldCheck, "saved-password": KeyRound } as const;
-
-// A touch device would raise its software keyboard the moment a field is focused.
-const touchDevice = () => typeof window.matchMedia === "function" && window.matchMedia("(any-pointer: coarse)").matches;
 
 export function LoginForm({ google, googleFailed, showPasswordByDefault = false, endpoint, meUrl, returnTo, forgotHref, passkeyBase, dbscBase }: Props) {
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
@@ -115,7 +113,8 @@ export function LoginForm({ google, googleFailed, showPasswordByDefault = false,
     setSelected(method);
     setShowOthers(false);
     setError("");
-    if (method === "password" && !touchDevice()) requestAnimationFrame(() => email.current?.focus());
+    // A touch layout would raise its software keyboard the moment a field is focused.
+    if (method === "password" && !isTouchLayout()) requestAnimationFrame(() => email.current?.focus());
   }
 
   async function complete(method: Method) {

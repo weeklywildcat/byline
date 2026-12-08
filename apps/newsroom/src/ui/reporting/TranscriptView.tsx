@@ -3,7 +3,7 @@
 import { InlineForm } from "@byline/newsroom-ui/components/inline-form";
 import { InlineAlert } from "@byline/newsroom-ui/components/inline-alert";
 import { StatusBadge } from "@byline/newsroom-ui/components/status-badge";
-import { useAnyCoarsePointer, useElementWidth } from "@byline/newsroom-ui/lib/hooks";
+import { useTouchLayout, useElementWidth } from "@byline/newsroom-ui/lib/hooks";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@byline/newsroom-ui/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle } from "@byline/newsroom-ui/ui/alert-dialog";
 import { Badge } from "@byline/newsroom-ui/ui/badge";
@@ -444,7 +444,7 @@ const machineKeyOf = (key: string | undefined) => (key && /^SPEAKER_\d{2,3}$/.te
 /** A speaker is edited where it is shown: this passage, or everywhere. */
 function SpeakerEditor({ segment, diarized, profiles, sourceName, canEdit, transcriptId, api, updatedAt, refresh }: { segment: TranscriptSegment; diarized: boolean; profiles: SpeakerProfile[]; sourceName: string | null; canEdit: boolean; transcriptId: number; api: string; updatedAt: string; refresh: () => Promise<unknown> }) {
   const [open, setOpen] = useState(false);
-  const touch = useAnyCoarsePointer();
+  const touch = useTouchLayout();
   const [name, setName] = useState(givenName(segment));
   useEffect(() => { if (open) setName(givenName(segment)); }, [open, segment]);
   const shown = speakerLabel(segment);

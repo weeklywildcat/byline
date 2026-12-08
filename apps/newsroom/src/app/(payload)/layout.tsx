@@ -3,9 +3,12 @@ import config from "@payload-config";
 import "@payloadcms/next/css";
 import { handleServerFunctions, RootLayout } from "@payloadcms/next/layouts";
 import type { Viewport } from "next";
+import { headers } from "next/headers";
 import type { ServerFunctionClient } from "payload";
 import type React from "react";
 import { importMap } from "./admin/importMap.js";
+import { isChromebook } from "../../auth/chromebook";
+import { ChromebookInputLayout } from "../../ui/ChromebookInputLayout";
 import { RememberSignIn } from "../../ui/RememberSignIn";
 import { WEB_APP_BACKGROUND } from "../../newsroom/web-app-manifest";
 import "../../ui/newsroom.css";
@@ -18,9 +21,10 @@ const serverFunction: ServerFunctionClient = async function (args) {
   return handleServerFunctions({ ...args, config, importMap });
 };
 
-export default function Layout({ children }: { children: React.ReactNode }) {
+export default async function Layout({ children }: { children: React.ReactNode }) {
   return (
     <RootLayout config={config} importMap={importMap} serverFunction={serverFunction}>
+      {isChromebook(await headers()) ? <ChromebookInputLayout /> : null}
       <RememberSignIn />
       {children}
     </RootLayout>

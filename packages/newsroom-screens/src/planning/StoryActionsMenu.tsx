@@ -3,7 +3,7 @@ import { Button, buttonVariants } from "@byline/newsroom-ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@byline/newsroom-ui/ui/dropdown-menu";
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuLabel, ContextMenuRadioGroup, ContextMenuRadioItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger, ContextMenuTrigger } from "@byline/newsroom-ui/ui/context-menu";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "@byline/newsroom-ui/ui/drawer";
-import { useAnyCoarsePointer } from "@byline/newsroom-ui/lib/hooks";
+import { useTouchLayout } from "@byline/newsroom-ui/lib/hooks";
 import { cn } from "@byline/newsroom-ui/lib/utils";
 import { useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
 import { movableWorkflowStatuses, type PlanningStory, type PlanningWorkflowStatus } from "../planning/planning-model";
@@ -74,7 +74,7 @@ export function StoryActionsMenu({ story, statuses, canMove, disabled, onMove, w
   const movable = canMoveFromMenu(story, canMove);
   const stages = movableWorkflowStatuses(statuses);
   const destinations = destinationActions(story, workspaceUrl);
-  const touch = useAnyCoarsePointer();
+  const touch = useTouchLayout();
   const [open, setOpen] = useState(false);
   const trigger = <Button type="button" variant="ghost" size={size} className={cn("shrink-0", className)} disabled={disabled} aria-label={`Actions for ${title}`} data-story-actions={story.id} />;
   const triggerIcon = <MoreHorizontal aria-hidden="true" />;
