@@ -212,8 +212,13 @@ left half with the existing Weekly Wildcat logo above them, and a large
 inset 12–16px with rounded corners. The split applies to landscape screens at
 least 900px wide; portrait tablets and phones get a single column, and the
 photograph is not drawn or requested there (a `<picture>` source gated on the
-same media query). The photograph is optional: without one the panel is neutral
-and nothing else changes. `src/auth/unsplash.ts` keeps its server-side pool,
+same media query). The first request uses a credited high-resolution fallback
+while the rotating pool refreshes after the response. Rate limits, errors and
+unusable photo batches retain the last successful pool (or the fallback).
+Without an Unsplash access key the fallback still displays; the key only
+enables rotation. Set `BYLINE_LOGIN_PHOTOS=off` to opt out of Unsplash entirely.
+If the CDN image itself cannot load, the panel remains neutral and sign-in
+still works. `src/auth/unsplash.ts` owns the pool,
 validation, referral parameters and attribution (shown bottom right). High-resolution
 responsive sources account for the cover crop and device pixel ratio, bounded by
 the original photo dimensions and a 5120-pixel maximum width. The page
