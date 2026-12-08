@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import { request } from "node:https";
-import { BlockList, isIP } from "node:net";
+import { request, type RequestOptions } from "node:https";
+import { BlockList, isIP, type TcpNetConnectOpts } from "node:net";
 import { checkServerIdentity } from "node:tls";
 import { secretMatches } from "./config";
 
@@ -53,9 +53,10 @@ export function signedHeaders(id: string, subscriptionId: string, body: string, 
   };
 }
 
-export type WebhookSender = (url: string, headers: Record<string, string>, body: string) => Promise<{ status: number; body: string }>;
+type WebhookOptions = { readBody?: boolean; beforeSend?: () => Promise<boolean> };
+export type WebhookSender = (url: string, headers: Record<string, string>, body: string, options?: WebhookOptions) => Promise<{ status: number; body: string }>;
 
-export const sendWebhook: WebhookSender = async (value, headers, body) => {
+export const sendWebhook: WebhookSender = async (value, headers, body, options) => {
   const target = callbackUrl(value);
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   // Resolve on EVERY connection, refuse mixed public/private results, then pin
@@ -66,14 +67,32 @@ export const sendWebhook: WebhookSender = async (value, headers, body) => {
     lookup(target.hostname, { all: true }).then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
   });
   if (!addresses.length || addresses.some(({ address }) => !publicAddress(address))) throw new Error("Unsafe callback address");
-  const { address } = addresses[0]!;
   return new Promise((resolve, reject) => {
-    const req = request({
-      hostname: address, port: 443, servername: target.hostname, rejectUnauthorized: true,
+    const requestOptions: RequestOptions & Pick<TcpNetConnectOpts, "autoSelectFamily" | "autoSelectFamilyAttemptTimeout"> = {
+      // Let Node try the vetted TCP addresses within the single deadline. No
+      // DNS re-resolution, and no application-level retry after a POST.
+      hostname: target.hostname, port: 443, servername: target.hostname, rejectUnauthorized: true,
+      autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 250,
+      lookup: (_hostname, lookupOptions, callback) => {
+        if (lookupOptions.all) callback(null, addresses);
+        else {
+          const first = addresses[0]!;
+          callback(null, first.address, first.family);
+        }
+      },
       checkServerIdentity: (_, certificate) => checkServerIdentity(target.hostname, certificate),
       path: target.pathname + target.search, method: "POST", agent: false, signal,
       headers: { ...headers, Host: target.host, "Content-Length": Buffer.byteLength(body) }
-    }, (res) => {
+    };
+    const req = request(requestOptions, (res) => {
+      res.on("error", reject);
+      // Only a successful verification needs a body. Delivery acknowledgement
+      // is status-only, including large HTML error pages such as 410 Gone.
+      if (!options?.readBody || (res.statusCode ?? 0) < 200 || (res.statusCode ?? 0) >= 300) {
+        resolve({ status: res.statusCode ?? 0, body: "" });
+        res.destroy();
+        return;
+      }
       let size = 0;
       const chunks: Buffer[] = [];
       res.on("data", (chunk: Buffer) => {
@@ -81,18 +100,29 @@ export const sendWebhook: WebhookSender = async (value, headers, body) => {
         if (size > 4096) res.destroy(new Error("Callback response too large"));
         else chunks.push(chunk);
       });
-      res.on("error", reject);
       res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));
     });
     req.on("error", reject);
-    req.end(body);
+    req.on("socket", (socket) => {
+      socket.once("secureConnect", async () => {
+        try {
+          if (options?.beforeSend && !await options.beforeSend()) {
+            req.destroy(new Error("Callback no longer authorized"));
+            return;
+          }
+          if (!req.destroyed && !signal.aborted) req.end(body);
+        } catch (error) {
+          req.destroy(error instanceof Error ? error : new Error("Callback authorization failed"));
+        }
+      });
+    });
   });
 };
 
 export async function verifyCallback(url: string, secret: string, id: string, send: WebhookSender = sendWebhook) {
   const challenge = randomBytes(32).toString("base64url");
   const body = JSON.stringify({ type: "verification", challenge });
-  const response = await send(url, signedHeaders("verify_" + randomBytes(24).toString("hex"), id, body, [secret]), body);
+  const response = await send(url, signedHeaders("verify_" + randomBytes(24).toString("hex"), id, body, [secret]), body, { readBody: true });
   if (response.status < 200 || response.status >= 300) return false;
   try {
     const echoed = JSON.parse(response.body)?.challenge;
