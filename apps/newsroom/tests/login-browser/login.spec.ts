@@ -774,13 +774,17 @@ test.describe("Login layout", () => {
         const requests: string[] = [];
         page.on("request", request => { if (new URL(request.url()).hostname === "images.unsplash.com") requests.push(request.url()); });
         await photo(page);
-        // Give the photo pool time to fill, so a leaked request would show.
-        for (let attempt = 0; attempt < 3; attempt++) {
-          await page.setViewportSize(size);
+        await page.setViewportSize(size);
+        // The photo pool fills on first use: reload until the page offers a photograph, so a leaked request would show.
+        await expect(async () => {
           await page.goto("/admin/login");
-          await ready(page);
-          await page.waitForTimeout(500);
-        }
+          await expect(panel(page).locator("picture source")).toBeAttached({ timeout: 500 });
+        }).toPass({ timeout: 20_000 });
+        await ready(page);
+        // The browser has chosen its image by the time the <img> is complete; here it must be the blank placeholder.
+        const image = panel(page).locator("picture img");
+        await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete)).toBe(true);
+        expect(await image.evaluate((element: HTMLImageElement) => element.currentSrc)).toMatch(/^data:/);
         await expect(panel(page)).toBeHidden();
         await expect(page.getByRole("link", { name: "Unsplash" })).toBeHidden();
         expect(requests).toEqual([]);
@@ -814,6 +818,8 @@ test.describe("Login layout", () => {
   });
 
   test("uses comfortable touch-sized controls", async ({ page }) => {
+    // Measure settled controls, not ones mid-fade.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/admin/login");
     await usePassword(page);

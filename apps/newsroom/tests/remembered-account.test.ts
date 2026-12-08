@@ -91,6 +91,16 @@ describe("remembering an account", () => {
     expect(window.localStorage.getItem(REMEMBER_PREFERENCE_KEY)).toBeNull();
   });
 
+  it("follows the stored preference when another tab changes it", () => {
+    setRememberingEnabled(false);
+    expect(rememberingEnabled()).toBe(false);
+    // Another tab turns remembering back on, then off again.
+    window.localStorage.removeItem(REMEMBER_PREFERENCE_KEY);
+    expect(rememberingEnabled()).toBe(true);
+    window.localStorage.setItem(REMEMBER_PREFERENCE_KEY, "off");
+    expect(rememberingEnabled()).toBe(false);
+  });
+
   it("forgets on request", () => {
     rememberAccount({ name: "Gibson", email: "gibson@weeklywildcat.com" }, "password");
     forgetAccount();
@@ -137,6 +147,23 @@ describe("recording a sign-in", () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
     await expect(recordSignIn("/api/users/me", "google")).resolves.toBeUndefined();
     expect(window.localStorage.getItem(REMEMBERED_KEY)).toBe(before);
+  });
+
+  it("does not bring back an account forgotten while the session was being read", async () => {
+    let release!: () => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(resolve => {
+      release = () => resolve({ ok: true, json: async () => ({ user: { name: "Gibson Bell", email: "gibson@weeklywildcat.com" } }) });
+    })));
+    const pending = recordSignIn("/api/users/me", "google");
+    // "Sign out and forget this account", here or in another tab, before the response arrives.
+    forgetAccount();
+    release();
+    await pending;
+    expect(window.localStorage.getItem(REMEMBERED_KEY)).toBeNull();
+    // A sign-in that starts afterwards is remembered as usual.
+    me({ user: { name: "Gibson Bell", email: "gibson@weeklywildcat.com" } });
+    await recordSignIn("/api/users/me", "google");
+    expect(readRemembered()?.email).toBe("gibson@weeklywildcat.com");
   });
 
   it("does not even ask when remembering is off", async () => {
