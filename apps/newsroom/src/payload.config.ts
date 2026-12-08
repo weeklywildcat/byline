@@ -19,6 +19,9 @@ import sharp from "sharp";
 import { WEB_APP_ICON_BASE, WEB_APP_MANIFEST_PATH } from "./newsroom/web-app-manifest";
 import { atLeast, newsroomUser } from "./access/user";
 import { googleEndpoints } from "./auth/google-endpoints";
+import { addModernAuthTables } from "./auth/modern-db";
+import { passkeyEndpoints } from "./auth/passkey-endpoints";
+import { dbscEndpoints } from "./auth/dbsc-endpoints";
 import { AnalyticsIntegration } from "./globals/AnalyticsIntegration";
 import { analyticsEndpoints } from "./analytics/endpoints";
 import { Media, MEDIA_UPLOAD_MAX_BYTES } from "./collections/Media";
@@ -172,11 +175,11 @@ export default buildConfig({
     migrationDir: path.resolve(dirname, "migrations"),
     // The WordPress import keeps existing IDs; `dropClientIds` stops anyone else choosing one.
     allowIDOnCreate: true,
-    beforeSchemaInit: [addPublicationStateTable, addPresenceSessionsTable, addPollTables, addMcpTables]
+    beforeSchemaInit: [addPublicationStateTable, addPresenceSessionsTable, addPollTables, addMcpTables, addModernAuthTables]
   }),
   graphQL: { disable: true },
   // The newsroom screens' API (/api/byline/...); every handler re-checks the account.
-  endpoints: [...donationWaitlistEndpoints, ...newsroomEndpoints, ...reportingEndpoints, ...fieldEndpoints, ...frontPageEndpoints, ...distributionEndpoints, ...dataEndpoints, ...pollEndpoints, ...googleEndpoints, ...analyticsEndpoints],
+  endpoints: [...donationWaitlistEndpoints, ...newsroomEndpoints, ...reportingEndpoints, ...fieldEndpoints, ...frontPageEndpoints, ...distributionEndpoints, ...dataEndpoints, ...pollEndpoints, ...googleEndpoints, ...passkeyEndpoints, ...dbscEndpoints, ...analyticsEndpoints],
   admin: {
     user: Users.slug,
     // Payload's default asks gravatar.com for every signed-in staff member's picture, which sends a hash of their
@@ -234,6 +237,7 @@ export default buildConfig({
         // public links are the separate /polls routes, without the admin.
         polls: { Component: "/components/BylinePolls#BylinePolls", path: POLLS_PATH, exact: true, meta: { title: "Polls" } },
         reviewWorkflows: { Component: "/components/BylineWorkflows#BylineWorkflows", path: REVIEW_WORKFLOWS_PATH, exact: true, meta: { title: "Review workflows" } },
+        security: { Component: "/components/BylineSecurity#BylineSecurity", path: "/security", exact: true, meta: { title: "Account security" } },
         connectedApps: { Component: "/components/BylineConnectedApps#BylineConnectedApps", path: "/connected-apps", exact: true, meta: { title: "Connected apps" } },
         profile: { Component: "/components/BylineProfile#BylineProfile", path: "/profile", exact: true, meta: { title: "My profile" } },
         contentHealth: { Component: "/components/BylineContentHealth#BylineContentHealth", path: "/content-health", exact: true, meta: { title: "Content Health" } },
