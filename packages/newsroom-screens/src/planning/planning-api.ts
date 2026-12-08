@@ -238,7 +238,7 @@ export function parsePlanningFilterParams(params: URLSearchParams): PlanningFilt
  * name `coverage=`). Home, the sidebar and shared links open Stories this way.
  */
 export function storiesRouteFilters(params: URLSearchParams): PlanningFilters {
-  const filters = parsePlanningFilterParams(params);
+  const filters = { ...parsePlanningFilterParams(params), starred: params.get("starred") === "1" };
   if (filters.collectionId) return filters;
   const collection = Number(params.get("collection") ?? params.get("coverage"));
   return Number.isSafeInteger(collection) && collection > 0 ? { ...filters, collectionId: collection } : filters;

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlarmClock, Bookmark, BookmarkCheck, CalendarClock, ChevronDown, ImageOff, LayoutList, Plus, Settings2, UserRound, UserX, type LucideIcon } from "lucide-react";
+import { AlarmClock, Bookmark, BookmarkCheck, CalendarClock, ChevronDown, ImageOff, LayoutList, Plus, Settings2, Star, UserRound, UserX, type LucideIcon } from "lucide-react";
 import { hasPicture, PeopleAvatars } from "@byline/newsroom-ui/components/people-avatars";
 import { useNow } from "@byline/newsroom-ui/lib/hooks";
 import { cn } from "@byline/newsroom-ui/lib/utils";
@@ -14,19 +14,20 @@ import {
   SidebarMenuSkeleton
 } from "@byline/newsroom-ui/ui/sidebar";
 import { activeStory } from "../home/newsroom-model";
+import { useStoryStars } from "../story/story-stars";
 import { WorkflowBadge } from "../story/story-parts";
-import { boardWorkflowStatuses, filterPlanningStories, mergePeople, type PlanningFilters, type PlanningPerson, type PlanningStory, type PlanningWorkflowStatus } from "./planning-model";
+import { boardWorkflowStatuses, filterPlanningStories, hideFinishedPublished, mergePeople, type PlanningFilters, type PlanningPerson, type PlanningStory, type PlanningWorkflowStatus } from "./planning-model";
 import { activeStoryView, applyBuiltInView, applySavedView, builtInStoryView, storyViewCount, type ActiveStoryView, type BuiltInStoryViewId } from "./story-views";
 import type { StoriesWorkspace, StoriesWorkspaceState } from "./stories-workspace";
 import { useStoriesWorkspaceState } from "./stories-workspace-context";
 
 /** The pane's views, in order. Published and On hold stay in the Workflow filter and the Stages group. */
-export const STORIES_NAVIGATOR_VIEWS: readonly BuiltInStoryViewId[] = ["all", "mine", "overdue", "due-week", "unassigned", "review", "art-needed"];
+export const STORIES_NAVIGATOR_VIEWS: readonly BuiltInStoryViewId[] = ["all", "mine", "starred", "overdue", "due-week", "unassigned", "review", "art-needed"];
 
-/** Views listed even when they hold nothing: where the reader starts, and their own work. */
-const ALWAYS_SHOWN = new Set<BuiltInStoryViewId>(["all", "mine"]);
+/** Views listed even when empty: where the reader starts, their own work and personal bookmarks. */
+const ALWAYS_SHOWN = new Set<BuiltInStoryViewId>(["all", "mine", "starred"]);
 
-const VIEW_ICONS: Record<string, LucideIcon> = { all: LayoutList, mine: UserRound, overdue: AlarmClock, "due-week": CalendarClock, unassigned: UserX, review: BookmarkCheck, "art-needed": ImageOff };
+const VIEW_ICONS: Record<string, LucideIcon> = { all: LayoutList, mine: UserRound, starred: Star, overdue: AlarmClock, "due-week": CalendarClock, unassigned: UserX, review: BookmarkCheck, "art-needed": ImageOff };
 
 /** Writers listed before "Show all". */
 export const STORIES_NAVIGATOR_WRITER_LIMIT = 8;
@@ -34,8 +35,9 @@ export const STORIES_NAVIGATOR_WRITER_LIMIT = 8;
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 /** Active stories (unpublished, not dropped) matching some filters: what every count in the pane means. */
-function activeCount(stories: readonly PlanningStory[], filters: Partial<PlanningFilters>, userId: number | undefined, now: Date): number {
-  return filterPlanningStories([...stories], filters, userId, now).filter(activeStory).length;
+function activeCount(stories: readonly PlanningStory[], filters: Partial<PlanningFilters>, userId: number | undefined, now: Date, starredIds?: ReadonlySet<number>): number {
+  const matching = filterPlanningStories([...stories], filters, userId, now, starredIds);
+  return filters.starred ? matching.length : matching.filter(activeStory).length;
 }
 
 /** Stages in board order: the main pipeline, then the sidelined ones. Published is derived, never a stage here. */
@@ -55,8 +57,9 @@ export function navigatorWriters(stories: readonly PlanningStory[]): Array<{ per
 export function StoriesNavigatorCount({ workspace, className }: { workspace: StoriesWorkspace; className?: string }) {
   const state = useStoriesWorkspaceState(workspace);
   const now = useNow();
+  const stars = useStoryStars();
   if (!state.data) return null;
-  const count = activeCount(state.data.stories, state.filters, state.data.currentUserId ?? undefined, now);
+  const count = activeCount(state.data.stories, state.filters, state.data.currentUserId ?? undefined, now, stars?.ids);
   return <span className={cn("text-xs font-medium text-muted-foreground tabular-nums", className)} aria-label={`${plural(count, "story", "stories")} in this view`}>{plural(count, "story", "stories")}</span>;
 }
 
@@ -88,11 +91,12 @@ export function StoriesNavigator({ workspace, onChosen }: { workspace: StoriesWo
 type GroupProps = { workspace: StoriesWorkspace; state: StoriesWorkspaceState; choose: (action: () => void) => () => void };
 
 function ViewsGroup({ workspace, state, now, choose }: GroupProps & { now: Date }) {
+  const stars = useStoryStars();
   const data = state.data!;
   const userId = data.currentUserId ?? undefined;
   const context = { now, timezone: data.timezone };
   const active: ActiveStoryView = activeStoryView(state.filters, state.sort, data.savedViews, state.savedViewId, context);
-  const builtIns = STORIES_NAVIGATOR_VIEWS.map((id) => builtInStoryView(id)!).map((view) => ({ view, count: storyViewCount(data.stories, view, userId, now, data.timezone) }));
+  const builtIns = STORIES_NAVIGATOR_VIEWS.filter((id) => id !== "starred" || stars !== null).map((id) => builtInStoryView(id)!).map((view) => ({ view, count: storyViewCount(data.stories, view, userId, now, data.timezone, stars?.ids) }));
   return <SidebarGroup>
     <SidebarGroupLabel>Views</SidebarGroupLabel>
     <SidebarGroupContent>
@@ -112,7 +116,7 @@ function ViewsGroup({ workspace, state, now, choose }: GroupProps & { now: Date 
         {data.savedViews.map((view) => {
           const current = active.kind === "saved" && active.view.id === view.id;
           const modified = current && active.kind === "saved" && active.modified;
-          const count = activeCount(data.stories, view.filters, userId, now);
+          const count = activeCount(data.stories, view.filters, userId, now, stars?.ids);
           return <SidebarMenuItem key={view.id}>
             <SidebarMenuButton type="button" isActive={current} aria-current={current ? "true" : undefined} onClick={choose(() => workspace.applyView(applySavedView(view)))} data-stories-saved-view={view.id}>
               <Bookmark aria-hidden="true" /><span>{view.name}{modified ? <span className="text-muted-foreground"> (modified)</span> : null}</span>
@@ -133,7 +137,10 @@ function ViewsGroup({ workspace, state, now, choose }: GroupProps & { now: Date 
 
 function StagesGroup({ workspace, state, choose }: GroupProps) {
   const data = state.data!;
-  const stages = useMemo(() => navigatorStages(data.workflowStatuses).map((status) => ({ status, count: data.stories.filter((story) => story.workflow.id === status.id).length })), [data.stories, data.workflowStatuses]);
+  const stages = useMemo(() => {
+    const working = hideFinishedPublished(data.stories);
+    return navigatorStages(data.workflowStatuses).map((status) => ({ status, count: working.filter((story) => story.workflow.id === status.id).length }));
+  }, [data.stories, data.workflowStatuses]);
   return <SidebarGroup>
     <SidebarGroupLabel>Stages</SidebarGroupLabel>
     <SidebarGroupContent>

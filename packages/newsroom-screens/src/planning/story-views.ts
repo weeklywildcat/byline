@@ -8,7 +8,7 @@
 import { activeStory, siteDay } from "../home/newsroom-model";
 import { DEFAULT_PLANNING_SORT, EMPTY_PLANNING_FILTERS, filterPlanningStories, normalizePlanningFilters, samePlanningFilters, sanitizePlanningFilters, sanitizePlanningSort, type PlanningFilters, type PlanningSort, type PlanningStory, type SavedPlanningView } from "./planning-model";
 
-export type BuiltInStoryViewId = "all" | "mine" | "review" | "overdue" | "due-week" | "unassigned" | "art-needed" | "published" | "on-hold";
+export type BuiltInStoryViewId = "all" | "mine" | "starred" | "review" | "overdue" | "due-week" | "unassigned" | "art-needed" | "published" | "on-hold";
 
 export type BuiltInStoryView = {
   id: BuiltInStoryViewId;
@@ -36,6 +36,7 @@ export function thisWeekDeadlines(today: string): Pick<PlanningFilters, "deadlin
 export const BUILT_IN_STORY_VIEWS: readonly BuiltInStoryView[] = [
   preset("all", "All stories", {}),
   preset("mine", "My stories", { mine: true }),
+  preset("starred", "Starred", { starred: true }),
   preset("review", "Ready for review", { needsReview: true }),
   preset("overdue", "Overdue", { overdue: true }),
   preset("due-week", "Due this week", {}, thisWeekDeadlines),
@@ -61,8 +62,9 @@ export function builtInViewFilters(view: BuiltInStoryView, context: StoryViewCon
 }
 
 /** How many active (unpublished, not dropped) stories a built-in view holds: work still to do. */
-export function storyViewCount(stories: readonly PlanningStory[], view: BuiltInStoryView, currentUserId?: number, now = new Date(), timezone?: string): number {
-  return filterPlanningStories([...stories], builtInViewFilters(view, { now, timezone }), currentUserId, now).filter(activeStory).length;
+export function storyViewCount(stories: readonly PlanningStory[], view: BuiltInStoryView, currentUserId?: number, now = new Date(), timezone?: string, starredIds?: ReadonlySet<number>): number {
+  const matching = filterPlanningStories([...stories], builtInViewFilters(view, { now, timezone }), currentUserId, now, starredIds);
+  return view.id === "starred" ? matching.length : matching.filter(activeStory).length;
 }
 
 /** What the reader is looking at. A saved view stays selected while edited ("modified"); a built-in only while it matches. */

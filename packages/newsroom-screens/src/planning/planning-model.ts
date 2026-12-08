@@ -171,6 +171,8 @@ export type PlanningFilters = {
   publicationState: string;
   visualStatus: string;
   mine: boolean;
+  /** Personal client-side filter; never sent to Planning's server. */
+  starred?: boolean;
   unassigned: boolean;
   overdue: boolean;
   needsReview: boolean;
@@ -188,6 +190,7 @@ export const EMPTY_PLANNING_FILTERS: PlanningFilters = {
   publicationState: "",
   visualStatus: "",
   mine: false,
+  starred: false,
   unassigned: false,
   overdue: false,
   needsReview: false
@@ -622,6 +625,7 @@ export function normalizePlanningFilters(filters?: Partial<PlanningFilters>): Pl
     writerId: filters?.writerId ?? EMPTY_PLANNING_FILTERS.writerId,
     editorId: filters?.editorId ?? EMPTY_PLANNING_FILTERS.editorId,
     mine: Boolean(filters?.mine),
+    starred: Boolean(filters?.starred),
     unassigned: Boolean(filters?.unassigned),
     overdue: Boolean(filters?.overdue),
     needsReview: Boolean(filters?.needsReview)
@@ -632,7 +636,8 @@ export function filterPlanningStories(
   stories: PlanningStory[],
   filters: Partial<PlanningFilters> = {},
   currentUserId?: number,
-  now = new Date()
+  now = new Date(),
+  starredIds?: ReadonlySet<number>
 ): PlanningStory[] {
   const applied = normalizePlanningFilters(filters);
   const query = normalized(applied.query);
@@ -645,6 +650,7 @@ export function filterPlanningStories(
       ...story.authors.map((author) => author.name),
     ].join(" "));
 
+    if (applied.starred && !starredIds?.has(story.id)) return false;
     if (query && !searchText.includes(query)) return false;
     if (applied.workflow && !workflowMatches(story.workflow.id, applied.workflow)) return false;
     if (applied.writerId !== null && story.writer?.id !== applied.writerId) return false;
@@ -929,6 +935,7 @@ export function sanitizePlanningFilters(value: unknown): PlanningFilters {
     publicationState: publication,
     visualStatus: visual,
     mine: flag(source.mine),
+    starred: flag(source.starred),
     unassigned: flag(source.unassigned),
     overdue: flag(source.overdue),
     needsReview: flag(source.needsReview)

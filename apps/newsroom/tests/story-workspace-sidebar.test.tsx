@@ -37,6 +37,8 @@ vi.mock("next/link", () => ({
   default: ({ href, prefetch: _prefetch, children, ...props }: { href: string; prefetch?: boolean; children?: ReactNode } & Record<string, unknown>) => <a href={href} {...props}>{children}</a>
 }));
 
+const { StoryStarButton } = await import("@byline/newsroom-screens/story/story-stars");
+const { STORY_STARS_PREFERENCE } = await import("../src/ui/shell/story-stars-model");
 const { BylineShell } = await import("../src/ui/shell/BylineShell");
 const { BylineSidebar } = await import("../src/ui/shell/BylineSidebar");
 const { useStorySwitcher } = await import("../src/ui/shell/StorySwitcher");
@@ -75,8 +77,12 @@ let requests: string[] = [];
 let workspaceStatus = 200;
 function serve() {
   requests = [];
-  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+  vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
     requests.push(input);
+    if (input.includes("/payload-preferences/") && decodeURIComponent(input).endsWith(STORY_STARS_PREFERENCE)) {
+      if (init?.method === "POST") env.preferences.set(STORY_STARS_PREFERENCE, JSON.parse(String(init.body)).value);
+      return new Response(JSON.stringify({ value: env.preferences.get(STORY_STARS_PREFERENCE) ?? null }), { status: 200 });
+    }
     if (input.includes("/byline/planning")) {
       return new Response(JSON.stringify({ stories: STORIES, timezone: "America/New_York", workflowStatuses: [], capabilities: { canMoveStories: true, canAssign: true, canManageSavedViews: true, canManageMedia: false, canManageFeedback: false }, currentUser: person(7, "Gibson Bell") }), { status: 200, headers: { "content-type": "application/json" } });
     }
@@ -331,6 +337,26 @@ describe("the Story switcher", () => {
     expect(env.preferences.get("byline:story-switcher:queue:v1")).toBe("review");
   });
 
+  it("stars are personal, persistent, and only list readable stories", async () => {
+    env.preferences.set(STORY_STARS_PREFERENCE, [2, 404]);
+    env.preferences.set("byline:story-switcher:queue:v1", "starred");
+    await render(<StoryStarButton id={1} />);
+    const button = $<HTMLButtonElement>("[data-story-star]")!;
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect($$("[data-byline-story-pane] ul a[data-story-id]").map((row) => row.dataset.storyId)).toEqual(["2"]);
+    await act(async () => { button.click(); });
+    await settle();
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(env.preferences.get(STORY_STARS_PREFERENCE)).toEqual([1, 2, 404]);
+    expect($$("[data-byline-story-pane] ul a[data-story-id]").map((row) => row.dataset.storyId)).toEqual(["1", "2"]);
+    await act(async () => { button.click(); });
+    await settle();
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(env.preferences.get(STORY_STARS_PREFERENCE)).toEqual([2, 404]);
+    expect($$("[data-byline-story-pane] ul a[data-story-id]").map((row) => row.dataset.storyId)).toEqual(["2"]);
+    expect(queueParams().every((params) => !params.has("starred"))).toBe(true);
+  });
+
   it("search is Planning's own query, scoped to the queue", async () => {
     await render();
     const input = $<HTMLInputElement>("[data-byline-story-pane] input[type=search]")!;
@@ -386,10 +412,10 @@ describe("the Story switcher", () => {
 
 describe("Story switcher queues and rows", () => {
   it("are the canonical built-in views; staff do not get Ready for review", () => {
-    expect(storySwitcherQueues("editor").map((queue) => queue.id)).toEqual(["mine", "review", "all"]);
-    expect(storySwitcherQueues("administrator").map((queue) => queue.id)).toEqual(["mine", "review", "all"]);
-    expect(storySwitcherQueues("staff").map((queue) => queue.id)).toEqual(["mine", "all"]);
-    for (const id of ["mine", "review", "all"] as const) {
+    expect(storySwitcherQueues("editor").map((queue) => queue.id)).toEqual(["mine", "starred", "review", "all"]);
+    expect(storySwitcherQueues("administrator").map((queue) => queue.id)).toEqual(["mine", "starred", "review", "all"]);
+    expect(storySwitcherQueues("staff").map((queue) => queue.id)).toEqual(["mine", "starred", "all"]);
+    for (const id of ["mine", "starred", "review", "all"] as const) {
       expect(storySwitcherFilters(id, "")).toEqual({ ...EMPTY_PLANNING_FILTERS, ...BUILT_IN_STORY_VIEWS.find((view) => view.id === id)!.filters });
     }
     expect(storySwitcherFilters("mine", "  robots ")).toMatchObject({ mine: true, query: "robots" });

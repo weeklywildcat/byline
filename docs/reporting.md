@@ -131,7 +131,7 @@ The chain stays inspectable (`GET /api/byline/reporting/selections/:id/provenanc
 Source → Appointment → Recording → Transcript → Selection → Verified quote → Reported Quote → Story
 ```
 
-A Reported Quote inserted from Write's **Reporting reference** carries the
+Existing Reported Quote blocks with linked reporting provenance carry the
 selection's id in a private block field (`reportingSelection`). The semantic
 article body never includes it (tested), so it never reaches Live Preview, a
 snapshot or the public site. Each Story save maintains the indexed reverse
@@ -192,12 +192,9 @@ explicit destructive confirmation in the UI.
   selection bar docked in the layout (never over the words) with Save
   highlight, Save quote and Copy. Source, ground rules and saved quotes sit in
   a Resizable panel at ≥880px, otherwise a Sheet.
-- **Write → Reporting reference**: the Story's saved quotes, notes,
-  recordings and sources, searchable; a pane beside the article when there is
-  room, otherwise a Sheet. Verified quotes: Play source, Copy, Insert quote
-  (the existing Reported Quote block with words and attribution). Unverified:
-  Verify before inserting. Off the record: no insert. Notes can be copied;
-  transcripts open in full.
+Saved quotes and their verification status remain under Plan → Reporting.
+Open a transcript to read or copy a quote and return to Write to edit the
+article. Existing linked quote blocks retain their provenance.
 
 ## Privacy
 

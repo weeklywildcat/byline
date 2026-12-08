@@ -2,7 +2,7 @@
 
 A Story has two workspaces, **Plan** and **Write**, as tabs under the Story header. Plan is where a story is prepared, reported and coordinated; Write is the article. They are places to work, not lifecycle stages: moving between them never submits, publishes or changes the Story's stage. Review, History, Performance and a Transcript are focused views with a way back, never tabs.
 
-Code: `apps/newsroom/src/ui/story/` (`StoryScreen`, `StoryHeader`, `PlanWorkspace`, `WriteTab`, `story-view.ts`), `apps/newsroom/src/ui/reporting/` (the Reporting notebook, `ReportingReference`) and `packages/newsroom-screens/src/story-context/` (`StoryPlan`, `StoryContext`).
+Code: `apps/newsroom/src/ui/story/` (`StoryScreen`, `StoryHeader`, `PlanWorkspace`, `WriteTab`, `story-view.ts`), `apps/newsroom/src/ui/reporting/` (the Reporting notebook, `SavedQuotes`) and `packages/newsroom-screens/src/story-context/` (`StoryPlan` and its shared section components).
 
 ## Header {#header}
 
@@ -53,14 +53,15 @@ Four sections in reading order, each in its own card (the UI kit's shadcn `Card`
 
 The article: label, headline, deck, byline, section, topics, story type and **Story mode** (Standard / Live; only editors change it, and Live coverage keeps its own setup, desk and publication rules), the lead image with its caption and alt text, the body with its blocks, and the optional "How we reported this" note. Workflow forms never sit inside the article.
 
-When the Story container is at least 1180px wide, **Story context** sits beside the article: the Angle, reporting at a glance, media and the checklist, with shortcuts into Plan. Below that width there is no rail; Plan has the same information.
+Write keeps the article centered without a duplicate planning or reporting sidebar, at every width. The brief, checklist, media assignments, notes, sources, transcripts and saved quotes are in Plan. Writers can open a saved quote’s transcript to read or copy it, then return to Write without losing their edits.
 
-### Reporting reference {#reference}
+### Focus mode
 
-**Reporting reference**, beside the tabs in Write, opens the Story's reporting for reading while writing: a search box, saved quotes, notes, recordings and transcripts, and sources with their ground rules.
+In Write, choose **Focus mode** beside the workspace tabs. Navigation, workflow actions, planning metadata and review notices step out of the way; the same article editor remains mounted. The compact sticky toolbar retains the save status, Preview and **Exit focus mode**. Escape also exits when no editor popup or dialog is open. Focus is temporary for this Story visit, never a lifecycle stage, URL view, separate draft or persisted sidebar preference.
 
-- When the Story container is at least 1000px wide it is a nonmodal pane beside the article (in the rail's place; the article keeps at least ~580px). Below that it is a Sheet with **Back to article**. Either way focus returns to the button when it closes.
-- A **verified** quote can be inserted as the Reported Quote block, keeping its attribution and its link to the transcript selection. An unverified quote says **Verify before inserting** and opens its transcript; an off-the-record one cannot be inserted. Notes can be copied. A transcript opens in full in its focused view. Nothing is inserted on its own.
+### Starred stories
+
+The star in the story header (and **Star story** / **Unstar story** in the existing Board and List action menus) adds or removes a personal shortcut. Stars are a bounded list of Story IDs in the signed-in account's native Payload Preferences, not a Story field. The **Starred** view in Stories and the Story switcher queue includes all readable starred stories, even finished published ones. Search and other filters still apply. A star grants no access to a story and never changes its workflow, authorship, version history or public projection.
 
 ## Focused views
 
@@ -69,7 +70,7 @@ When the Story container is at least 1180px wide, **Story context** sits beside 
 | Review | the header's Review action or status link, a notification | Back to story (a decision also returns) |
 | History | overflow menu → View history | Back to Plan / Back to Write |
 | Performance | overflow menu → Performance (`?view=performance`) | Back to the workspace you came from |
-| Transcript | Plan's Reporting, Reporting reference | Back to Plan |
+| Transcript | Plan's Reporting | Back to Plan |
 
 Performance is a published Story's audience from Google Analytics ([docs/google-analytics.md](google-analytics.md)): readers right now, views and readers over time, how readers found it, referrers, devices and, when Byline measures reading progress, how far they read. Whoever can open the Story can see it; the publication-wide Analytics desk is separate (editors). An unpublished Story says Performance starts after it is published. History holds versions and restore, the Front Page, Distribution and corrections, the Story's notes and its full activity. The article stays mounted underneath all of them.
 
@@ -84,8 +85,8 @@ The Story used to be one page with a Story Context rail and Reporting as a focus
 | Before | Now |
 | --- | --- |
 | Reporting button and `?view=reporting` | Plan → Reporting |
-| Story Context (rail or Sheet): Angle, reporting, media, checklist | Plan → Story brief / Reporting / To do; still a rail beside Write when wide |
-| The article's Quotes Sheet | Write → Reporting reference |
+| Story Context (rail or Sheet): Angle, reporting, media, checklist | Plan → Story brief / Reporting / To do |
+| The article's Quotes Sheet | Plan → Reporting → Saved quotes |
 | Production (media assignments) | Plan → To do |
 | Lead image, captions, alt text | Write |
 | Presentation, URL, publication checks | Story details → Appearance / Publishing |

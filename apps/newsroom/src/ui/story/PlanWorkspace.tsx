@@ -8,7 +8,7 @@ import { Smartphone } from "lucide-react";
 import { cn } from "@byline/newsroom-ui/lib/utils";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLiveCoverage } from "../live/LiveCoverageProvider";
-import { SavedQuotes } from "../reporting/ReportingReference";
+import { SavedQuotes } from "../reporting/SavedQuotes";
 import { ReportingTab } from "../reporting/ReportingTab";
 import { ShellLink } from "../shell/navigation";
 import { StoryBylineField, StorySectionField } from "./StoryAssignmentFields";

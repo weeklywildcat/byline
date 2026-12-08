@@ -4,7 +4,8 @@
  * none is a configurable "universal story row".
  */
 import type { ComponentProps } from "react";
-import { MessageSquareText } from "lucide-react";
+import { useStoryStars } from "./story-stars";
+import { MessageSquareText, Star } from "lucide-react";
 import { WorkStatusBadge, mediaIntensity, type WorkIntensity, type WorkKind } from "@byline/newsroom-ui/components/work-status-badge";
 import { cn } from "@byline/newsroom-ui/lib/utils";
 import { Button } from "@byline/newsroom-ui/ui/button";
@@ -21,8 +22,9 @@ export function StoryTitleButton({ story, onOpen, className, ...props }: { story
   // A StoryHoverCard wraps this button and, while its preview is open, passes an onClick of its own.
   // Spreading that after ours replaced it, so clicking a title the cursor had rested on did nothing.
   // Run it first, then always open Peek.
+  const starred = useStoryStars()?.ids.has(story.id);
   const { onClick: injected, ...rest } = props as ComponentProps<"button">;
-  return <button type="button" className={cn("touch-hit min-w-0 text-left font-medium [overflow-wrap:anywhere] hover:underline focus-visible:underline focus-visible:outline-none", className)} {...rest} onClick={(event) => { injected?.(event); onOpen(story.id); }}>{decodeEntities(story.title) || "Untitled story"}</button>;
+  return <button type="button" className={cn("touch-hit min-w-0 text-left font-medium [overflow-wrap:anywhere] hover:underline focus-visible:underline focus-visible:outline-none", className)} {...rest} onClick={(event) => { injected?.(event); onOpen(story.id); }}>{starred ? <Star aria-hidden="true" className="mr-1 inline size-3.5 fill-current text-amber-600 dark:text-amber-400" /> : null}{decodeEntities(story.title) || "Untitled story"}</button>;
 }
 
 /** "Due tomorrow", "2d overdue", or a quiet fallback. Overdue is the one warning. */

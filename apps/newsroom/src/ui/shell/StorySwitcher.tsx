@@ -15,7 +15,8 @@ import type { BuiltInStoryView } from "@byline/newsroom-screens/planning/story-v
 import { workspaceKey } from "@byline/newsroom-screens/workspace/workspace-query";
 import { usePreferences } from "@payloadcms/ui";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { useStoryStars } from "@byline/newsroom-screens/story/story-stars";
+import { ArrowRight, ChevronDown, Star } from "lucide-react";
 import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPayloadHomeFetchers } from "../home/payload-fetchers";
 import { createPayloadPlanningFetchers } from "../stories/payload-planning-fetchers";
@@ -178,6 +179,8 @@ export function StorySwitcherContent({ variant = "sidebar", title, description, 
 
 function StorySwitcherResults({ queue, queueLabel, onNavigate, scroller, variant }: { queue: StorySwitcherQueueId; queueLabel: string; onNavigate?: () => void; scroller: RefObject<HTMLDivElement | null>; variant: "sidebar" | "sheet" }) {
   const { search, fetchers, homeFetchers, preloadStory, scrollTops } = useStorySwitcher();
+  const stars = useStoryStars();
+  const starredIds = stars?.ids;
   const account = useNewsroomAccount();
   const routes = useNewsroomRoutes();
   const { storyId } = useShellLayout();
@@ -188,7 +191,7 @@ function StorySwitcherResults({ queue, queueLabel, onNavigate, scroller, variant
   const data = planning.data;
   const timezone = data?.timezone || "UTC";
   const userId = account ? Number(account.id) : (data?.currentUser?.id ?? null);
-  const rows = useMemo(() => storySwitcherRows(data?.stories ?? [], applied, userId), [data, applied, userId]);
+  const rows = useMemo(() => storySwitcherRows(data?.stories ?? [], applied, userId, starredIds), [data, applied, userId, starredIds]);
   const listed = rows.some((story) => story.id === storyId);
 
   // The open story stays in view even when the queue leaves it out, from the
@@ -211,6 +214,7 @@ function StorySwitcherResults({ queue, queueLabel, onNavigate, scroller, variant
     list.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [loaded, storyId, scroller, scrollTops, variant]);
 
+  if (queue === "starred" && stars && !stars.ready) return stars.error ? <div className="p-4"><InlineAlert onAction={stars.reload}>Starred stories could not be loaded.</InlineAlert></div> : <SwitcherSkeleton />;
   if (planning.isPending && !data) return <SwitcherSkeleton />;
   if (planning.isError && !data) return <div className="p-4"><InlineAlert onAction={() => void planning.refetch()}>{describePlanningError(planning.error, "Stories are unavailable right now.")}</InlineAlert></div>;
 
@@ -243,6 +247,7 @@ function StorySwitcherResults({ queue, queueLabel, onNavigate, scroller, variant
 /** One story: its headline and one line of context. Choosing it opens its Story screen. */
 export function StorySwitcherRow({ story, current, timezone, href, onNavigate, onPrefetch }: { story: PlanningStory; current: boolean; timezone: string; href: string; onNavigate?: () => void; onPrefetch?: () => void }) {
   const meta = storySwitcherMeta(story, timezone);
+  const starred = useStoryStars()?.ids.has(story.id);
   return (
     <ShellLink
       href={href}
@@ -252,7 +257,7 @@ export function StorySwitcherRow({ story, current, timezone, href, onNavigate, o
       data-story-id={story.id}
       className="flex flex-col items-start gap-1 border-b border-sidebar-border px-4 py-3 text-sm leading-tight text-sidebar-foreground outline-hidden ring-sidebar-ring ring-inset hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:shadow-[inset_2px_0_0_var(--sidebar-primary)]"
     >
-      <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{story.title.trim() || "Untitled story"}</span>
+      <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{starred ? <Star aria-hidden="true" className="mr-1 inline size-3.5 fill-current text-amber-600 dark:text-amber-400" /> : null}{story.title.trim() || "Untitled story"}</span>
       {meta ? <span className="text-xs text-muted-foreground">{meta}</span> : null}
     </ShellLink>
   );

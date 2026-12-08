@@ -15,6 +15,7 @@ import {
   type StoriesView
 } from "./stories-view";
 import { BOARD_LAYOUT_OPTIONS, browserStorage, isBoardLayout, preferredBoardLayout, writeBoardLayoutPreference, type BoardLayout } from "./stories-board-layout";
+import { useStoryStars } from "../story/story-stars";
 import { useStoryPeek } from "../story/StoryPeekHost";
 import { PageHeader } from "./PlanningPage";
 import { StoryViewsPicker, useStoryViews, type AppliedView } from "./StoryViews";
@@ -115,6 +116,8 @@ export type StoriesPageProps = {
  */
 export function StoriesPage({ fetchers, currentUserId, initialView, initialFilters, workspaceUrl, onNewStory, renderCalendar, viewHref, workspace, showViewsPicker = true, viewsControl }: StoriesPageProps) {
   const { openStory } = useStoryPeek();
+  const stars = useStoryStars();
+  const starredIds = stars?.ids;
   const now = useNow();
   const hasCalendar = Boolean(renderCalendar);
   const presentations = useMemo(() => availableStoriesViews(hasCalendar), [hasCalendar]);
@@ -137,7 +140,7 @@ export function StoriesPage({ fetchers, currentUserId, initialView, initialFilte
 
   // Board and List read only working stories unless published ones are asked for; Calendar shows everything it schedules.
   const askedForPublished = Boolean(filters.publicationState) || filters.workflow === "published";
-  const readAll = view === "calendar" || showPublished || askedForPublished;
+  const readAll = view === "calendar" || showPublished || askedForPublished || Boolean(filters.starred);
   const planning = usePlanningStories(fetchers, useDebouncedValue(filters, 200), { working: !readAll });
   const data = planning.data;
   const statuses = data?.workflowStatuses?.length ? data.workflowStatuses : DEFAULT_WORKFLOW_STATUSES;
@@ -149,16 +152,16 @@ export function StoriesPage({ fetchers, currentUserId, initialView, initialFilte
   const { update, updatingStoryId, available: canUpdateStories } = useUpdatePlanningStory(fetchers);
   // The pane counts every story in scope (its Collection), not only the current view's: one more read only while filtered.
   const countScope = useMemo(() => normalizePlanningFilters({ collectionId: filters.collectionId }), [filters.collectionId]);
-  // Every pane count is over active stories, so the working read is enough.
-  const counted = usePlanningStories(fetchers, countScope, { enabled: Boolean(workspace), working: true });
-  const stories = useMemo(() => sortPlanningStories(filterPlanningStories(data?.stories || [], filters, userId ?? undefined), sort), [data, filters, sort, userId]);
+  // Most counts are over working stories; starred counts include finished published stories too.
+  const counted = usePlanningStories(fetchers, countScope, { enabled: Boolean(workspace), working: !starredIds?.size });
+  const stories = useMemo(() => sortPlanningStories(filterPlanningStories(data?.stories || [], filters, userId ?? undefined, now, starredIds), sort), [data, filters, sort, userId, now, starredIds]);
 
   // Board and List are work-in-progress views. Finished published stories stay
   // out of both until requested; an explicit Published view always shows them.
   const workingStories = useMemo(() => hideFinishedPublished(stories, {
-    showPublished,
+    showPublished: showPublished || filters.starred,
     publicationState: filters.publicationState || (filters.workflow === "published" ? "published" : "")
-  }), [filters.publicationState, filters.workflow, showPublished, stories]);
+  }), [filters.publicationState, filters.workflow, filters.starred, showPublished, stories]);
   // Hosts that filter on the server report what they left out; the page still hides any it was given (hosts that do not).
   const hiddenPublished = (readAll ? 0 : (data?.hiddenPublished ?? 0)) + (stories.length - workingStories.length);
   const visibleCount = view === "calendar" ? stories.length : workingStories.length;
@@ -206,7 +209,8 @@ export function StoriesPage({ fetchers, currentUserId, initialView, initialFilte
     return () => workspace.setViewCommands(null);
   });
 
-  const loading = planning.isPending && !data;
+  const starsUnavailable = Boolean(filters.starred && stars?.error && !stars.ready);
+  const loading = (planning.isPending && !data) || Boolean(filters.starred && stars && !stars.ready && !stars.error);
   // Which story set (the views picker), how it is presented (Board | List | Calendar) and how it is
   // refined (the filter toolbar) stay three controls. One column: the app's sidebar is the page's only
   // navigation column; a permanent views rail beside Stories did not earn a second one.
@@ -229,14 +233,14 @@ export function StoriesPage({ fetchers, currentUserId, initialView, initialFilte
             </div>
           </div>
         </div>
-        <StoryFilters today={siteDay(now, timezone)} filters={filters} onChange={changeFilters} showPublished={view === "board" || view === "list" ? { value: showPublished, onChange: setShowPublished } : undefined} statuses={statuses} writers={people.writers} editors={people.editors} />
+        <StoryFilters today={siteDay(now, timezone)} filters={filters} onChange={changeFilters} showPublished={!filters.starred && (view === "board" || view === "list") ? { value: showPublished, onChange: setShowPublished } : undefined} statuses={statuses} writers={people.writers} editors={people.editors} />
         {(view === "board" || view === "list") && hiddenPublished > 0 ? <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs text-muted-foreground" role="status" data-hidden-published="">
           <span>{hiddenPublished} finished published {hiddenPublished === 1 ? "story is" : "stories are"} hidden from this view.</span>
           <Button type="button" size="xs" variant="link" className="h-auto p-0 text-xs any-pointer-coarse:min-h-11" onClick={() => setShowPublished(true)}>Show published</Button>
         </div> : null}
         {planning.isError && !data ? <InlineAlert onAction={() => void planning.refetch()}>{describePlanningError(planning.error, "Stories are unavailable right now.")}</InlineAlert> : null}
         {planning.isError && data ? <InlineAlert onAction={() => void planning.refetch()}>These stories may be out of date. Refreshing failed.</InlineAlert> : null}
-        {loading
+        {starsUnavailable ? <InlineAlert onAction={() => stars?.reload()}>Starred stories could not be loaded.</InlineAlert> : loading
           ? <div role="status" aria-label={"Loading stories"} className="grid gap-3 @3xl/stories:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <Card key={i} size="sm"><CardContent className="grid gap-2"><Skeleton className="h-5 w-24" /><Skeleton className="h-24 w-full" /><Skeleton className="h-24 w-full" /></CardContent></Card>)}</div>
           : <>
             <TabsContent value="board"><StoryBoard layout={boardLayout} stories={workingStories} statuses={statuses} canMoveStories={canMove} movingStoryId={movingStoryId} timezone={timezone} now={now} workspaceUrl={workspaceUrl} onMoveStory={move} onOpenStory={open} /></TabsContent>
