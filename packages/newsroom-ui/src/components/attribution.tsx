@@ -106,7 +106,7 @@ export function ApplicationAvatar({ application, person, size = "sm" }: { applic
     </PopoverTrigger>
     <PopoverContent side="top" className="w-64" initialFocus={false} finalFocus={false}>
       <PopoverHeader>
-        <PopoverTitle>{title}</PopoverTitle>
+        <PopoverTitle className="m-0 text-sm leading-5">{title}</PopoverTitle>
         <PopoverDescription>
           {person ? `${person.name} made this change through ${application.name}, connected to their Byline account.` : `Made through ${application.name}, a connected app.`}
         </PopoverDescription>

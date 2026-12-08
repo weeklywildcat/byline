@@ -49,7 +49,8 @@ export function ActivityRow({ group, timezone, now, here, className }: { group: 
   const parts = activitySentence(group);
   const detail = count === 1 ? first.detail : null;
   return <Item size="xs" role="listitem" data-activity={first.action} data-activity-id={first.id} className={cn("items-start gap-2.5 rounded-none px-0", className)}>
-    <ItemMedia className="pt-0.5"><Attribution value={{ actor: first.actor, origin: first.attribution.origin, application: first.attribution.application, onBehalfOf: first.attribution.onBehalfOf }} /></ItemMedia>
+    {/* Wide enough for a person and an app, so every row's sentence starts in the same place. */}
+    <ItemMedia className="w-[2.625rem] shrink-0 justify-start pt-0.5"><Attribution value={{ actor: first.actor, origin: first.attribution.origin, application: first.attribution.application, onBehalfOf: first.attribution.onBehalfOf }} /></ItemMedia>
     <ItemContent className="min-w-0 gap-0.5">
       <ItemTitle className="line-clamp-none block font-normal leading-5 text-pretty">
         {first.actor?.href ? <NewsroomLink href={first.actor.href} className="font-medium underline-offset-2 hover:underline focus-visible:underline">{name}</NewsroomLink> : <span className="font-medium">{name}</span>}

@@ -86,7 +86,7 @@ export function HistoryTab({ context }: { context: StoryScreenContext }) {
 
   if (id == null) return <p className="text-sm">Save the story to start its history.</p>;
   const row = (entry: Entry) => <Item key={entry.id} variant="outline" size="sm">
-    <ItemMedia><Attribution value={entry.attribution} /></ItemMedia>
+    <ItemMedia className="w-[2.625rem] shrink-0 justify-start"><Attribution value={entry.attribution} /></ItemMedia>
     <ItemContent className="min-w-0">
       <ItemTitle className="[overflow-wrap:anywhere]">{entry.kind}{entry.id === history.data?.current ? <Badge>Currently published</Badge> : null}</ItemTitle>
       <p className="text-xs text-muted-foreground">{formatDay(entry.at, context.timeZone)} · {attributionLabel(entry.attribution)}</p>
