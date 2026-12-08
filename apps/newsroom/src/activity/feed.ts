@@ -196,9 +196,16 @@ async function readVersions(ctx: ScreenContext, where: Where[], cursor: Cursor |
 
 /* --------------------------------------------------------------- hydration */
 
-/** A Story's first version: its own timestamps are still the moment it was created. */
-export const isCreationVersion = (row: Pick<VersionRow, "version">) =>
-  Boolean(row.version.createdAt) && row.version.createdAt === row.version.updatedAt;
+/**
+ * A creation's version is written before the afterChange hook logs story-created.
+ * Payload may assign slightly different timestamps to the nested document on
+ * creation, so exact equality of its createdAt and updatedAt is only a fallback
+ * for older stories without a readable creation row.
+ */
+export const isCreationVersion = (row: Pick<VersionRow, "version"> & Partial<Pick<VersionRow, "updatedAt">>, creationAt?: string) =>
+  creationAt && row.updatedAt
+    ? Date.parse(row.updatedAt) <= Date.parse(creationAt)
+    : Boolean(row.version.createdAt) && row.version.createdAt === row.version.updatedAt;
 
 
 const num = (value: unknown) => {
@@ -206,6 +213,23 @@ const num = (value: unknown) => {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
 const unique = (values: Array<number | null>) => [...new Set(values.filter((value): value is number => value !== null))];
+
+/** Look up creation independently of feed filters and pagination. */
+async function storyCreationTimes(ctx: ScreenContext, ids: number[]): Promise<Map<number, string>> {
+  const times = new Map<number, string>();
+  if (!ids.length) return times;
+  const { docs } = await ctx.req.payload.find({
+    collection: "story-activity",
+    where: { and: [inIds("story", ids), { action: { equals: "story-created" } }] },
+    select: { story: true, createdAt: true }, sort: "createdAt",
+    depth: 0, pagination: false, req: ctx.req, overrideAccess: false
+  });
+  for (const row of docs) {
+    const id = num(row.story);
+    if (id !== null && !times.has(id)) times.set(id, row.createdAt);
+  }
+  return times;
+}
 
 /** Accounts as activity names them. Disabled accounts keep their name; nothing about an account is invented. */
 export async function staffPeople(ctx: ScreenContext, ids: number[]): Promise<Map<number, ActivityPerson>> {
@@ -285,7 +309,7 @@ async function hydrate(ctx: ScreenContext, raws: Raw[]): Promise<Map<string, Act
   const userIds = unique([...logs.flatMap((row) => [num(row.actor), num(row.onBehalfOf)]), ...versions.map((row) => num(row.version.versionActor))]);
   const projectIds = unique(logs.filter((row) => !num(row.story)).map((row) => num(row.project)));
 
-  const [stories, people, projects, media, polls, data, tasks, reporting] = await Promise.all([
+  const [stories, people, projects, media, polls, data, tasks, reporting, creationTimes] = await Promise.all([
     readableStories(ctx, storyIds, { headline: true }).then((rows) => new Map(rows.map((story) => [story.id, story.headline?.trim() || "Untitled story"]))),
     staffPeople(ctx, userIds),
     projectIds.length ? ctx.req.payload.find({ collection: "collections", where: { id: { in: projectIds } }, select: { name: true, milestones: true, decisions: true }, depth: 0, pagination: false, req: ctx.req, overrideAccess: false })
@@ -294,7 +318,8 @@ async function hydrate(ctx: ScreenContext, raws: Raw[]): Promise<Map<string, Act
     titles(ctx, "poll-surveys", ofSubject("poll"), "title"),
     titles(ctx, "data-projects", ofSubject("data-project"), "title"),
     titles(ctx, "tasks", ofSubject("task"), "title"),
-    reportingVisibility(ctx, logs)
+    reportingVisibility(ctx, logs),
+    storyCreationTimes(ctx, unique(versions.map((row) => num(row.parent))))
   ]);
 
   const person = (id: unknown) => {
@@ -309,7 +334,7 @@ async function hydrate(ctx: ScreenContext, raws: Raw[]): Promise<Map<string, Act
       const story = num(raw.version.parent);
       if (story === null || !stories.has(story)) continue;
       // The version saved with a new Story is its creation, which the log already says.
-      if (isCreationVersion(raw.version)) continue;
+      if (isCreationVersion(raw.version, creationTimes.get(story))) continue;
       const action: ActivityAction = "story-edited";
       entries.set(keyOf(raw), {
         id: keyOf(raw), action, category: ACTIVITY_CATALOG[action].category, text: ACTIVITY_CATALOG[action].text, plural: ACTIVITY_CATALOG[action].plural ?? null,
