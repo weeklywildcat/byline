@@ -4,7 +4,7 @@ import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { draggable, dropTargetForElements, monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { autoScrollForElements, autoScrollWindowForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
 import { PeopleAvatars } from "@byline/newsroom-ui/components/people-avatars";
-import { useAnyCoarsePointer } from "@byline/newsroom-ui/lib/hooks";
+import { useTouchLayout } from "@byline/newsroom-ui/lib/hooks";
 import { cn } from "@byline/newsroom-ui/lib/utils";
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { Card, CardContent } from "@byline/newsroom-ui/ui/card";
@@ -61,7 +61,7 @@ const itemProps = (items: StageItems, story: PlanningStory): StoryItemProps => (
 
 /** Pragmatic drag and drop owns the pointer drag. Its native drag image is the item itself; the source stays in place, subdued. */
 function useStoryDrag(element: HTMLElement | null, story: PlanningStory, movable: boolean) {
-  const touch = useAnyCoarsePointer();
+  const touch = useTouchLayout();
   const [handle, setHandle] = useState<HTMLSpanElement | null>(null);
   const [dragging, setDragging] = useState(false);
   useEffect(() => {

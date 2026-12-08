@@ -2,6 +2,7 @@
 
 import { ARTICLE_BLOCKS, type ArticleBlockType, type BlockIssue } from "@byline/article-body";
 import { Badge } from "@byline/newsroom-ui/ui/badge";
+import { useIsMobile, useTouchLayout } from "@byline/newsroom-ui/lib/hooks";
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { ButtonGroup } from "@byline/newsroom-ui/ui/button-group";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@byline/newsroom-ui/ui/dropdown-menu";
@@ -10,7 +11,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tooltip, TooltipContent, TooltipTrigger } from "@byline/newsroom-ui/ui/tooltip";
 import { UNDO_COMMAND } from "@payloadcms/richtext-lexical/lexical";
 import { ArrowDown, ArrowUp, Ellipsis, Trash2 } from "lucide-react";
-import { cloneElement, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { cloneElement, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useAnnounce } from "./host";
 import { BlockIcon } from "./icons";
@@ -24,20 +25,11 @@ import type { useBlockNode } from "./lexical";
  * (and on hover with a mouse) and is always reachable by keyboard and touch.
  */
 
-const COARSE = "(any-pointer: coarse), (max-width: 767px)";
-
 /** Touch or a narrow screen: secondary settings open in a Sheet, targets grow to 44px. */
 export function useCoarseLayout(): boolean {
-  return useSyncExternalStore(
-    (listener) => {
-      if (typeof window === "undefined") return () => {};
-      const query = window.matchMedia(COARSE);
-      query.addEventListener("change", listener);
-      return () => query.removeEventListener("change", listener);
-    },
-    () => (typeof window === "undefined" ? false : window.matchMedia(COARSE).matches),
-    () => false
-  );
+  const touch = useTouchLayout();
+  const narrow = useIsMobile();
+  return touch || narrow;
 }
 
 type Node = ReturnType<typeof useBlockNode>;

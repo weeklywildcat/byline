@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { subscribeTouchLayout, touchLayoutOverride } from "./input-layout";
 
 /** The current time, refreshed every minute, so "due tomorrow" stays true on a screen left open. */
 export function useNow(intervalMs = 60_000): Date {
@@ -62,8 +63,12 @@ export function useIsMobile(): boolean {
   return useMediaQuery(MOBILE_QUERY);
 }
 
-export function useAnyCoarsePointer(): boolean {
-  return useMediaQuery("(any-pointer: coarse)");
+/** Effective touch layout: ChromeOS follows the last real input; other devices
+ * retain their coarse-pointer capability. CSS follows the same contract. */
+export function useTouchLayout(): boolean {
+  const override = useSyncExternalStore(subscribeTouchLayout, touchLayoutOverride, () => null);
+  const coarse = useMediaQuery("(any-pointer: coarse)");
+  return override ?? coarse;
 }
 
 let observedFineHover = false;

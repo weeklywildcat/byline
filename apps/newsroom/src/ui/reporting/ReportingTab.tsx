@@ -24,7 +24,7 @@ import { FieldError } from "@byline/newsroom-ui/ui/field";
 import { Input } from "@byline/newsroom-ui/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@byline/newsroom-ui/ui/input-group";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "@byline/newsroom-ui/ui/drawer";
-import { useAnyCoarsePointer } from "@byline/newsroom-ui/lib/hooks";
+import { useTouchLayout } from "@byline/newsroom-ui/lib/hooks";
 import { Popover, PopoverContent, PopoverTrigger } from "@byline/newsroom-ui/ui/popover";
 import { Kbd, KbdGroup } from "@byline/newsroom-ui/ui/kbd";
 import { Progress } from "@byline/newsroom-ui/ui/progress";
@@ -745,7 +745,7 @@ function SourceRow({ context, source, canEdit, canCapture, capture, refresh, onE
 /** Ground rules are recorded by a person, never inferred: a visible badge that is also the editor. */
 function GroundRulesEditor({ context, source, canEdit, refresh }: { context: StoryScreenContext; source: ReportingSource; canEdit: boolean; refresh: () => Promise<unknown> }) {
   const [open, setOpen] = useState(false);
-  const touch = useAnyCoarsePointer();
+  const touch = useTouchLayout();
   const [rule, setRule] = useState(source.groundRules);
   const [permission, setPermission] = useState(source.recordingPermission);
   const [note, setNote] = useState(source.groundRulesNote);

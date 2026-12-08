@@ -569,3 +569,40 @@ for (const touch of [false, true]) {
     });
   });
 }
+
+test.describe("Chromebook with a touchscreen and trackpad", () => {
+  test.use({
+    viewport: { width: 1366, height: 900 },
+    hasTouch: true,
+    userAgent: "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 Chrome/157.0.0.0 Safari/537.36",
+    extraHTTPHeaders: { "sec-ch-ua-platform": '"Chrome OS"' }
+  });
+
+  test("starts compact, follows real touch and trackpad input, and preserves filters", async ({ page, context, request, baseURL }) => {
+    const token = await login(request, baseURL!, "EDITOR");
+    await signIn(context, baseURL!, token);
+    await page.goto("/admin/stories?view=board");
+    const html = page.locator("html");
+    const search = page.getByRole("searchbox", { name: "Search stories" });
+    const heading = page.getByRole("heading", { name: "Stories", exact: true });
+    await expect(html).toHaveAttribute("data-byline-input-mode", "mouse");
+    await expectTarget(search, false);
+    await search.fill("Chromebook test");
+    await heading.tap();
+    await expect(html).toHaveAttribute("data-byline-input-mode", "touch");
+    await expectTarget(search, true);
+    await expect(search).toHaveValue("Chromebook test");
+    const at = await heading.boundingBox();
+    expect(at).not.toBeNull();
+    await page.mouse.move(at!.x + 2, at!.y + 2);
+    await expect(html).toHaveAttribute("data-byline-input-mode", "mouse");
+    await expectTarget(search, false);
+    await heading.tap();
+    await expect(html).toHaveAttribute("data-byline-input-mode", "touch");
+    await expectTarget(search, true);
+    await page.mouse.click(at!.x + 3, at!.y + 3);
+    await expect(html).toHaveAttribute("data-byline-input-mode", "mouse");
+    await expectTarget(search, false);
+    await expect(search).toHaveValue("Chromebook test");
+  });
+});
