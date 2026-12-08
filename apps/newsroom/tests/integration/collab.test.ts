@@ -2,6 +2,7 @@ import { $createParagraphNode, $createTextNode, $getRoot, type ElementNode } fro
 import { bindEditor } from "@byline/editor/collab";
 import { createLocalReq, getPayload, type Payload } from "payload";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import * as encoding from "lib0/encoding";
 import { WebSocket } from "ws";
 import { Doc } from "yjs";
 import { connectStory, type StoryConnection } from "../../src/collab/client";
@@ -133,6 +134,38 @@ describe("collaborative writing server", () => {
     const colleague = browser("Second", storyId, first.generation);
     await until(() => colleague.conn.status().state === "closed");
     expect(colleague.conn.status()).toMatchObject({ code: CLOSE.forbidden });
+  });
+
+  it("shares cursors: a browser's echo of someone else's cursor is ignored, never trusted or punished", async () => {
+    const storyId = await newStory("Writer", "Cursor test.");
+    const session = await collabSession(await ctxFor("Writer"), storyId);
+    if (!session.enabled) throw new Error("not shared");
+    const a = browser("Writer", storyId, session.generation);
+    const b = browser("Editor", storyId, session.generation);
+    await until(() => a.conn.status().state === "saved" && b.conn.status().state === "saved");
+    a.conn.provider.awareness.setLocalState({ name: "Writer", color: "#123456", awarenessData: {} });
+    b.conn.provider.awareness.setLocalState({ name: "Editor", color: "#654321", awarenessData: {} });
+    // y-websocket re-sends what it hears, so each browser echoes the other's cursor back to the server.
+    const stamped = (on: typeof a, id: number) => on.conn.provider.awareness.getStates().get(id)?.awarenessData as { userId?: number } | undefined;
+    await until(() => stamped(a, b.doc.clientID)?.userId === accounts.Editor!.id && stamped(b, a.doc.clientID)?.userId === accounts.Writer!.id);
+
+    // A cursor update for someone else's client, newer than the room's, is dropped: nobody can move or rename another person.
+    const claimed = a.conn.provider.awareness.meta.get(a.doc.clientID)!.clock;
+    const update = encoding.createEncoder();
+    encoding.writeVarUint(update, 1);
+    encoding.writeVarUint(update, a.doc.clientID);
+    encoding.writeVarUint(update, claimed + 5);
+    encoding.writeVarString(update, JSON.stringify({ name: "Spoof", color: "#000000" }));
+    const message = encoding.createEncoder();
+    encoding.writeVarUint(message, 1);
+    encoding.writeVarUint8Array(message, encoding.toUint8Array(update));
+    b.conn.provider.ws!.send(encoding.toUint8Array(message));
+    const observer = browser("Editor", storyId, session.generation);
+    await until(() => observer.conn.status().state === "saved" && observer.conn.provider.awareness.getStates().has(a.doc.clientID));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(observer.conn.provider.awareness.getStates().get(a.doc.clientID)?.name).toBe("Writer");
+    expect(a.conn.status().state).toBe("saved");
+    expect(b.conn.status().state).toBe("saved");
   });
 
   it("checkpoints into a Payload draft attributed to everyone who wrote, and to nobody who only read", async () => {

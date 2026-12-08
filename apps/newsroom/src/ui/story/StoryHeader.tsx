@@ -1,5 +1,6 @@
 "use client";
 
+import { CollabMenu, CollabSaveStatus, useStartWritingTogether } from "../collab/CollabCluster";
 import { useStoryCollab } from "../collab/StoryCollab";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@byline/newsroom-ui/ui/alert-dialog";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@byline/newsroom-ui/ui/alert";
@@ -22,7 +23,7 @@ import { PlanningProperties } from "@byline/newsroom-screens/workspace/DetailsSe
 import { useOptionalWorkspace } from "@byline/newsroom-screens/workspace/StoryWorkspace";
 import { useDocumentInfo, useForm, useFormBackgroundProcessing, useFormModified, useFormProcessing } from "@payloadcms/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ChartColumn, Check, ChevronLeft, Ellipsis, History, List, SlidersHorizontal, Smartphone } from "lucide-react";
+import { ArrowRight, ChartColumn, Check, ChevronLeft, Ellipsis, History, List, SlidersHorizontal, Smartphone, Users } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { editorialReadiness } from "../../domain/story-readiness";
@@ -110,6 +111,8 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
   const videoUrl = useStoryField<string>("video.url");
   const liveCoverage = useLiveCoverage();
   const collab = useStoryCollab();
+  const shared = collab?.session?.enabled === true;
+  const startWritingTogether = useStartWritingTogether();
   const editorial = editorialReadiness({ headline: headline.value, section: section.value, contributors: contributors.value, format: format.value, videoUrl: videoUrl.value });
   const [readinessOpen, setReadinessOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -127,7 +130,8 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
   const saveState = useRef({ modified, saving: processing || background });
   saveState.current = { modified, saving: processing || background };
 
-  const newerDraft = hasPublishedDoc && (unpublishedVersionCount > 0 || modified);
+  // A shared Story's checkpoints don't pass through this form, so its own "changed since opened" counts too.
+  const newerDraft = hasPublishedDoc && (unpublishedVersionCount > 0 || modified || Boolean(collab?.changed));
   const scheduledAt = planned?.publicationState.scheduledAt ?? null;
   const scheduledLabel = scheduledAt ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: context.timeZone }).format(new Date(scheduledAt)) : null;
   const priorPath = url.config?.path || url.config?.previousPath;
@@ -369,10 +373,12 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full">
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:order-last max-sm:w-full max-sm:justify-end" role="status" aria-live="polite">
+          {/* A shared Story's save state comes from the collaboration server (Payload doesn't autosave it). */}
+          {shared ? <CollabSaveStatus /> : <span className="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:order-last max-sm:w-full max-sm:justify-end" role="status" aria-live="polite">
             {saving ? <Spinner className="size-3" /> : saveLabel === "Saved" ? <Check className="size-3" aria-hidden="true" /> : null}
             {saveLabel}
-          </span>
+          </span>}
+          <CollabMenu />
           {/* Preview is a frequent writing action: a direct button, never an overflow item (StoryPreviewControl). */}
           <StoryPreviewButton preview={preview} />
           <DropdownMenu>
@@ -383,6 +389,7 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
               <DropdownMenuGroup>
                 <DropdownMenuItem onClick={() => setDetailsOpen(true)}><SlidersHorizontal aria-hidden="true" />Story details{publicationProblems && canEditPublication ? <Badge variant="destructive" className="ml-auto">{publicationProblems}</Badge> : null}</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onOpen("history")}><History aria-hidden="true" />View history</DropdownMenuItem>
+                {startWritingTogether ? <DropdownMenuItem onClick={() => void startWritingTogether()} data-collab-start=""><Users aria-hidden="true" />Write together</DropdownMenuItem> : null}
                 {id != null ? <DropdownMenuItem onClick={() => onOpen("performance")}><ChartColumn aria-hidden="true" />Performance</DropdownMenuItem> : null}
                 {liveCoverage && id != null ? <DropdownMenuItem render={<ShellLink href={liveCoverage.fieldHref} />}><Smartphone aria-hidden="true" />Open in Field Mode</DropdownMenuItem> : null}
               </DropdownMenuGroup>

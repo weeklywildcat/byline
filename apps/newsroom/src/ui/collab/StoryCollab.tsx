@@ -3,8 +3,8 @@
 import type { CollaborationHandle, EditorCollaboration } from "@byline/editor/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Doc, encodeStateAsUpdate } from "yjs";
-import { connectStory, type CollabStatus, type StoryConnection } from "../../collab/client";
+import type { Doc } from "yjs";
+import type { CollabStatus, StoryConnection } from "../../collab/client";
 import type { SessionFacts } from "../../collab/protocol";
 import type { CollabSession } from "../../collab/session";
 import { getJson, postJson } from "../story/api";
@@ -18,7 +18,8 @@ import { getJson, postJson } from "../story/api";
  * (Payload does after some saves), anything not yet stored is carried into
  * the next connection, never dropped.
  *
- * Nothing is kept in IndexedDB or localStorage.
+ * Nothing is kept in IndexedDB or localStorage. Yjs and y-websocket load
+ * only for a shared Story (./share.ts).
  */
 
 export type Collaborator = { clientId: number; userId: number; name: string; color: string; avatar: string | null; mode: EditingMode; self: boolean };
@@ -38,6 +39,8 @@ export type StoryCollab = {
   setEnabled: (enabled: boolean) => Promise<void>;
   reload: () => void;
   editor: EditorCollaboration | null;
+  /** Something was written in the shared draft since this page opened (so a published Story has unpublished changes). */
+  changed: boolean;
 };
 
 const Context = createContext<StoryCollab | null>(null);
@@ -93,26 +96,40 @@ export function StoryCollabProvider({ api, storyId, userId, readOnly, children }
   const carry = useRef<Uint8Array | null>(null);
   const [mode, setModeState] = useState<EditingMode>("writing");
   const modeRef = useRef(mode);
+  const [changed, setChanged] = useState(false);
   modeRef.current = mode;
 
   const enabled = session?.enabled === true ? session : null;
+  const [runtime, setRuntime] = useState<typeof import("./share") | null>(null);
+  useEffect(() => {
+    if (!enabled || runtime) return;
+    let cancelled = false;
+    void import("./share").then((loaded) => { if (!cancelled) setRuntime(loaded); });
+    return () => { cancelled = true; };
+  }, [enabled, runtime]);
   // A new generation (a restore, collaboration turned back on) starts clean: the old draft's changes are already in its saved version.
   useEffect(() => { carry.current = null; }, [enabled?.generation]);
 
   const editor = useMemo<EditorCollaboration | null>(() => {
-    if (!enabled || storyId == null) return null;
+    if (!enabled || !runtime || storyId == null) return null;
     return {
       open(): CollaborationHandle {
-        const doc = new Doc();
-        const connection = connectStory({ url: enabled.url, storyId, generation: enabled.generation, doc, initialState: carry.current });
+        const { doc, connection, snapshot } = runtime.openShare({ url: enabled.url, storyId, generation: enabled.generation, initialState: carry.current });
         carry.current = null;
         const live: Live = { doc, connection, synced: false };
         store.set(live);
+        let firstCheckpoint: number | null | undefined;
         const offStatus = connection.onStatus((next) => {
           if (next.state === "saved" || next.state === "saving") live.synced = true;
+          if (next.state === "saving") setChanged(true);
           store.bump();
         });
-        const offSession = connection.onSession(() => store.bump());
+        const offSession = connection.onSession((facts) => {
+          const seq = facts.checkpoint?.seq ?? null;
+          if (firstCheckpoint === undefined) firstCheckpoint = seq;
+          else if (seq !== firstCheckpoint) setChanged(true);
+          store.bump();
+        });
         const provider = connection.provider;
         provider.awareness.on("change", () => store.bump());
         const role = () => connection.session()?.role ?? enabled.role;
@@ -125,7 +142,7 @@ export function StoryCollabProvider({ api, storyId, userId, readOnly, children }
           subscribe: (listener) => store.subscribe(listener),
           close() {
             // Carry what isn't stored yet into the next mount's connection.
-            if (connection.status().state !== "saved" && connection.status().state !== "closed") carry.current = encodeStateAsUpdate(doc);
+            if (connection.status().state !== "saved" && connection.status().state !== "closed") carry.current = snapshot();
             offStatus();
             offSession();
             connection.destroy();
@@ -135,7 +152,7 @@ export function StoryCollabProvider({ api, storyId, userId, readOnly, children }
         };
       }
     };
-  }, [enabled, readOnly, store, storyId]);
+  }, [enabled, readOnly, runtime, store, storyId]);
 
   const version = useSyncExternalStore(store.subscribe, store.version, store.version);
   const live = store.get();
@@ -176,7 +193,7 @@ export function StoryCollabProvider({ api, storyId, userId, readOnly, children }
 
   const reload = useCallback(() => { void query.refetch(); }, [query]);
 
-  const value = useMemo<StoryCollab>(() => ({ session, doc: live?.synced ? live.doc : null, status, facts, collaborators, mode, setMode, whenSaved, setEnabled, reload, editor }), [collaborators, editor, facts, live, mode, reload, session, setEnabled, setMode, status, whenSaved]);
+  const value = useMemo<StoryCollab>(() => ({ session, doc: live?.synced ? live.doc : null, status, facts, collaborators, mode, setMode, whenSaved, setEnabled, reload, editor, changed }), [changed, collaborators, editor, facts, live, mode, reload, session, setEnabled, setMode, status, whenSaved]);
   return <Context value={value}>{children}</Context>;
 }
 

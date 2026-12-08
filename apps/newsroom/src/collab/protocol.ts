@@ -102,7 +102,7 @@ export function readAwareness(update: Uint8Array): AwarenessEntry[] | null {
   try {
     const decoder = decoding.createDecoder(update);
     const count = decoding.readVarUint(decoder);
-    if (count > 16) return null;
+    if (count > 256) return null;
     const entries: AwarenessEntry[] = [];
     for (let i = 0; i < count; i += 1) {
       const clientID = decoding.readVarUint(decoder);

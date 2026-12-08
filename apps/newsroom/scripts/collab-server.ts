@@ -31,3 +31,6 @@ async function shutdown(signal: string) {
 }
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
+
+// `payload run` exits as soon as this module finishes loading: stay loaded until a signal stops the server (shutdown exits).
+await new Promise<never>(() => undefined);

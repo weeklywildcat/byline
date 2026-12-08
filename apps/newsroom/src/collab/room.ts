@@ -215,15 +215,16 @@ export class Room {
       connection.socket.close(CLOSE.invalid, "Malformed cursor update.");
       return;
     }
-    for (const entry of entries) {
-      const owner = [...this.connections].find((other) => other !== connection && other.clients.has(entry.clientID));
-      if (owner) {
-        connection.socket.close(CLOSE.invalid, "That editor session belongs to someone else.");
-        return;
-      }
+    // y-websocket re-sends every awareness change it hears, other people's included: those echoes are dropped, never trusted or
+    // claimed. A connection speaks only for its own clients, and only with something newer than the room already has.
+    const own = entries.filter((entry) => {
+      if ([...this.connections].some((other) => other !== connection && other.clients.has(entry.clientID))) return false;
+      if (!connection.clients.has(entry.clientID) && entry.clock <= (this.awareness.meta.get(entry.clientID)?.clock ?? -1)) return false;
       connection.clients.add(entry.clientID);
-    }
-    applyAwarenessUpdate(this.awareness, writeAwareness(entries.map((entry) => ({ ...entry, state: stampIdentity(entry.state, connection.identity) }))), connection);
+      return true;
+    });
+    if (!own.length) return;
+    applyAwarenessUpdate(this.awareness, writeAwareness(own.map((entry) => ({ ...entry, state: stampIdentity(entry.state, connection.identity) }))), connection);
   }
 
   private broadcastUpdate(update: Uint8Array, origin: unknown): void {
