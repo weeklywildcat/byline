@@ -1,4 +1,4 @@
-import type { CollectionConfig, Where } from "payload";
+import type { CollectionConfig, Field, Where } from "payload";
 import { collectionScope } from "../access/collection-context";
 import { inIds, storyScope } from "../access/story-context";
 import { nobody } from "../access/user";
@@ -8,8 +8,9 @@ import { LOGGED_ACTIONS, OPEN_ACTIONS, OPEN_PROJECT_ACTIONS } from "../activity/
 /**
  * The newsroom activity log (docs/newsroom-activity.md). The slug predates
  * activity outside stories and is kept, like `collections` for Projects.
- * Rows are written only by `recordActivity`, in the same transaction as the
- * change they describe, and never edited.
+ * Native rows are written only by `recordActivity`, in the same transaction as the
+ * change they describe, and never edited. The offline archive importer writes
+ * reviewed historical evidence with its original time and provenance.
  *
  * Who reads a row follows the record it is about:
  * - a Story's events: its managers; a participant (assigned work only)
@@ -20,6 +21,16 @@ import { LOGGED_ACTIONS, OPEN_ACTIONS, OPEN_PROJECT_ACTIONS } from "../activity/
  * - polls: editors, who manage polls.
  * Confidential reporting material is checked again when the feed is read.
  */
+// Only the operator's offline history import may populate these fields. No
+// HTTP or MCP caller can create, edit or forge imported activity.
+const historicalFields: Field[] = [
+  { name: "historicalKey", type: "text", unique: true, maxLength: 100 },
+  { name: "historicalSource", type: "select", options: ["ionos_wp", "bell_wp"] },
+  { name: "historicalEvidence", type: "select", options: ["revision", "recorded", "unattributed", "verified-media"] },
+  { name: "historicalBatch", type: "text", index: true, maxLength: 100 },
+  { name: "historicalImportedAt", type: "date" }
+].map((field) => ({ ...field, access: { create: () => false, update: () => false } })) as Field[];
+
 export const StoryActivity: CollectionConfig = {
   slug: "story-activity",
   admin: { hidden: true },
@@ -60,6 +71,7 @@ export const StoryActivity: CollectionConfig = {
     },
     // Who arranged a system action (a scheduled publication); never the actor.
     { name: "onBehalfOf", type: "relationship", relationTo: "users" },
+    ...historicalFields,
     ...attributionFields()
   ]
 };

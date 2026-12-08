@@ -78,6 +78,9 @@ The private Byline newsroom uses Payload, Next.js, and PostgreSQL. The public si
   (`story-activity`, slug kept) plus Story versions read in place. Write rows
   only through `recordActivity` with the change's own `req`, so they share its
   transaction and attribution; add new actions to `src/activity/catalog.ts`.
+  The offline historical importer is the sole exception for reviewed legacy
+  rows: it preserves source provenance and original time in its own locked
+  transaction without creating Story versions or emitting native activity.
   Attribution comes only from `req.context` set by the MCP transport from the
   grant's registered client, never from tool arguments, headers or announced
   client names. Apps are never actors, staff accounts or bylines. Read activity
