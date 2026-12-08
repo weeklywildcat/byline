@@ -34,8 +34,10 @@ requires an enterprise-installed extension. Network membership does not
 establish device ownership, and an IP allowlist would miss devices at home.
 
 The warning precedes password, saved-password and Google sign-in, including Google's
-SDK. On detected Chromebooks, the email/password form is expanded by default
-while Google remains available (even on a dismissed personal Chromebook).
+SDK, and the remembered account below: nothing about who signed in before is
+shown until the notice is acknowledged. On detected Chromebooks, email and
+password lead for a first-time visitor while Google remains one action away
+(even on a dismissed personal Chromebook).
 Acknowledgment lasts for that login view only. **This is a personal
 Chromebook** remembers the choice using first-party browser-profile storage
 (not the staff account); clearing the browser's site data or choosing
@@ -201,6 +203,49 @@ The UX migrations add `redirects`, a private last public path on each Story plan
 Story version attribution fields,
 `story_activity`, `story_notes` and its replies, and private `content_health` scan
 records. The maintenance task extends Payload's native job task vocabulary.
+
+### The sign-in page
+
+The login screen follows Shadcn's `login-02` block: the sign-in controls in the
+left half with the existing Weekly Wildcat logo above them, and a large
+[Unsplash](https://unsplash.com/documentation) photograph in the right half,
+inset 12–16px with rounded corners. The split applies to landscape screens at
+least 900px wide; portrait tablets and phones get a single column, and the
+photograph is not drawn or requested there (a `<picture>` source gated on the
+same media query). The photograph is optional: without one the panel is neutral
+and nothing else changes. `src/auth/unsplash.ts` keeps its server-side pool,
+validation, referral parameters and attribution (shown bottom right). The page
+follows the system's light or dark appearance (Byline itself is light-only) and
+`prefers-reduced-motion`; the only motion is a 180ms fade between views.
+
+**Remembered account.** After a successful sign-in the browser keeps a small
+presentation hint in `localStorage` (`byline:remembered-account:v1`): first
+name, initials, the account's email (to prefill the form), the last successful
+method (`password`, `saved-password`, `passkey` or `google`; DBSC is a
+protection on a session, so the underlying method is recorded) and the time.
+Never a password, token, session, credential, key, role or DBSC information. It
+is a UX preference, not proof of identity or authorization, and every value
+read back is validated and bounded: corrupted, outdated, tampered or
+90-day-old records (and blocked storage) mean a first-time screen. The record
+is written only after the session exists (for DBSC, once binding succeeds) and
+comes from the signed-in account (`/users/me`), never from what was typed or an
+unverified identity. A failed attempt never changes it. Google's redirect flow
+leaves the browser on a newsroom page with no script of ours having run, so the
+server adds a two-minute `byline-signed-in=google` cookie (method only, set after
+the session) and `RememberSignIn` in the admin layout records the account and
+clears it. Nothing personal is ever put in a URL.
+
+Returning visitors see an avatar, "Welcome back, Gibson.", one prominent action
+for the last method, **Other sign-in options** and a quiet **Not you?** (which
+forgets the account). If that method is unavailable the next best one leads
+(passkey, then saved password, then email and password). First-time visitors
+see no greeting, Google first (email and password first on Chromebooks), and the
+same quiet options, plus **Remember me on this browser** (on by default; off
+forgets the account and stops remembering). Normal sign-out keeps the account;
+**Sign out and forget this account** in the account menu clears it, for shared
+devices. Device-bound sign-in lives under **Advanced** in the options and is
+never turned on by remembering. Storage and network failures never prevent
+signing in.
 
 ### Modern authentication
 

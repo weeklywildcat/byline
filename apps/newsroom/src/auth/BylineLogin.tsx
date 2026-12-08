@@ -10,8 +10,12 @@ import { isChromebook } from "./chromebook";
 import "../ui/login.css";
 import { GOOGLE_BUTTON, GOOGLE_CREDENTIAL, GOOGLE_START, googleConfig, newsroomReturnTo } from "./config";
 import { LoginForm } from "./LoginForm";
+import { LoginPhoto } from "./LoginPhoto";
 import { DBSC, PASSKEY, dbscConfig, passkeyConfig } from "./modern-config";
 import { loginPhoto } from "./unsplash";
+
+// The two-column layout in login.css starts here; keep the two in step.
+const PHOTO_MEDIA = "(min-width: 900px) and (orientation: landscape)";
 
 export function BylineLogin({ initPageResult: { req }, searchParams }: AdminViewServerProps) {
   const { payload } = req;
@@ -38,6 +42,7 @@ export function BylineLogin({ initPageResult: { req }, searchParams }: AdminView
       passkeyBase={!chromebook && passkeyConfig() ? routes.api + PASSKEY : null}
       dbscBase={dbscConfig() ? routes.api + DBSC : null}
       endpoint={`${routes.api}/${admin.user}/login`}
+      meUrl={`${routes.api}/${admin.user}/me`}
       returnTo={returnTo}
       forgotHref={payload.email.name === "console" ? null : `${routes.admin}${admin.routes.forgot}`}
     />
@@ -45,18 +50,22 @@ export function BylineLogin({ initPageResult: { req }, searchParams }: AdminView
   return (
     <main className="byline-ui-root">
       <div className="byline-login">
-        {photo && <img className="byline-login-photo" src={photo.image} alt="" referrerPolicy="no-referrer" />}
-        <div className="byline-login-shade" aria-hidden="true" />
-        <section className="byline-login-card" aria-labelledby="byline-login-title">
-          <img className="byline-login-logo" src={logo.src} alt="Weekly Wildcat" />
-          <h1 id="byline-login-title">Sign in to Byline</h1>
-          <p className="byline-login-subtitle">The Weekly Wildcat newsroom</p>
-          {chromebook ? <ChromebookLoginGate>{form}</ChromebookLoginGate> : form}
+        <section className="byline-login-main" aria-labelledby="byline-login-title">
+          <div className="byline-login-content">
+            <img className="byline-login-logo" src={logo.src} alt="Weekly Wildcat" />
+            <h1 id="byline-login-title" className="byline-login-sr">Sign in to Byline</h1>
+            {chromebook ? <ChromebookLoginGate>{form}</ChromebookLoginGate> : form}
+          </div>
         </section>
-        {photo && <p className="byline-login-credit">
-          Photo by <a href={photo.photographer} target="_blank" rel="noopener noreferrer">{photo.name}</a>
-          {" on "}<a href={photo.photo} target="_blank" rel="noopener noreferrer">Unsplash</a>
-        </p>}
+        {/* The photograph is decoration: the page is complete without it. Where the panel is hidden the
+            browser never requests it, because the picture's only source is gated on the same media query. */}
+        <aside className="byline-login-art">
+          {photo && <LoginPhoto src={photo.image} media={PHOTO_MEDIA} />}
+          {photo && <p className="byline-login-credit">
+            Photo by <a href={photo.photographer} target="_blank" rel="noopener noreferrer">{photo.name}</a>
+            {" on "}<a href={photo.photo} target="_blank" rel="noopener noreferrer">Unsplash</a>
+          </p>}
+        </aside>
       </div>
     </main>
   );
