@@ -22,7 +22,8 @@ import { ItemGroup } from "@byline/newsroom-ui/ui/item";
 import { PageHeader } from "../planning/PlanningPage";
 import { StoryCreateDialog } from "../story/StoryCreateDialog";
 import { TaskCreateDialog } from "../story/TaskCreateDialog";
-import { ActivityRow, RowSkeletons } from "../story/rows";
+import { RowSkeletons } from "../story/rows";
+import { ActivityList } from "../activity/ActivityList";
 import { describeEditorialError } from "../editorial/editorial-model";
 import { siteDay } from "../home/newsroom-model";
 import { CollectionAddDialog } from "./CollectionAddDialog";
@@ -271,13 +272,9 @@ export function CollectionWorkspace({
         {tabs.includes("activity") ? (
           <TabsContent value="activity">
             {heading("Activity")}
-            <ItemGroup className="gap-0">
-              {(data.activity ?? []).map((item) => (
-                <ActivityRow key={item.id} item={item} timezone={timezone} now={new Date()} />
-              ))}
-            </ItemGroup>
+            {data.activity?.length ? <ActivityList entries={data.activity} timezone={timezone} now={new Date()} here={{ kind: "project", id: data.collection.id }} byDay label="Project activity" /> : null}
             {!data.activity?.length ? (
-              <CollectionEmpty title="No activity yet">Meaningful reporting changes will appear here.</CollectionEmpty>
+              <CollectionEmpty title="No activity yet">Work on this project and its stories will appear here.</CollectionEmpty>
             ) : null}
           </TabsContent>
         ) : null}

@@ -6,7 +6,7 @@
  * public site, the Astro snapshots, or a public WordPress REST response.
  */
 import type { ContributorEntry, EditorialTask } from "../editorial/editorial-model";
-import type { EditorialActivityRecord } from "../editorial/activity-model";
+import type { ActivityEntry } from "../activity/activity-model";
 import type { ContributorPayload } from "../editorial/editorial-rest";
 import type { StoryVideoSettings } from "../editorial/story-video-model";
 import type { MediaAttachment, MediaReadiness, PlanningPerson, PlanningStory } from "../planning/planning-model";
@@ -147,7 +147,7 @@ export type StoryWorkspace = {
   reporting: ReportingSummary | null;
   mediaAssignments: StoryMediaAssignment[];
   resources: StoryResource[];
-  activity: EditorialActivityRecord[];
+  activity: ActivityEntry[];
   previewUrl: string;
   people: ContributorEntry[];
   capabilities: WorkspaceCapabilities;

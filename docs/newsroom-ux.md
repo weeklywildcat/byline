@@ -33,9 +33,11 @@ or school domain; the [device attributes API](https://developer.chrome.com/docs/
 requires an enterprise-installed extension. Network membership does not
 establish device ownership, and an IP allowlist would miss devices at home.
 
-The warning precedes both password and Google sign-in, including Google's
-SDK. On detected Chromebooks, the email/password form is expanded by default
-while Google remains available (even on a dismissed personal Chromebook).
+The warning precedes password, saved-password and Google sign-in, including Google's
+SDK, and the remembered account below: nothing about who signed in before is
+shown until the notice is acknowledged. On detected Chromebooks, email and
+password lead for a first-time visitor while Google remains one action away
+(even on a dismissed personal Chromebook).
 Acknowledgment lasts for that login view only. **This is a personal
 Chromebook** remembers the choice using first-party browser-profile storage
 (not the staff account); clearing the browser's site data or choosing
@@ -201,3 +203,90 @@ The UX migrations add `redirects`, a private last public path on each Story plan
 Story version attribution fields,
 `story_activity`, `story_notes` and its replies, and private `content_health` scan
 records. The maintenance task extends Payload's native job task vocabulary.
+
+### The sign-in page
+
+The login screen follows Shadcn's `login-02` block: the sign-in controls in the
+left half with the existing Weekly Wildcat logo above them, and a large
+[Unsplash](https://unsplash.com/documentation) photograph in the right half,
+inset 12–16px with rounded corners. The split applies to landscape screens at
+least 900px wide; portrait tablets and phones get a single column, and the
+photograph is not drawn or requested there (a `<picture>` source gated on the
+same media query). The photograph is optional: without one the panel is neutral
+and nothing else changes. `src/auth/unsplash.ts` keeps its server-side pool,
+validation, referral parameters and attribution (shown bottom right). The page
+follows the system's light or dark appearance (Byline itself is light-only) and
+`prefers-reduced-motion`; the only motion is a 180ms fade between views.
+
+**Remembered account.** After a successful sign-in the browser keeps a small
+presentation hint in `localStorage` (`byline:remembered-account:v1`): first
+name, initials, the account's email (to prefill the form), the last successful
+method (`password`, `saved-password`, `passkey` or `google`; DBSC is a
+protection on a session, so the underlying method is recorded) and the time.
+Never a password, token, session, credential, key, role or DBSC information. It
+is a UX preference, not proof of identity or authorization, and every value
+read back is validated and bounded: corrupted, outdated, tampered or
+90-day-old records (and blocked storage) mean a first-time screen. The record
+is written only after the session exists (for DBSC, once binding succeeds) and
+comes from the signed-in account (`/users/me`), never from what was typed or an
+unverified identity. A failed attempt never changes it. Google's redirect flow
+leaves the browser on a newsroom page with no script of ours having run, so the
+server adds a two-minute `byline-signed-in=google` cookie (method only, set after
+the session) and `RememberSignIn` in the admin layout records the account and
+clears it. Nothing personal is ever put in a URL.
+
+Returning visitors see an avatar, "Welcome back, Gibson.", one prominent action
+for the last method, **Other sign-in options** and a quiet **Not you?** (which
+forgets the account). If that method is unavailable the next best one leads
+(passkey, then saved password, then email and password). First-time visitors
+see no greeting, Google first (email and password first on Chromebooks), and the
+same quiet options, plus **Remember me on this browser** (on by default; off
+forgets the account and stops remembering). Normal sign-out keeps the account;
+**Sign out and forget this account** in the account menu clears it, for shared
+devices. Device-bound sign-in lives under **Advanced** in the options and is
+never turned on by remembering. Storage and network failures never prevent
+signing in.
+
+### Modern authentication
+
+- **Saved passwords (Immediate UI):** browsers advertising `immediateGet` and
+  `PasswordCredential` offer "Use saved password" after the usual Chromebook
+  warning. A user gesture requests password credentials only with
+  `uiMode: "immediate"`. Selection sends credentials to the ordinary Payload
+  password endpoint; unavailable/dismissed credentials fall back to the form.
+  Chrome policy still governs password availability. Byline never stores a
+  user's password in its own browser storage. Do not save passwords on shared
+  or school-managed devices.
+- **Passkeys:** on non-ChromeOS devices, Account → Account security lets staff
+  name, register (within five minutes of a fresh sign-in), list and remove
+  discoverable WebAuthn credentials. Sign-in requires authenticator user
+  verification. The server derives the RP ID and origin exclusively from
+  `BYLINE_NEWSROOM_URL`; no Google login or district cooperation is necessary.
+  Enrollment and sign-in use single-use, expiring, browser-bound challenges
+  backed by PostgreSQL, SimpleWebAuthn verification and ordinary Payload
+  sessions. Only public keys and credential metadata are stored. Removing a
+  passkey prevents future assertions, but does not revoke existing sessions.
+  Account deletion removes credentials. Password and Google remain available.
+  `BYLINE_PASSKEYS_ENABLED=0` disables the feature. ChromeOS is excluded
+  conservatively, including personal Chromebooks; the device signal is advisory.
+- **Device Bound Session Credentials (DBSC) pilot:** available by default on
+  HTTPS (`BYLINE_DBSC_ENABLED=0` disables it). Explicitly opt in on password or
+  passkey sign-in; Google is unchanged. The initial login issues a short-lived
+  browser-bound registration grant, not a bearer login cookie. Only a signed
+  ES256 registration proof creates the bound Payload session; its native JWT
+  and cookie expire after at most five minutes. Renewals require single-use
+  signed challenges using the registered public key. A successfully bound
+  session has the original native seven-day deadline, which is fixed (not
+  rolling). Ordinary Payload sessions have a seven-day rolling lifetime on all
+  devices and can renew while active. Sign out on shared or school-managed
+  devices when finished. The normal
+  Payload refresh endpoint cannot extend a bound JWT. Logout and account
+  deletion revoke bindings. Unsupported browsers can sign in normally.
+  Use only on personal devices, not shared devices. Validate hardware-backed
+  registration, automatic refresh and logout on supported Chrome before relying
+  on it. It does not protect against monitoring or access to an unlocked device.
+
+References: [Immediate UI](https://developer.chrome.com/docs/identity/immediate-ui-mode),
+[WebAuthn](https://www.w3.org/TR/webauthn-3/),
+[Chrome DBSC](https://developer.chrome.com/docs/web-platform/device-bound-session-credentials),
+[DBSC working draft](https://w3c.github.io/webappsec-dbsc/).

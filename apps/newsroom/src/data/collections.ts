@@ -1,3 +1,4 @@
+import { recordActivity } from "../newsroom/story-activity";
 import { randomBytes } from "node:crypto";
 import {
   DATASET_KEY_PATTERN,
@@ -246,6 +247,11 @@ export const DataProjects: CollectionConfig = {
   access: { read: signedIn, create: editorsOnly, update: editorsOnly, delete: editorsOnly, readVersions: signedIn },
   hooks: {
     beforeChange: [guardProjectPublication],
+    afterChange: [async ({ doc, previousDoc, operation, req }) => {
+      if (operation === "create") await recordActivity(req, { action: "data-project-created", record: doc.id, subject: "data-project" });
+      if (doc._status === "published" && previousDoc?._status !== "published") await recordActivity(req, { action: "data-project-published", record: doc.id, subject: "data-project" });
+      return doc;
+    }],
     // Never silently remove a reader's content: a project that published Stories show cannot be deleted.
     beforeDelete: [async ({ id, req }) => {
       const uses = await publishedStoriesEmbedding(req.payload, Number(id));

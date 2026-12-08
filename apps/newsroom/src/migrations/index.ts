@@ -41,6 +41,8 @@ import * as migration_20261207_202458_newsroom_coordination from './20261207_202
 import * as migration_20261207_213026_forward_planning from './20261207_213026_forward_planning';
 import * as migration_20261207_220135_projects_milestones_decisions from './20261207_220135_projects_milestones_decisions';
 import * as migration_20261207_221548_meetings from './20261207_221548_meetings';
+import * as migration_20261207_230000_modern_auth from './20261207_230000_modern_auth';
+import * as migration_20261208_022329_newsroom_activity from './20261208_022329_newsroom_activity';
 
 export const migrations = [
   {
@@ -256,6 +258,16 @@ export const migrations = [
   {
     up: migration_20261207_221548_meetings.up,
     down: migration_20261207_221548_meetings.down,
-    name: '20261207_221548_meetings'
+    name: '20261207_221548_meetings',
+  },
+  {
+    up: migration_20261207_230000_modern_auth.up,
+    down: migration_20261207_230000_modern_auth.down,
+    name: '20261207_230000_modern_auth',
+  },
+  {
+    up: migration_20261208_022329_newsroom_activity.up,
+    down: migration_20261208_022329_newsroom_activity.down,
+    name: '20261208_022329_newsroom_activity'
   },
 ];

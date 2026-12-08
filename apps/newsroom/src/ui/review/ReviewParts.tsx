@@ -8,6 +8,7 @@ import { Textarea } from "@byline/newsroom-ui/ui/textarea";
 import { Check, ChevronRight, Circle, CircleDot, MinusCircle, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import type { ReviewCommentView, ReviewStepView } from "./api";
+import { CommentAttribution } from "../activity/CommentAttribution";
 
 /** "Nov 9 at 10:43 AM" in the newsroom timezone. */
 export function when(iso: string, timeZone: string): string {
@@ -110,11 +111,11 @@ function Thread({ thread, timeZone, canReply, onReply, onResolve, onRemove, focu
       <ItemContent className="gap-1.5">
         {thread.quote ? <blockquote className="border-l-2 border-border pl-2 text-xs text-muted-foreground italic">“{thread.quote}”</blockquote> : null}
         <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{thread.body}</p>
-        <ItemDescription>{thread.author?.name ?? "Someone"} · {thread.state === "pending" ? "Not sent yet" : when(thread.publishedAt ?? thread.createdAt, timeZone)}</ItemDescription>
+        <ItemDescription className="flex flex-wrap items-center gap-1.5"><CommentAttribution author={thread.author} via={thread.via} />{thread.author?.name ?? "Someone"} · {thread.state === "pending" ? "Not sent yet" : when(thread.publishedAt ?? thread.createdAt, timeZone)}</ItemDescription>
         {thread.replies.map((reply) => (
           <div key={reply.id} className="border-l border-border pl-3">
             <p className="text-sm whitespace-pre-wrap">{reply.body}</p>
-            <p className="text-xs text-muted-foreground">{reply.author?.name ?? "Someone"} · {when(reply.createdAt, timeZone)}</p>
+            <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><CommentAttribution author={reply.author} via={reply.via} />{reply.author?.name ?? "Someone"} · {when(reply.createdAt, timeZone)}</p>
           </div>
         ))}
       </ItemContent>
