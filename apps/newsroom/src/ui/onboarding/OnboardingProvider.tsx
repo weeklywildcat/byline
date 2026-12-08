@@ -75,18 +75,24 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 
   // Where focus goes back to when onboarding ends.
   const returnFocus = useRef<() => HTMLElement | null>(() => null);
+  const cancelRestoreFocus = useRef<(() => void) | null>(null);
   const restoreFocus = useCallback(() => {
+    cancelRestoreFocus.current?.();
     // A closing dialog keeps the page inert for its exit animation: try again until focus can land.
     const attempt = (left: number) => {
+      cancelRestoreFocus.current = null;
       const preferred = returnFocus.current();
       const heading = document.querySelector<HTMLElement>("main h1");
       const into = preferred && isTourTargetVisible(preferred) ? preferred : heading;
       if (!into) return;
       if (into === heading && !heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
       into.focus({ preventScroll: true });
-      if (document.activeElement !== into && left > 0) window.setTimeout(() => attempt(left - 1), 60);
+      if (document.activeElement !== into && left > 0) {
+        const timer = window.setTimeout(() => attempt(left - 1), 60);
+        cancelRestoreFocus.current = () => window.clearTimeout(timer);
+      }
     };
-    afterFrame(() => attempt(10));
+    cancelRestoreFocus.current = afterFrame(() => attempt(10));
   }, []);
 
   const record = useCallback(async (outcome: OnboardingOutcome) => {
@@ -142,6 +148,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      cancelRestoreFocus.current?.();
+      cancelRestoreFocus.current = null;
     };
   }, []);
   useEffect(() => {

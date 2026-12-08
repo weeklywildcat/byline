@@ -71,6 +71,8 @@
     "@simplewebauthn/server": "14.1.0",
     "@tanstack/react-query": "5.104.5",
     "@tanstack/react-table": "8.21.3",
+    "@ui-sdk/core": "^0.1.0-beta.6",
+    "@ui-sdk/react": "^0.1.0-beta.6",
     "@xyflow/react": "12.12.1",
     "driver.js": "1.14.0",
     "drizzle-orm": "0.45.2",
