@@ -488,6 +488,14 @@ async function accountMenu(page: Page, item: string) {
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 }
 
+/** Sign out from the account menu, answering whether to keep this account saved on the device. */
+async function signOutFromMenu(page: Page, choice: "Keep and sign out" | "Forget and sign out") {
+  await accountMenu(page, "Sign out");
+  const prompt = page.getByRole("alertdialog", { name: "Keep your account saved on this device?" });
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole("button", { name: choice, exact: true }).click();
+}
+
 test.describe("Remembered account", () => {
   test("shows the authenticated account's profile picture while signed out and forgets it", async ({ page }) => {
     await page.goto("/admin/login");
@@ -521,8 +529,8 @@ test.describe("Remembered account", () => {
     expect(JSON.stringify(record)).not.toContain(password);
     expect(await page.evaluate(() => JSON.stringify(window.localStorage))).not.toMatch(/token|session|payload-token|secret/i);
 
-    // Signing out normally keeps "welcome back".
-    await accountMenu(page, "Sign out");
+    // Keeping the account when signing out keeps "welcome back".
+    await signOutFromMenu(page, "Keep and sign out");
     await expect(page).toHaveURL(/\/admin\/login$/);
     await expect(page.getByRole("heading", { name: "Welcome back, Sam." })).toBeVisible();
     await expect(page.getByLabel("Email", { exact: true })).toHaveValue(staff);
@@ -559,7 +567,7 @@ test.describe("Remembered account", () => {
     await usePassword(page);
     await signIn(page, staff, password);
     await expect(page).toHaveURL(/\/admin$/);
-    await accountMenu(page, "Sign out and forget this account");
+    await signOutFromMenu(page, "Forget and sign out");
     await expect(page).toHaveURL(/\/admin\/login$/);
     await ready(page);
     await expect(page.getByText(/Welcome back/)).toHaveCount(0);
@@ -811,9 +819,9 @@ test.describe("Login layout", () => {
         const currentSrc = () => image.evaluate(element => (element as HTMLImageElement).currentSrc);
         await expect.poll(currentSrc).toContain("https://images.unsplash.com/");
         const selected = new URL(await currentSrc());
-        expect(Number(selected.searchParams.get("w"))).toBeGreaterThanOrEqual(2560);
-        expect(Number(selected.searchParams.get("w"))).toBeLessThanOrEqual(5120);
-        expect(selected.searchParams.get("q")).toBe("90");
+        // The cover crop wants ~2700 pixels here; the largest offered is 2560, at a modest quality.
+        expect(Number(selected.searchParams.get("w"))).toBe(2560);
+        expect(selected.searchParams.get("q")).toBe("75");
         expect(selected.searchParams.get("ixid")).toBe("byline-fixture");
       });
     });

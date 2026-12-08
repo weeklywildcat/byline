@@ -16,7 +16,9 @@ with `status=guest`, with no second contributor type or guest collection.
 Editors manage People at `/admin/people`, after Collections in primary navigation.
 Staff do not see or have API access to the management directory. An enabled
 account whose linked Person exists gets **My profile** in its account menu at
-`/admin/profile`. An unlinked account visiting that route gets an explanation;
+`/admin/profile`, with **Security** (`/admin/security`) and **Connected apps**
+(`/admin/connected-apps`) as its other tabs; an account without a linked
+Person opens My profile on Security. An unlinked account visiting that route gets an explanation;
 Byline does not create or link a Person automatically. Only administrators reach
 the raw Payload People screen in System administration.
 

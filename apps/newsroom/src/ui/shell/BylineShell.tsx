@@ -22,6 +22,7 @@ import { CollectionsWorkspaceShell } from "../collections/CollectionsWorkspaceSh
 import { SIDEBAR_COOKIE, SIDEBAR_SHORTCUT } from "./shell-config";
 import { PresenceProvider } from "./PresenceProvider";
 import { OnboardingProvider } from "../onboarding/OnboardingProvider";
+import { SignOutPrompt } from "./sign-out";
 
 /**
  * The Byline application shell's state, above every admin view: one query
@@ -81,7 +82,7 @@ export function BylineShell({ defaultOpen, children }: { defaultOpen: boolean; c
             </ShellNavigationProvider>
           </SidebarWidthSyncProvider>
         </ShellLayoutProvider>
-        {account ? <AdminRoot className="byline-shell-toaster">{null}</AdminRoot> : null}
+        {account ? <AdminRoot className="byline-shell-toaster"><SignOutPrompt /></AdminRoot> : null}
       </SidebarProvider>
     </QueryClientProvider>
   );

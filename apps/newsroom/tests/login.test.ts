@@ -65,7 +65,9 @@ it("loads photos off the request path, coalesces refreshes and excludes untruste
   const cold = loginPhoto(schedule);
   expect(cold).toMatchObject({ name: "Yoshi Takekawa", photo: "https://unsplash.com/photos/4qKVQYOluDk?utm_source=weekly_wildcat_cms&utm_medium=referral" });
   expect(loginPhoto(schedule)).toEqual(cold);
-  expect(cold?.srcSet).toContain("4032w");
+  // Never more than 2560 pixels wide, even from a 4032-pixel original.
+  expect(cold?.srcSet).toContain("2560w");
+  expect(cold?.srcSet).not.toContain("4032w");
   expect(fetch).not.toHaveBeenCalled();
   expect(schedule).toHaveBeenCalledTimes(1);
   await schedule.mock.calls[0][0]();
@@ -81,11 +83,11 @@ it("loads photos off the request path, coalesces refreshes and excludes untruste
     expect(image.origin).toBe("https://images.unsplash.com");
     expect(image.searchParams.get("ixid")).toBe("test-photo");
     expect(image.searchParams.get("auto")).toBe("format");
-    expect(image.searchParams.get("q")).toBe("90");
+    expect(image.searchParams.get("q")).toBe("75");
     expect(image.searchParams.get("w") + "w").toBe(descriptor);
     return Number(image.searchParams.get("w"));
   });
-  expect(candidates).toEqual([1280, 1920, 2560, 3200, 3840, 5120]);
+  expect(candidates).toEqual([1280, 1600, 1920, 2560]);
   expect(schedule).toHaveBeenCalledTimes(1);
 });
 
@@ -110,7 +112,8 @@ it("retains known-good photos when a refresh fails or returns no usable records"
   await schedule.mock.calls[0][0]();
   const cached = loginPhoto(schedule);
   expect(cached).toMatchObject({ name: "Photographer", photographer: "https://unsplash.com/@photo?utm_source=weekly_wildcat_cms&utm_medium=referral" });
-  expect(cached?.srcSet).toContain("3200w");
+  expect(cached?.srcSet).toContain("2560w");
+  expect(cached?.srcSet).not.toContain("3200w");
   expect(cached?.srcSet).toContain("ixid=test-photo");
   expect(cached?.srcSet).not.toContain("fm=jpg");
   vi.advanceTimersByTime(12 * 60 * 60_000);
@@ -154,7 +157,7 @@ it("never requests more pixels than the photo has", async () => {
   vi.resetModules();
   const { loginPhoto } = await import("../src/auth/unsplash");
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([{
-    width: 3000, height: 1800, urls: { raw: "https://images.unsplash.com/photo-fixture?ixid=test-photo" },
+    width: 2400, height: 1600, urls: { raw: "https://images.unsplash.com/photo-fixture?ixid=test-photo" },
     user: { name: "Photographer", links: { html: "https://unsplash.com/@photo" } },
     links: { html: "https://unsplash.com/photos/example" },
   }])));
@@ -162,7 +165,7 @@ it("never requests more pixels than the photo has", async () => {
   loginPhoto(schedule);
   await schedule.mock.calls[0][0]();
   expect(loginPhoto(schedule)!.srcSet.split(", ").map(candidate => Number(candidate.split(" ")[1]!.slice(0, -1))))
-    .toEqual([1280, 1920, 2560, 3000]);
+    .toEqual([1280, 1600, 1920, 2400]);
 });
 
 describe("expired session", () => {
@@ -197,4 +200,38 @@ describe("expired session", () => {
     expect(thrown?.digest).toContain("NEXT_REDIRECT;replace;/admin/login?redirect=%2Fadmin%2Fcalendar");
     expect(() => redirectIfSignedOut({ req: { user: { id: 1, enabled: false }, payload } as never })).not.toThrow();
   });
+});
+
+it("shows the photo a browser fetched ahead, and picks a different one to fetch next", async () => {
+  vi.stubEnv("BYLINE_UNSPLASH_ACCESS_KEY", "server-fixture-photo-key");
+  vi.resetModules();
+  const { loginPhoto, nextLoginPhoto, preferredPhoto } = await import("../src/auth/unsplash");
+  const photo = (id: string) => ({
+    width: 6000, height: 4000, urls: { raw: `https://images.unsplash.com/photo-${id}?ixid=test` },
+    user: { name: `Photographer ${id}`, links: { html: "https://unsplash.com/@photo" } },
+    links: { html: `https://unsplash.com/photos/${id}` },
+  });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([photo("alpha"), photo("beta"), photo("gamma")])));
+  const schedule = vi.fn<(task: () => Promise<void>) => void>();
+  // Before the pool exists there is only the fallback, and nothing to fetch ahead.
+  const cold = loginPhoto(schedule, "beta")!;
+  expect(cold.id).toBe("4qKVQYOluDk");
+  expect(nextLoginPhoto(cold)).toBeUndefined();
+  await schedule.mock.calls[0]![0]();
+
+  expect(loginPhoto(schedule, "beta")?.id).toBe("beta");
+  // An unknown or malformed hint falls back to a random pool photo.
+  expect(["alpha", "beta", "gamma"]).toContain(loginPhoto(schedule, "removed")?.id);
+  expect(["alpha", "beta", "gamma"]).toContain(loginPhoto(schedule, "../beta")?.id);
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const current = loginPhoto(schedule)!;
+    const next = nextLoginPhoto(current)!;
+    expect(next.id).not.toBe(current.id);
+    expect(["alpha", "beta", "gamma"]).toContain(next.id);
+  }
+
+  expect(preferredPhoto("theme=dark; byline-login-photo=beta; other=1")).toBe("beta");
+  expect(preferredPhoto("byline-login-photo=a%20b")).toBeNull();
+  expect(preferredPhoto("")).toBeNull();
+  expect(preferredPhoto(null)).toBeNull();
 });

@@ -1,6 +1,7 @@
 import { DefaultTemplate } from "@payloadcms/next/templates";
 import type { AdminViewServerProps } from "payload";
-import { AdminRoot } from "@byline/newsroom-ui/components/admin-root";
+import { AccountPage } from "../ui/account/AccountTabs";
+import { linkedPerson } from "../ui/shell/account-server";
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@byline/newsroom-ui/ui/card";
 import { requestUser } from "../access/user";
@@ -13,6 +14,7 @@ export async function BylineConnectedApps({ initPageResult, params, searchParams
   const { req, locale, permissions, visibleEntities } = initPageResult;
   redirectIfSignedOut({ req, params, searchParams });
   const user = requestUser(req);
+  const person = user ? await linkedPerson(req.payload, req.user ?? undefined, user.linkedPerson) : null;
   const config = mcpConfig();
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(searchParams ?? {})) {
@@ -27,8 +29,7 @@ export async function BylineConnectedApps({ initPageResult, params, searchParams
   const ticket = auth && user ? consentTicket(auth, user.id, req.payload.secret) : null;
   return (
     <DefaultTemplate i18n={req.i18n} locale={locale} params={params} payload={req.payload} permissions={permissions} req={req} searchParams={searchParams} user={req.user ?? undefined} visibleEntities={visibleEntities}>
-      <AdminRoot toaster={false}>
-        <main className="mx-auto grid w-full max-w-3xl min-w-0 gap-4 px-4 py-6 md:px-8">
+      <AccountPage current="connected-apps" hasProfile={person?.exists ?? false}>
           <div className="grid gap-1"><h1 className="text-2xl font-semibold">Connected apps</h1><p className="text-sm text-muted-foreground">Manage external access to your Byline account.</p></div>
           {!user || !config ? <Card><CardContent className="py-4 text-sm text-muted-foreground">External connections are unavailable. Ask your newsroom administrator.</CardContent></Card> : <>
             {auth && ticket && client ? <Card>
@@ -65,8 +66,7 @@ export async function BylineConnectedApps({ initPageResult, params, searchParams
               </CardContent>
             </Card>
           </>}
-        </main>
-      </AdminRoot>
+      </AccountPage>
     </DefaultTemplate>
   );
 }
