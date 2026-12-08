@@ -20,7 +20,7 @@ import { Angle, Checklist, ContextSection, MediaContext } from "./StoryContext";
 
 /**
  * The Plan workspace's sections (docs/story-screen.md#plan), built from the
- * same Story Workspace records and dialogs as Story Context. Nothing here is
+ * existing Story Workspace records and dialogs. Nothing here is
  * a new record: the brief is the plan's brief, To do is the Story's tasks and
  * media assignments, interviews are its appointments, activity is its audit
  * trail. The host puts each section in its Card; inside one, quiet headings

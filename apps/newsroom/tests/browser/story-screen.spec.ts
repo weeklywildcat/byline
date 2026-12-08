@@ -38,8 +38,6 @@ async function seedReporting(request: APIRequestContext, baseURL: string, storyI
   transcriptId = (await imported.json()).transcriptId;
   const quote = await request.post(`/api/byline/reporting/transcripts/${transcriptId}/selections`, { headers: headers(baseURL), data: { segmentIds: ["s1"], kind: "quote" } });
   expect(quote.ok(), await quote.text()).toBeTruthy();
-  const verified = await request.post(`/api/byline/reporting/selections/${(await quote.json()).id}/verify`, { headers: headers(baseURL), data: { verified: true } });
-  expect(verified.ok(), await verified.text()).toBeTruthy();
 }
 
 test.beforeAll(async ({ request, baseURL }) => {
@@ -339,34 +337,23 @@ test("switching Write → Plan → Write keeps the same editor, its unsaved word
   expect(JSON.stringify((await readDraft(request, baseURL!, token, draftId)).body)).toContain("Bids are due in March.");
 });
 
-test("Reporting reference sits beside the article when there is room, inserts only a verified quote, and is a Sheet when narrow", async ({ page }) => {
+test("Write is only the article; saved quotes remain reachable in Plan", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1000 });
   await open(page, draftId, "?view=write");
-  const toggle = page.locator("[data-reporting-reference-toggle]");
-  await toggle.click();
-  const pane = page.locator("[data-reporting-reference=pane]");
-  await expect(pane).toBeVisible();
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  // The article keeps a comfortable measure beside it.
-  expect((await page.locator("[data-story-article] textarea[aria-label='Headline']").boundingBox())!.width).toBeGreaterThanOrEqual(600);
-  const quote = pane.locator("[data-saved-quote][data-state=verified]").filter({ hasText: "Students deserve a hot lunch" });
-  await quote.getByRole("button", { name: "Insert quote" }).click();
-  await expect(body(page).locator(":scope > .byline-block-reportedQuote")).toHaveCount(1);
-  await pane.getByRole("button", { name: "Close reporting reference" }).click();
-  await expect(pane).toHaveCount(0);
-  await expect(toggle).toBeFocused();
-  // Undo the insertion so later runs start from the same article.
-  await body(page).click();
-  await page.keyboard.press("ControlOrMeta+z");
+  const article = page.locator("[data-story-article]");
+  await expect(article).toBeVisible();
+  await expect(page.locator("[data-reporting-reference-toggle], [data-reporting-reference], [data-story-context-rail]")).toHaveCount(0);
+  expect((await article.getByRole("textbox", { name: "Headline", exact: true }).boundingBox())!.width).toBeGreaterThanOrEqual(700);
 
-  await page.setViewportSize({ width: 820, height: 1180 });
-  await toggle.click();
-  const sheet = page.getByRole("dialog", { name: "Reporting reference" });
-  await expect(sheet).toBeVisible();
-  await expect(sheet.getByText("Students deserve a hot lunch")).toBeVisible();
-  await sheet.getByRole("button", { name: "Back to article" }).click();
-  await expect(sheet).toBeHidden();
-  await expect(toggle).toBeFocused();
+  await tab(page, "Plan").click();
+  const quote = page.locator("[data-plan-quotes] [data-saved-quote]").filter({ hasText: "Students deserve a hot lunch" });
+  await expect(quote).toContainText("Not verified");
+  await quote.getByRole("button", { name: "Open transcript" }).click();
+  await expect(page.getByRole("heading", { name: "Transcript", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Plan" }).click();
+  await tab(page, "Write").click();
+  await expect(article).toBeVisible();
+  await expect(body(page)).toContainText("The canteen closed in May");
 });
 
 test("the tabs work from the keyboard and follow the WAI-ARIA tabs pattern", async ({ page }) => {

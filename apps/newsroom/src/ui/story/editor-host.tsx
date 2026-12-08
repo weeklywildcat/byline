@@ -48,7 +48,7 @@ function storyChoice(doc: unknown, timeZone: string, excludeId: unknown): StoryC
   return { ...projected.reference, ...(thumbnail ? { thumbnailAsset: thumbnail } : {}) };
 }
 
-export function useNewsroomEditorHost(registerInserter?: BylineEditorHost["registerInserter"]): BylineEditorHost {
+export function useNewsroomEditorHost(): BylineEditorHost {
   const { fetchers, pick, href, editArtDirection, editDetails } = useMediaWorkspace();
   const { config } = useConfig();
   const { user } = useAuth();
@@ -127,8 +127,7 @@ export function useNewsroomEditorHost(registerInserter?: BylineEditorHost["regis
       return asset ? articleMediaFromLibrary(asset) : null;
     },
     // The Media shell owns the one art-direction editor; blocks and the lead image only name a Media ID.
-    editArtDirection: async (id) => (await editArtDirection(Number(id))) !== null,
-    registerInserter
+    editArtDirection: async (id) => (await editArtDirection(Number(id))) !== null
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `get` closes over `api` only
-  }), [admin, api, registerInserter, currentStoryId, custom.repositoryInteractives, custom.repositoryTrackers, editArtDirection, editDetails, fetchers, href, pick, queryClient, role, timeZone]);
+  }), [admin, api, currentStoryId, custom.repositoryInteractives, custom.repositoryTrackers, editArtDirection, editDetails, fetchers, href, pick, queryClient, role, timeZone]);
 }
