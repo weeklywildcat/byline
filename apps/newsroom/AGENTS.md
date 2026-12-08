@@ -67,12 +67,23 @@ The private Byline newsroom uses Payload, Next.js, and PostgreSQL. The public si
   canonical private reporting projects, labelled **Projects** in every piece of
   newsroom copy; keep the `collections` slug, routes and API paths. Milestones
   and the append-only decision log change only through the locked endpoints in
-  `src/projects/records.ts`; Activity is derived, never stored. Coverage/Series is only optional
+  `src/projects/records.ts`; their activity is written to the shared activity log. Coverage/Series is only optional
   `collections.publicPresentation`; never restore a separate `coverages`
   authority or a staff Coverage destination. `collections.stories` owns ordered
   membership; interviews/resources are shared records and work uses `tasks`.
   Collection membership grants no Story access. Use `access/collection-context.ts`
   for decisions; contacts and tasks retain their narrower access.
+- **Activity** (`/admin/activity`, `/admin/staff/:id`,
+  [docs/newsroom-activity.md](../../docs/newsroom-activity.md)) is one log
+  (`story-activity`, slug kept) plus Story versions read in place. Write rows
+  only through `recordActivity` with the change's own `req`, so they share its
+  transaction and attribution; add new actions to `src/activity/catalog.ts`.
+  Attribution comes only from `req.context` set by the MCP transport from the
+  grant's registered client, never from tool arguments, headers or announced
+  client names. Apps are never actors, staff accounts or bylines. Read activity
+  as the viewer and keep reporting rechecks, filter options and profile counts
+  within what the viewer can read. Keep it out of public projections. No
+  leaderboards, scores or streaks.
 - **Meetings** (`meetings`, `src/meetings/`) live on the Calendar
   (`?meeting=`), with no navigation item of their own. The agenda is read live
   as the reader and never stored; action items are `tasks` with `meeting` set,

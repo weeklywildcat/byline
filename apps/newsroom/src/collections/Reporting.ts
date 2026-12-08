@@ -3,7 +3,7 @@ import { changeReporting, createReporting, readReporting } from "../access/repor
 import { atLeast, newsroomUser, relationChanged, relationId, requestUser, sameId } from "../access/user";
 import { lockRow } from "../db/locks";
 import { normalizeGroundRules, REPORTING_FILE_MIME_TYPES, REPORTING_LIMITS, reportingFileKind } from "../domain/reporting";
-import { recordStoryActivity } from "../newsroom/story-activity";
+import { recordActivity } from "../newsroom/story-activity";
 import { privateReportingDir } from "../reporting/paths";
 import { transcriptSearchText } from "../domain/transcript";
 
@@ -80,7 +80,8 @@ const sameStoryContext: CollectionBeforeChangeHook = async ({ data, originalDoc,
 function logConfidentiality(collection: string): CollectionAfterChangeHook {
   return async ({ doc, previousDoc, operation, req }) => {
     if (operation === "update" && previousDoc && Boolean(previousDoc.confidential) !== Boolean(doc.confidential) && req.context?.bylineSystem !== true) {
-      await recordStoryActivity(req, doc.story, doc.confidential ? "material-made-confidential" : "material-made-normal", doc.id);
+      const subject = collection === "reporting-files" ? "reporting-file" as const : collection === "reporting-notes" ? "reporting-note" as const : undefined;
+      if (subject) await recordActivity(req, { action: doc.confidential ? "material-made-confidential" : "material-made-normal", story: doc.story, record: doc.id, subject });
       // Derived material follows its recording (transcripts and their selections).
       if (collection === "reporting-files") await propagateConfidentiality(req, doc.id, Boolean(doc.confidential));
     }

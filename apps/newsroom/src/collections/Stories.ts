@@ -1,4 +1,5 @@
-import { beforeStoryActivity, afterStoryActivity } from "../newsroom/story-activity";
+import { beforeStoryActivity, afterStoryActivity, stampStoryVersion } from "../newsroom/story-activity";
+import { attributionFields } from "../activity/attribution";
 import { requireStoryFacts } from "../newsroom/story-readiness";
 import { queueFactsAfterStoryChange } from "../newsroom/video-facts";
 import { notifyAfterStoryChange } from "../newsroom/notification-hooks";
@@ -203,11 +204,10 @@ export const Stories: CollectionConfig = {
     beforeChange: [({ data, req }) => {
       const restore = req.context.bylineVersionRestore as { draft: boolean } | undefined;
       if (restore?.draft) data._status = "draft";
-      data.versionActor = Number(requestUser(req)?.id) || null;
       data.versionRestored = Boolean(restore);
       delete req.context.bylineVersionRestore;
       return data;
-    }, pinContentFormat, requireStoryFacts, guardPrivilegedBlocks, requireCompleteBody, requirePublishableMedia, guardOffRecordQuotes, stampFirstPublication, urlChanges.beforeChange, beforeStoryActivity],
+    }, stampStoryVersion, pinContentFormat, requireStoryFacts, guardPrivilegedBlocks, requireCompleteBody, requirePublishableMedia, guardOffRecordQuotes, stampFirstPublication, urlChanges.beforeChange, beforeStoryActivity],
     afterChange: [syncPlan, urlChanges.afterChange, afterStoryActivity, queueFactsAfterStoryChange, notifyAfterStoryChange, syncQuoteProvenance, seedDistributionAfterStoryChange, staleApprovalsAfterStoryChange],
     beforeDelete: [async ({ id, req }) => {
       // A hard delete removes private dependents; the ordinary trash update keeps them.
@@ -324,6 +324,8 @@ export const Stories: CollectionConfig = {
     { name: "plan", type: "join", collection: "story-plans", on: "story", admin: { hidden: true } },
     { name: "versionActor", type: "number", admin: { hidden: true }, access: { create: () => false, update: () => false } },
     { name: "versionRestored", type: "checkbox", admin: { hidden: true }, access: { create: () => false, update: () => false } },
+    // How this version was saved: in Byline, through a connected app, or by Byline itself (docs/newsroom-activity.md).
+    ...attributionFields("version"),
     // Migration provenance only. Keep the imported ID in storage, but never let
     // Payload reserve its document sidebar for a read-only implementation detail.
     { ...legacyIdField(), admin: { hidden: true } }

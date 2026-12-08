@@ -94,10 +94,10 @@ export const welcomeTourSteps: readonly TourStepDefinition[] = [
     id: "desks",
     moment: "desks",
     title: "Your editor tools",
-    description: (context) => `People${context.publishDesks.length ? ` and the publishing desks (${list(context.publishDesks)})` : ""} are in your navigation too.`,
-    targets: ["nav-people", "more"],
+    description: (context) => `Manage People in Site, and find the publishing desks (${list(context.publishDesks)}) in your navigation.`,
+    targets: ["nav-front-page", "more", "account"],
     minimumRole: "editor",
-    include: (context) => context.navigation.has("people")
+    include: (context) => context.publishDesks.length > 0
   },
   {
     id: "account",

@@ -162,22 +162,23 @@ describe("activity", () => {
     await payload.create({ collection: "tasks", data: { collection: project, title: "Book the gym", assignees: [accounts.lead.id] }, req: await reqAs("lead"), overrideAccess: false } as never);
     const read = await detail("editor");
     const activity = read.body.activity!;
-    const summaries = activity.map((item) => item.summary);
-    expect(summaries).toEqual(expect.arrayContaining([
-      "Added a task: Book the gym",
-      "Reached a milestone: Info session booked (gym)",
-      "Recorded a decision: Hold the info session in the gym, not the library.",
-      "Created the story"
+    const described = activity.map((item) => `${item.action}: ${item.detail ?? item.subject?.label}`);
+    expect(described).toEqual(expect.arrayContaining([
+      "project-task-created: Book the gym",
+      "milestone-reached: Info session booked (gym)",
+      "decision-recorded: Hold the info session in the gym, not the library.",
+      "story-created: " + activity.find((item) => item.subject?.id === storyA && item.action === "story-created")?.subject?.label
     ]));
-    expect(activity.find((item) => item.summary === "Added a task: Book the gym")?.actor).toMatchObject({ id: accounts.lead.id });
+    expect(activity.find((item) => item.detail === "Book the gym")).toMatchObject({ actor: { id: accounts.lead.id }, attribution: { origin: "direct", application: null } });
     expect(activity.map((item) => item.occurredAt)).toEqual([...activity.map((item) => item.occurredAt)].sort().reverse());
-    expect(activity.filter((item) => item.storyId).map((item) => item.storyId)).toEqual(expect.arrayContaining([storyA, storyB]));
+    const stories = activity.filter((item) => item.subject?.kind === "story").map((item) => item.subject!.id);
+    expect(stories).toEqual(expect.arrayContaining([storyA, storyB]));
   });
 
   it("leaves out activity on stories the reader can't see", async () => {
     const read = await detail("outsider");
     expect(read.status).toBe(200);
-    expect(read.body.activity!.some((item) => item.storyId === storyB)).toBe(false);
+    expect(read.body.activity!.some((item) => item.subject?.kind === "story" && item.subject.id === storyB)).toBe(false);
     expect(JSON.stringify(read.body.activity)).not.toContain("Editors-only budget memo");
   });
 });

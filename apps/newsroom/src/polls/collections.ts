@@ -1,5 +1,6 @@
 import { APIError, type Access, type CollectionConfig, type Where } from "payload";
 import { normalizeDefinition } from "./definition";
+import { recordActivity } from "../newsroom/story-activity";
 import { lockPollMediaReferences } from "./media-usage";
 import { atLeast, editorsOnly, newsroomUser, nobody, requestUser, signedIn } from "../access/user";
 
@@ -62,6 +63,10 @@ export const PollSurveys: CollectionConfig = {
         data.draft = definition;
       }
       return data;
+    }],
+    afterChange: [async ({ doc, operation, req }) => {
+      if (operation === "create") await recordActivity(req, { action: "poll-created", record: doc.id, subject: "poll" });
+      return doc;
     }]
   },
   fields: [
@@ -108,6 +113,11 @@ export const PollVersions: CollectionConfig = {
     beforeOperation: [({ operation, args }) => {
       if (operation === "update" || operation === "updateByID") throw new APIError("A published poll version cannot be changed. Publish a new version instead.", 409);
       return args;
+    }],
+    // A version is created only by publishing (docs/wildcat-polls.md).
+    afterChange: [async ({ doc, operation, req }) => {
+      if (operation === "create") await recordActivity(req, { action: "poll-published", record: doc.survey, subject: "poll" });
+      return doc;
     }]
   },
   fields: [
