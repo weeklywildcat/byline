@@ -13,11 +13,13 @@ import type { SelectionView } from "../reporting/api";
 import { RenderFields } from "@payloadcms/ui";
 import { Plus } from "lucide-react";
 import type { ClientField, SanitizedFieldPermissions } from "payload";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { STORY_FORMAT_OPTIONS } from "../../domain/vocabulary";
 
 import { LiveCoverageSection } from "../live/LiveCoverageSection";
 import { StoryModeControl } from "../live/LiveModeControl";
+import { SharedStoryFields } from "../collab/SharedFields";
+import { useStoryCollab } from "../collab/StoryCollab";
 import { ArticleCanvas } from "./ArticleCanvas";
 import { useNewsroomEditorHost } from "./editor-host";
 import { childField, relationIdsOf, useStoryField } from "./form";
@@ -114,7 +116,10 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
   // The canvas hands its block inserter here; the Reporting sheet inserts a Reported Quote through it.
   const inserter = useRef<StoryBlockInserter | null>(null);
   const registerInserter = useCallback((next: StoryBlockInserter | null) => { inserter.current = next; }, []);
-  const host = useNewsroomEditorHost(registerInserter);
+  const newsroomHost = useNewsroomEditorHost(registerInserter);
+  // Writing together: the editor binds to the shared document this Story's collaboration session provides.
+  const collaboration = useStoryCollab()?.editor ?? null;
+  const host = useMemo(() => ({ ...newsroomHost, collaboration }), [collaboration, newsroomHost]);
   const insertQuote = useCallback((quote: SelectionView) => inserter.current?.("reportedQuote", { text: quote.text, attribution: quote.attribution, reportingSelection: quote.id }) ?? false, []);
   // Reporting reference (beside the article or in its Sheet) inserts a verified quote through this.
   const quoteInserter = context.quoteInserter;
@@ -126,6 +131,7 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
 
   return (
     <BylineEditorHostProvider host={host}>
+      <SharedStoryFields />
       <div className="flex flex-col gap-8">
         <article className="flex w-full flex-col gap-6" aria-label="Article">
           <div className="mx-auto flex w-full max-w-[760px] flex-col gap-3 px-4 md:px-0">

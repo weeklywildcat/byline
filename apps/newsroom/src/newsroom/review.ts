@@ -1,4 +1,5 @@
 import { lifecyclePhase, storedStage } from "@byline/newsroom-screens/story/lifecycle";
+import { checkpointStory } from "../collab/document";
 import { APIError, type CollectionAfterChangeHook, type PayloadRequest } from "payload";
 import { scopeManages, storyScope } from "../access/story-context";
 import { atLeast, relationId, relationIds, sameId } from "../access/user";
@@ -162,6 +163,8 @@ export async function submitForReview(ctx: ScreenContext, storyId: number): Prom
   if (!scopeManages(scope, storyId)) throw new APIError("You can't send this story for review.", 403);
 
   await inTransaction(ctx.req, async () => {
+    // A shared draft is saved first (taking the Story's lock before the plan's, the order every checkpoint uses).
+    await checkpointStory(ctx.req, storyId);
     const plan = await planFor(ctx, storyId);
     await lockRow(ctx.req, "story_plans", plan.id);
     const current = await ctx.req.payload.findByID({ collection: "story-plans", id: plan.id, req: ctx.req, ...system });

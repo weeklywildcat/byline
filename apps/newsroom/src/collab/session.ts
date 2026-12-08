@@ -1,0 +1,77 @@
+import { APIError } from "payload";
+import { inTransaction, lockRow } from "../db/locks";
+import type { ScreenContext } from "../newsroom/screen-models";
+import { collabRoleFor } from "./access";
+import { collaborationMode, collaborationUrl } from "./config";
+import { activeDocument, collabDb, retireDocument } from "./db";
+import { canCollaborate, checkpointStory, openStoryDocument } from "./document";
+import type { CollabRole } from "./protocol";
+import type { Story } from "../payload-types";
+
+/**
+ * The Story screen's view of collaborative writing: whether this Story is
+ * written together, the browser's role, and where to connect. Opening it as a
+ * writer seeds the shared draft from the latest Payload draft (once).
+ */
+export type CollabSession =
+  | { enabled: false; available: boolean; canToggle: boolean }
+  | { enabled: true; available: true; canToggle: boolean; role: CollabRole; url: string; documentId: number; generation: string };
+
+async function planFor(ctx: ScreenContext, storyId: number) {
+  const { docs } = await ctx.req.payload.find({ collection: "story-plans", where: { story: { equals: storyId } }, depth: 0, limit: 1, overrideAccess: true, req: ctx.req, select: { collaborative: true } as never });
+  return docs[0] as { id: number; collaborative?: boolean | null } | undefined;
+}
+
+async function storyFor(ctx: ScreenContext, storyId: number) {
+  return await ctx.req.payload.findByID({ collection: "stories", id: storyId, draft: true, depth: 0, overrideAccess: true, req: ctx.req, select: { contentFormat: true, deletedAt: true } as never, trash: true }) as Pick<Story, "contentFormat"> & { deletedAt?: string | null };
+}
+
+function wanted(mode: ReturnType<typeof collaborationMode>, plan: { collaborative?: boolean | null } | undefined) {
+  return mode === "on" || (mode === "pilot" && plan?.collaborative === true);
+}
+
+export async function collabSession(ctx: ScreenContext, storyId: number): Promise<CollabSession> {
+  const role = await collabRoleFor(ctx.req, storyId);
+  if (!role) throw new APIError("You don't have access to this story.", 403);
+  const mode = collaborationMode();
+  const [plan, story] = await Promise.all([planFor(ctx, storyId), storyFor(ctx, storyId)]);
+  const available = mode !== "off" && canCollaborate(story);
+  const canToggle = role === "write" && mode === "pilot" && canCollaborate(story);
+  const db = await collabDb(ctx.req.payload, ctx.req);
+  // A document left active (collaboration turned off for the newsroom mid-session) is still served until it is retired.
+  let row = await activeDocument(db, storyId, "main");
+  if (!row && available && wanted(mode, plan) && role === "write") row = await openStoryDocument(ctx.req, storyId, "main");
+  if (!row) return { enabled: false, available, canToggle };
+  return { enabled: true, available: true, canToggle, role, url: collaborationUrl(), documentId: row.id, generation: row.generation };
+}
+
+/**
+ * Turn writing together on or off for one Story (pilot). Turning it off saves
+ * the shared draft into a Payload draft first, then retires it, in one
+ * transaction: nothing synchronized is lost.
+ */
+export async function setCollaboration(ctx: ScreenContext, storyId: number, enabled: boolean): Promise<CollabSession> {
+  if ((await collabRoleFor(ctx.req, storyId)) !== "write") throw new APIError("Only people who can edit this story can change how it's written.", 403);
+  const mode = collaborationMode();
+  if (enabled && mode !== "pilot") throw new APIError(mode === "on" ? "Every story is written together in this newsroom." : "Writing together isn't turned on for this newsroom.", 409);
+  const plan = await planFor(ctx, storyId);
+  if (!plan) throw new APIError("This story has no plan yet.", 409);
+  await inTransaction(ctx.req, async () => {
+    await lockRow(ctx.req, "stories", storyId);
+    if (!enabled) {
+      await checkpointStory(ctx.req, storyId);
+      const db = await collabDb(ctx.req.payload, ctx.req);
+      const row = await activeDocument(db, storyId, "main");
+      if (row) await retireDocument(db, row.id, "disabled");
+    }
+    await ctx.req.payload.update({ collection: "story-plans", id: plan.id, data: { collaborative: enabled } as never, depth: 0, overrideAccess: true, req: ctx.req });
+  });
+  return collabSession(ctx, storyId);
+}
+
+/** Save the shared draft now (the fence), for actions that must see exactly what has been saved. */
+export async function saveCollaborativeDraft(ctx: ScreenContext, storyId: number) {
+  if ((await collabRoleFor(ctx.req, storyId)) !== "write") throw new APIError("You can't save this story.", 403);
+  const result = await checkpointStory(ctx.req, storyId);
+  return { saved: true, version: result?.version ?? null, seq: result?.seq ?? null };
+}

@@ -322,6 +322,15 @@ export interface Story {
   };
   versionActor?: number | null;
   versionRestored?: boolean | null;
+  versionContributors?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   versionOrigin?: ('direct' | 'integration' | 'system') | null;
   versionApplication?: {
     clientId?: string | null;
@@ -630,6 +639,7 @@ export interface StoryPlan {
   createdBy?: (number | null) | User;
   preset?: string | null;
   distributionSeededAt?: string | null;
+  collaborative?: boolean | null;
   /**
    * May publish live updates on this story (only live updates; never the article).
    */
@@ -2256,6 +2266,7 @@ export interface StoriesSelect<T extends boolean = true> {
   plan?: T;
   versionActor?: T;
   versionRestored?: T;
+  versionContributors?: T;
   versionOrigin?: T;
   versionApplication?:
     | T
@@ -2295,6 +2306,7 @@ export interface StoryPlansSelect<T extends boolean = true> {
   createdBy?: T;
   preset?: T;
   distributionSeededAt?: T;
+  collaborative?: T;
   livePublishers?: T;
   liveCoverage?:
     | T

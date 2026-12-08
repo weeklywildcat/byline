@@ -21,6 +21,8 @@ import { WEB_APP_ICON_BASE, WEB_APP_MANIFEST_PATH } from "./newsroom/web-app-man
 import { atLeast, newsroomUser } from "./access/user";
 import { googleEndpoints } from "./auth/google-endpoints";
 import { addModernAuthTables } from "./auth/modern-db";
+import { addCollabTables } from "./collab/db";
+import { hideCollaborativeLocks } from "./collab/guard";
 import { passkeyEndpoints } from "./auth/passkey-endpoints";
 import { dbscEndpoints } from "./auth/dbsc-endpoints";
 import { AnalyticsIntegration } from "./globals/AnalyticsIntegration";
@@ -176,9 +178,10 @@ export default buildConfig({
     migrationDir: path.resolve(dirname, "migrations"),
     // The WordPress import keeps existing IDs; `dropClientIds` stops anyone else choosing one.
     allowIDOnCreate: true,
-    beforeSchemaInit: [addPublicationStateTable, addPresenceSessionsTable, addPollTables, addMcpTables, addModernAuthTables]
+    beforeSchemaInit: [addPublicationStateTable, addPresenceSessionsTable, addPollTables, addMcpTables, addModernAuthTables, addCollabTables]
   }),
   graphQL: { disable: true },
+  onInit: hideCollaborativeLocks,
   // The newsroom screens' API (/api/byline/...); every handler re-checks the account.
   endpoints: [...donationWaitlistEndpoints, ...newsroomEndpoints, ...reportingEndpoints, ...fieldEndpoints, ...frontPageEndpoints, ...distributionEndpoints, ...dataEndpoints, ...pollEndpoints, ...googleEndpoints, ...passkeyEndpoints, ...dbscEndpoints, ...analyticsEndpoints],
   admin: {

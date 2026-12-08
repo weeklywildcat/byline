@@ -1,5 +1,6 @@
 "use client";
 
+import { StoryCollabProvider } from "../collab/StoryCollab";
 import { AdminRoot } from "@byline/newsroom-ui/components/admin-root";
 import { useElementWidth } from "@byline/newsroom-ui/lib/hooks";
 import { Button } from "@byline/newsroom-ui/ui/button";
@@ -158,7 +159,9 @@ export const StoryScreen: CollapsibleFieldClientComponent = ({ field, parentPath
           articleInForm
         >
           <LiveCoverageProvider api={context.api} admin={context.admin || "/admin"} storyId={storyId} timeZone={context.timeZone} readOnly={context.readOnly} userId={Number(user?.id ?? 0)} publishRef={publishRef}>
-            <StoryFrame context={context} location={location} go={go} storyId={storyId}>{article}</StoryFrame>
+            <StoryCollabProvider api={context.api} storyId={storyId} userId={Number(user?.id ?? 0) || null} readOnly={context.readOnly}>
+              <StoryFrame context={context} location={location} go={go} storyId={storyId}>{article}</StoryFrame>
+            </StoryCollabProvider>
           </LiveCoverageProvider>
           <WorkspaceAnnouncer />
         </StoryWorkspaceProvider>

@@ -1,5 +1,6 @@
 "use client";
 
+import { CollaborationPlugin } from "./collaboration";
 import { articleBlockFrameClassNameOf, type ArticleBlockFrameInput } from "@byline/ui/article-body";
 import { isArticleBlockType } from "@byline/article-body";
 import { Button } from "@byline/newsroom-ui/ui/button";
@@ -236,6 +237,8 @@ export const BylineCanvasFeatureClient = createClientFeature({
   },
   plugins: [
     { Component: BylineCanvasPlugin, position: "normal" },
+    // Writing together, when the host provides a shared document (docs/collaborative-writing.md).
+    { Component: CollaborationPlugin, position: "normal" },
     // Hidden on touch by canvas.css: touch writers use the Add bar.
     { Component: GutterInserterPlugin, position: "floatingAnchorElem" },
     { Component: AddBarPlugin, position: "belowContainer" }

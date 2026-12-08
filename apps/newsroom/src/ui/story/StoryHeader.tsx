@@ -1,5 +1,6 @@
 "use client";
 
+import { useStoryCollab } from "../collab/StoryCollab";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@byline/newsroom-ui/ui/alert-dialog";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@byline/newsroom-ui/ui/alert";
 import { Badge } from "@byline/newsroom-ui/ui/badge";
@@ -108,6 +109,7 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
   const format = useStoryField<string>("format");
   const videoUrl = useStoryField<string>("video.url");
   const liveCoverage = useLiveCoverage();
+  const collab = useStoryCollab();
   const editorial = editorialReadiness({ headline: headline.value, section: section.value, contributors: contributors.value, format: format.value, videoUrl: videoUrl.value });
   const [readinessOpen, setReadinessOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -200,6 +202,8 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
         setReadinessOpen(true);
         return false;
       }
+      // A shared draft publishes what the server has stored: wait until this browser's changes are there.
+      if (collab?.session?.enabled) await collab.whenSaved();
       const result = await submit({ action: `${context.api}/stories/${id}?depth=0`, overrides: { _status: "published" } });
       if (result?.res.ok) {
         setUnpublishedVersionCount(0);
@@ -212,9 +216,9 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
       const after = await mediaRefusal();
       if (after) toast.error(`The story was not published: ${after}.`);
       return false;
-    } catch {
+    } catch (error) {
       const after = await mediaRefusal();
-      toast.error(after ? `The story was not published: ${after}.` : "The story could not be published. Check the highlighted fields.");
+      toast.error(after ? `The story was not published: ${after}.` : collab?.session?.enabled && error instanceof Error && !("res" in error) ? error.message : "The story could not be published. Check the highlighted fields.");
       return false;
     } finally {
       setPublishing(false);
@@ -230,6 +234,10 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
 
   /** Submit or resubmit: wait for Payload's autosave so the sealed version is what the writer sees. */
   async function submitForReview() {
+    if (collab?.session?.enabled) {
+      const stored = await collab.whenSaved().then(() => true, (error: Error) => { toast.error(error.message); return false; });
+      if (!stored) return;
+    }
     const settled = await waitForSavedDocument(() => saveState.current);
     if (!settled) {
       toast.error("Still saving. Try again in a moment.");

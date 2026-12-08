@@ -1,5 +1,5 @@
 import { createUndoManager, createYjsBinding, syncLexicalUpdateToYjs, syncYjsChangesToLexical, type Binding, type Provider } from "@lexical/yjs";
-import { $getRoot, $parseSerializedNode, COLLABORATION_TAG, type LexicalEditor, type SerializedLexicalNode } from "@payloadcms/richtext-lexical/lexical";
+import { $createParagraphNode, $getRoot, $parseSerializedNode, COLLABORATION_TAG, type LexicalEditor, type SerializedLexicalNode } from "@payloadcms/richtext-lexical/lexical";
 import { Doc, type UndoManager, type YEvent, type Text as YText } from "yjs";
 import { $applyAllStateToFields, $mirrorAllFieldsToState, $mirrorFieldsToState, blockExcludedProperties, fieldNodeClasses } from "./block-state";
 
@@ -97,6 +97,8 @@ export function seedEditor(session: CollabSession, editor: LexicalEditor, state:
     const root = $getRoot();
     root.clear();
     for (const child of state?.root?.children ?? []) root.append($parseSerializedNode(child));
+    // Never an empty document: every browser would add its own first paragraph at once.
+    if (root.getChildrenSize() === 0) root.append($createParagraphNode());
     $mirrorAllFieldsToState();
   }, { discrete: true });
 }
