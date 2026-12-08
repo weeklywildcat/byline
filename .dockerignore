@@ -11,3 +11,9 @@
 apps/newsroom/media
 apps/newsroom/publication-media
 .DS_Store
+**/.byline-prebuilt-next
+**/*.tsbuildinfo
+**/test-results
+**/playwright-report
+**/.astro
+apps/newsroom/reporting-files

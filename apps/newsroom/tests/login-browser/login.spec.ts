@@ -280,8 +280,26 @@ test.describe("Google absent and Unsplash unavailable", () => {
   });
 });
 
+// Chromium synthesizes its own UA client hints. Set the browser metadata as
+// well as the legacy CrOS token rather than relying on an injected Sec- header.
+async function emulateChromebook(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setUserAgentOverride", {
+    userAgent: "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+    platform: "Linux x86_64",
+    userAgentMetadata: {
+      brands: [{ brand: "Chromium", version: "157" }],
+      platform: "Chrome OS",
+      platformVersion: "14541.0.0",
+      architecture: "x86",
+      model: "",
+      mobile: false,
+    },
+  });
+}
+
 test.describe("Chromebook privacy", () => {
-  test.use({ extraHTTPHeaders: { "Sec-CH-UA-Platform": '"Chrome OS"' } });
+  test.beforeEach(async ({ page }) => { await emulateChromebook(page); });
 
   test("requires acknowledgment before showing either sign-in method and reminds staff after sign-in", async ({ page }) => {
     const googleRequests: string[] = [];
@@ -326,9 +344,10 @@ test.describe("Chromebook privacy", () => {
     await expect(page.getByRole("button", { name: "Chromebook privacy warning" })).toHaveCount(0);
     await signOut(page);
     await page.goto("/admin/login");
-    const other = await browser.newContext({ extraHTTPHeaders: { "Sec-CH-UA-Platform": '"Chrome OS"' } });
+    const other = await browser.newContext();
     try {
       const otherPage = await other.newPage();
+      await emulateChromebook(otherPage);
       await otherPage.route(googleScript, route => route.abort());
       await otherPage.goto(new URL("/admin/login", page.url()).href);
       await expect(otherPage.getByText("School Chromebook privacy warning")).toBeVisible();
@@ -369,7 +388,7 @@ test.describe("Modern personal-device sign-in", () => {
 });
 
 test.describe("Chromebook Immediate UI", () => {
-  test.use({ extraHTTPHeaders: { "Sec-CH-UA-Platform": '"Chrome OS"' } });
+  test.beforeEach(async ({ page }) => { await emulateChromebook(page); });
   test("keeps the warning first, requests only passwords, and falls back on dismissal", async ({ page }) => {
     await page.addInitScript(({ email, password }) => {
       Object.defineProperty(window, "PasswordCredential", { configurable: true, value: class {} });
