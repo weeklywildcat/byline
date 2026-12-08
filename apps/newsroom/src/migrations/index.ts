@@ -45,6 +45,7 @@ import * as migration_20261207_230000_modern_auth from './20261207_230000_modern
 import * as migration_20261208_022329_newsroom_activity from './20261208_022329_newsroom_activity';
 import * as migration_20261208_031602_mcp_events from './20261208_031602_mcp_events';
 import * as migration_20261208_032314_mcp_event_resources from './20261208_032314_mcp_event_resources';
+import * as migration_20261208_034247_historical_activity from './20261208_034247_historical_activity';
 
 export const migrations = [
   {
@@ -280,6 +281,11 @@ export const migrations = [
   {
     up: migration_20261208_032314_mcp_event_resources.up,
     down: migration_20261208_032314_mcp_event_resources.down,
-    name: '20261208_032314_mcp_event_resources'
+    name: '20261208_032314_mcp_event_resources',
+  },
+  {
+    up: migration_20261208_034247_historical_activity.up,
+    down: migration_20261208_034247_historical_activity.down,
+    name: '20261208_034247_historical_activity'
   },
 ];

@@ -687,7 +687,7 @@ export const newsroomEndpoints: Endpoint[] = [
   // Newsroom activity (docs/newsroom-activity.md): the feed, its filter choices, and a staff member's internal profile.
   { path: "/byline/activity", method: "get", handler: handle((ctx, req) => activityFeed(ctx, parseFeedQuery(req.searchParams))) },
   { path: "/byline/activity/filters", method: "get", handler: handle((ctx) => activityFilters(ctx)) },
-  { path: "/byline/staff/:id", method: "get", handler: handle((ctx, req) => staffProfile(ctx, idParam(req))) },
+  { path: "/byline/staff/:id", method: "get", handler: handle((ctx, req) => staffProfile(ctx, idParam(req), req.searchParams.get("year"))) },
   { path: "/byline/stories/:id/workspace", method: "get", handler: handle((ctx, req) => storyWorkspace(ctx, idParam(req))) },
   { path: "/byline/stories/:id/workflow", method: "get", handler: handle((ctx, req) => workflowReadModel(ctx, idParam(req))) },
   { path: "/byline/stories/:id/workflow", method: "post", handler: handle(updateWorkflow) },

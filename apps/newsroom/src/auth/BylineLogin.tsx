@@ -60,7 +60,7 @@ export function BylineLogin({ initPageResult: { req }, searchParams }: AdminView
         {/* The photograph is decoration: the page is complete without it. Where the panel is hidden the
             browser never requests it, because the picture's only source is gated on the same media query. */}
         <aside className="byline-login-art">
-          {photo && <LoginPhoto src={photo.image} media={PHOTO_MEDIA} />}
+          {photo && <LoginPhoto srcSet={photo.srcSet} sizes={photo.sizes} media={PHOTO_MEDIA} />}
           {photo && <p className="byline-login-credit">
             Photo by <a href={photo.photographer} target="_blank" rel="noopener noreferrer">{photo.name}</a>
             {" on "}<a href={photo.photo} target="_blank" rel="noopener noreferrer">Unsplash</a>

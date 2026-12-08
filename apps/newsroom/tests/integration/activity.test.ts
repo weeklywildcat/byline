@@ -260,3 +260,47 @@ describe("staff profiles", () => {
     expect((await call("get", "/byline/staff/:id", "outsider", { params: { id: "999999" } })).status).toBe(404);
   });
 });
+
+describe("offline historical contribution archive", () => {
+  it("dry-runs, imports once, preserves dates and permissions, and rolls back only the named batch", async () => {
+    const { importHistoricalActivity, rollbackHistoricalActivity } = await import("../../src/activity/historical-import");
+    const { drizzleFor } = await import("../../src/publication-media/state");
+    const archiveStory = (await payload.create({ collection: "stories", draft: true, data: { headline: "Archived budget report", section, contributors: [people.writer] }, ...(await asUser("writer")) })).id;
+    await (await drizzleFor(payload)).execute(sql`UPDATE stories SET legacy_word_press_id = 55555 WHERE id = ${archiveStory}`);
+    const manifest = { format: "byline-historical-activity/v1", batch: "historical-test", before: "2026-11-08T00:00:00Z", records: [
+      { source: "ionos_wp", kind: "revision", sourceRecordId: 70, storyLegacyId: 55555, occurredAt: "2026-04-03T15:00:00Z", actor: { sourceUserId: 97, name: accounts.writer!.name } },
+      { source: "bell_wp", kind: "activity", originalAction: "story_created", sourceRecordId: 70, storyLegacyId: 55555, occurredAt: "2026-04-02T15:00:00Z", actor: null }
+    ] };
+    const sameStory = async () => (await payload.find({ collection: "story-activity", where: { story: { equals: archiveStory } }, pagination: false, depth: 0 })).docs;
+    const original = await sameStory();
+    expect((await importHistoricalActivity(payload, manifest)).outcomes.map(row => row.status)).toEqual(["ready", "ready"]);
+    expect(await sameStory()).toEqual(original);
+    const bad = { ...manifest, records: [...manifest.records, { ...manifest.records[0], sourceRecordId: 71, storyLegacyId: 111111 }] };
+    expect(await importHistoricalActivity(payload, bad, "apply")).toMatchObject({ blocked: true, inserted: 0 });
+    expect(await sameStory()).toEqual(original);
+    expect(await importHistoricalActivity(payload, manifest, "apply")).toMatchObject({ blocked: false, inserted: 2 });
+    const imported = (await sameStory()).filter(row => row.historicalKey);
+    expect(imported).toHaveLength(2);
+    expect(imported.find(row => row.historicalSource === "ionos_wp")).toMatchObject({
+      historicalKey: "ionos_wp:revision:70", historicalBatch: manifest.batch, historicalEvidence: "revision",
+      actor: accounts.writer!.id, createdAt: "2026-04-03T15:00:00.000Z"
+    });
+    expect(imported.every(row => row.historicalImportedAt && row.updatedAt !== row.createdAt)).toBe(true);
+    expect(await importHistoricalActivity(payload, manifest, "apply")).toMatchObject({ inserted: 0, outcomes: [expect.objectContaining({ status: "existing" }), expect.objectContaining({ status: "existing" })] });
+    const history = await feed("writer", { story: String(archiveStory), from: "2026-04-01", to: "2026-04-04" });
+    expect(history.items).toEqual([
+      expect.objectContaining({ occurredAt: "2026-04-03T15:00:00.000Z", action: "legacy-story-revised", historical: { source: "ionos_wp", evidence: "revision" }, actor: expect.objectContaining({ id: accounts.writer!.id }) }),
+      expect.objectContaining({ action: "story-created", historical: { source: "bell_wp", evidence: "unattributed" }, actor: null })
+    ]);
+    expect((await feed("outsider", { story: String(archiveStory), from: "2026-04-01", to: "2026-04-04" })).items).toEqual([]);
+    const profile = await call<StaffProfile>("get", "/byline/staff/:id", "writer", { params: { id: String(accounts.writer!.id) }, query: { year: "2026" } });
+    expect(profile.body.contributions.start).toBe("2026-01-01");
+    const earlier = await call<StaffProfile>("get", "/byline/staff/:id", "writer", { params: { id: String(accounts.writer!.id) }, query: { year: "2025" } });
+    expect(earlier.body.contributions).toMatchObject({ start: "2025-01-01", end: "2025-12-31", days: [] });
+    expect(profile.body.contributions.days).toContainEqual({ day: "2026-04-03", count: 1, categories: { stories: 1 } });
+    expect(profile.body.contributions.days.find(day => day.day === "2026-04-02")).toBeUndefined();
+    expect(await rollbackHistoricalActivity(payload, manifest.batch)).toMatchObject({ count: 2, apply: false });
+    expect(await rollbackHistoricalActivity(payload, manifest.batch, true)).toMatchObject({ count: 2, apply: true });
+    expect(await sameStory()).toEqual(original);
+  });
+});

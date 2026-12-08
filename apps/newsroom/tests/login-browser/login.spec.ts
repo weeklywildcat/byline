@@ -12,9 +12,14 @@ const buttonChallenge = "/api/byline/auth/google/button";
 test.beforeEach(async ({ page }) => {
   // Keep the redirect tests deterministic and off Google's real services.
   await page.route(googleScript, route => route.abort());
+  // Even cold requests now render a photograph. Keep all browser tests off the
+  // real image CDN (individual layout tests can override this route).
+  await page.route("https://images.unsplash.com/**", route => route.fulfill({
+    contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1400"><rect width="2400" height="1400" fill="#4a6"/></svg>',
+  }));
 });
 
-async function googleButton(page: Page, wrongNonce = false) {
+async function mockGoogleButton(page: Page) {
   await page.unroute(googleScript);
   await page.route(googleScript, route => route.fulfill({
     contentType: "application/javascript",
@@ -28,12 +33,17 @@ async function googleButton(page: Page, wrongNonce = false) {
           const button = document.createElement("button");
           button.type = "button";
           button.textContent = "Continue as Staff";
+          button.dataset.theme = appearance.theme;
           button.addEventListener("click", () => options.callback({ credential: window.bylineTestCredential }));
           host.append(button);
         }
       } } };
     `,
   }));
+}
+
+async function googleButton(page: Page, wrongNonce = false) {
+  await mockGoogleButton(page);
   const response = page.waitForResponse(res => new URL(res.url()).pathname === buttonChallenge);
   await page.goto("/admin/login?redirect=%2Fadmin%2Fstories");
   const { nonce, state } = await (await response).json();
@@ -298,9 +308,12 @@ test.describe("Google absent and Unsplash unavailable", () => {
   test("staff can sign in with a password after the photo API fails", async ({ page }) => {
     await page.goto("/admin/login");
     await expect(page.getByRole("link", { name: "Continue with Google" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Unsplash" })).toHaveCount(0);
-    // The panel stays, neutral, and never shows a stale or empty attribution.
-    await expect(page.locator("aside img")).toHaveCount(0);
+    // The random-photo API is deliberately unavailable in this fixture, but
+    // the first request must still have a real, attributed fallback photo.
+    await expect(page.getByRole("link", { name: "Yoshi Takekawa" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Unsplash" })).toHaveAttribute("href",
+      "https://unsplash.com/photos/4qKVQYOluDk?utm_source=weekly_wildcat_cms&utm_medium=referral");
+    await expect(page.locator("aside img")).toHaveAttribute("data-loaded", "true");
     await expect(page.locator("aside")).toBeVisible();
     expect(await page.content()).not.toContain("fixture-unsplash-private-key");
     await signIn(page, staff, password);
@@ -476,6 +489,26 @@ async function accountMenu(page: Page, item: string) {
 }
 
 test.describe("Remembered account", () => {
+  test("shows the authenticated account's profile picture while signed out and forgets it", async ({ page }) => {
+    await page.goto("/admin/login");
+    await usePassword(page);
+    await signIn(page, "portrait@weeklywildcat.com", password);
+    await expect(page).toHaveURL(/\/admin$/);
+    const record = await remembered(page);
+    expect(record).toMatchObject({ email: "portrait@weeklywildcat.com", avatar: expect.stringMatching(/^data:image\/(webp|png|jpeg);base64,/) });
+    await signOut(page);
+    await page.goto("/admin/login");
+    await expect(page.getByRole("heading", { name: "Welcome back, Parker." })).toBeVisible();
+    const image = page.locator('[data-slot="avatar-image"]');
+    await expect(image).toBeVisible();
+    await expect(image).toHaveAttribute("src", record.avatar);
+    await expect.poll(() => image.evaluate(element => [(element as HTMLImageElement).naturalWidth, (element as HTMLImageElement).naturalHeight])).toEqual([144, 144]);
+    await expect(page.locator('[data-slot="avatar-fallback"]')).toBeHidden();
+    await page.getByRole("button", { name: "Not you?" }).click();
+    await expect(image).toHaveCount(0);
+    expect(await remembered(page)).toBeNull();
+  });
+
   test("remembers the account that signed in, never what was typed, and greets it next time", async ({ page }) => {
     await page.goto("/admin/login?redirect=%2Fadmin%2Fstories");
     await expect(page.getByText(/Welcome/)).toHaveCount(0);
@@ -719,6 +752,23 @@ test.describe("Login layout", () => {
     }).toPass({ timeout: 20_000 });
   }
 
+  test("uses Google's outlined personalized button themes and follows appearance changes", async ({ page }) => {
+    test.skip(!configured);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await mockGoogleButton(page);
+    await page.goto("/admin/login");
+    const button = page.getByRole("button", { name: "Continue as Staff" });
+    await expect(button).toBeVisible();
+    await expect(button).toHaveAttribute("data-theme", "outline_dark");
+    // The viewport does not resize when the system switches appearance.
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(button).toHaveAttribute("data-theme", "outline");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(button).toHaveAttribute("data-theme", "outline_dark");
+    await expect(page.getByRole("link", { name: "Continue with Google" })).toHaveCount(0);
+  });
+
   test.describe("with a photograph", () => {
     test.skip(!configured);
 
@@ -750,6 +800,24 @@ test.describe("Login layout", () => {
       });
     }
 
+    test.describe("high-density display", () => {
+      test.use({ deviceScaleFactor: 2 });
+
+      test("requests a sharp source sized for the cover crop", async ({ page }) => {
+        await photo(page);
+        await load(page, { width: 1440, height: 900 });
+        const image = panel(page).locator("img");
+        await expect(image).toHaveAttribute("data-loaded", "true");
+        const currentSrc = () => image.evaluate(element => (element as HTMLImageElement).currentSrc);
+        await expect.poll(currentSrc).toContain("https://images.unsplash.com/");
+        const selected = new URL(await currentSrc());
+        expect(Number(selected.searchParams.get("w"))).toBeGreaterThanOrEqual(2560);
+        expect(Number(selected.searchParams.get("w"))).toBeLessThanOrEqual(5120);
+        expect(selected.searchParams.get("q")).toBe("90");
+        expect(selected.searchParams.get("ixid")).toBe("byline-fixture");
+      });
+    });
+
     test("attributes the photograph legibly in its lower-right corner", async ({ page }) => {
       await photo(page);
       await load(page, { width: 1440, height: 900 });
@@ -777,13 +845,16 @@ test.describe("Login layout", () => {
         const requests: string[] = [];
         page.on("request", request => { if (new URL(request.url()).hostname === "images.unsplash.com") requests.push(request.url()); });
         await photo(page);
-        // Give the photo pool time to fill, so a leaked request would show.
-        for (let attempt = 0; attempt < 3; attempt++) {
-          await page.setViewportSize(size);
-          await page.goto("/admin/login");
-          await ready(page);
-          await page.waitForTimeout(500);
-        }
+        await page.setViewportSize(size);
+        // The first response includes a fallback or rotating photo, but a
+        // hidden panel must not send a request for either one.
+        await page.goto("/admin/login");
+        await expect(panel(page).locator("picture source")).toBeAttached();
+        await ready(page);
+        // The browser has chosen its image by the time the <img> is complete; here it must be the blank placeholder.
+        const image = panel(page).locator("picture img");
+        await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete)).toBe(true);
+        expect(await image.evaluate((element: HTMLImageElement) => element.currentSrc)).toMatch(/^data:/);
         await expect(panel(page)).toBeHidden();
         await expect(page.getByRole("link", { name: "Unsplash" })).toBeHidden();
         expect(requests).toEqual([]);
@@ -817,6 +888,8 @@ test.describe("Login layout", () => {
   });
 
   test("uses comfortable touch-sized controls", async ({ page }) => {
+    // Measure settled controls, not ones mid-fade.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/admin/login");
     await usePassword(page);
