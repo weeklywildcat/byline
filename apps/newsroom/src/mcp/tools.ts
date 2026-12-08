@@ -15,11 +15,12 @@ import { registerExpandedTools } from "./expanded-tools";
 import { registerFileTools } from "./file-tools";
 import { toolMetadata } from "./tool-policy";
 import { registerResearchTools } from "./research-tools";
+import { planningSearch } from "./planning-search";
 import { registerUiResources } from "./ui-resources";
 import { registerEventHandlers } from "./events";
 import { scopesFor } from "./config";
 import { actThroughApplication } from "../activity/attribution";
-import { homeBootstrap, loadPeople, screenContext, searchStories, storyWorkspace, type ScreenContext } from "../newsroom/screen-models";
+import { homeBootstrap, loadPeople, screenContext, storyWorkspace, type ScreenContext } from "../newsroom/screen-models";
 
 const person = (row: PlanningPerson | null | undefined) => row ? { id: row.id, name: row.name, kind: row.kind ?? "user" } : null;
 function story(row: PlanningStory) {
@@ -102,11 +103,11 @@ export function createBylineServer(ctx: ScreenContext | null, access: McpAccess,
   }));
   server.registerTool("stories_search", {
     _meta: toolMetadata(false, [], "stories_search"),
-    title: "Find stories", description: "Search visible stories by headline, deck or slug. Returns up to eight matching stories; use story_get for authorized planning details.",
+    title: "Find stories", description: "Search visible stories by headline, deck or slug, ranked by relevance. Returns up to eight matching stories, including published titles; use story_get for authorized planning details.",
     inputSchema: z.strictObject({ query: z.string().trim().min(2).max(120) }), annotations
   }, ({ query }) => result(async (ctx) => {
-    const response = await searchStories(ctx, query);
-    return { stories: response.stories.map((row) => ({ id: row.id, title: row.title })), limit: 8, incomplete: response.stories.length === 8 };
+    const response = await planningSearch(ctx, query, { kinds: ["story"] }, true);
+    return { stories: response.candidates.slice(0, 8).map(row => ({ id: row.recordId, title: row.title })), limit: 8, incomplete: response.incomplete || response.candidates.length > 8 };
   }));
   server.registerTool("story_get", {
     _meta: toolMetadata(false, [], "story_get"),

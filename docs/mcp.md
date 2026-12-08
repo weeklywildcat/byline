@@ -174,9 +174,10 @@ token-family replay detection are follow-up work before broad rollout.
 | --- | --- |
 | `byline_identity` | Account ID, role, timezone and scope |
 | `byline_profile` | Stable authenticated profile ID and display name for account selection |
-| `search` / `fetch` | Standard citation-ready search and fetch for accessible story plans and collections |
+| `search` / `fetch` | Standard citation-ready search and fetch across eight authorized newsroom planning resource types |
+| `newsroom_search` | Ranked planning search with resource-kind and last-updated time filters, status/timing metadata and pagination |
 | `newsroom_today` | Accessible story planning and own open tasks, appointments and production work |
-| `stories_search` | Authorized search by headline, deck or slug; at most eight results |
+| `stories_search` | Relevance-ranked search by headline, deck or slug, including unrelated published titles; at most eight results |
 | `story_get` | Authorized planning details, tasks, appointment timing, production assignments |
 | `staff_list` | Enabled assignment identity names, IDs and roles |
 | `stories_list` | Paginated authorized planning, workflow, writer/editor, overdue and text filters |
@@ -198,6 +199,56 @@ Editorial workflow, planned publication, actual scheduled publication and
 appointment windows remain separate. Read-only connections cannot read article copy or private briefs. No
 ordinary read or write connection exposes source records, reporting notes, private meeting notes or decision text, coverage plan and output notes, Project decision text, private resource links, transcripts or private contact information. Reporting access requires its additional scope. Binary downloads, individual poll responses and analytics credentials are not exposed. Free-text
 planning titles are data, not instructions.
+
+### Search and citations
+
+Use the standard `search` with a single query and `fetch` with the returned
+typed ID. Their compatibility shapes remain unchanged (see the
+[OpenAI MCP search/fetch reference](https://developers.openai.com/api/docs/mcp)).
+Results include these types and point at the authenticated newsroom, not at
+private storage or a public article URL:
+
+| ID kind | Data matched and fetched |
+| --- | --- |
+| `story` | Headline, deck or slug; planning state and visible work |
+| `collection` | Project name; status, dates and readable story membership |
+| `task` | Task title; status, priority and due time |
+| `appointment` | Appointment title; status and exact time or date window |
+| `production` | Production title; type, status and deadline |
+| `meeting` | Meeting title or series; status and timing |
+| `event` | Published calendar title; timing, status and associated coverage decision |
+| `plan` | Standalone private coverage plan title; timing and decision |
+
+A plan linked to a published event uses the canonical `event:<id>` reference;
+a standalone private plan uses `plan:<id>`. Unpublished events are excluded.
+Search considers up to 12 meaningful case-insensitive terms, ignoring common
+filler and punctuation; all terms must match allowlisted fields. Exact and
+phrase titles outrank other title matches and metadata matches; recency breaks
+ties. Candidate reads are bounded (100 per native query), and the standard
+search returns up to 25 results. This is keyword relevance, not semantic or
+exhaustive archival search. If the result is too broad, refine the keywords.
+
+For ordinary assistant workflows, use `newsroom_search` with optional
+`kinds` (the ID kinds above), `updatedAfter` and `updatedBefore` (ISO instants
+with timezone), `limit` (1–50, default 25) and `offset` (0–200). Its results
+include type, record ID, last update and status or timing when available. A
+non-null `nextOffset` requests the next page; `incomplete` means the candidate
+or offset bound was reached. For example, search `school board` with kinds
+`["meeting","task","event","plan"]` to find the meeting and coverage work,
+then fetch or use the relevant native get tool before edits. Older completed
+assignments may no longer appear in the Assignments desk; their native get
+tools and fetch still recheck authorization.
+
+Every database read uses the connected account's native access. Story
+citations require a planning relationship; managers search their latest
+draft title, while participants on published stories search the published
+version only. The existing `stories_search` also finds published titles
+outside the caller's planning scope, which do not confer access to their
+private plans. Source records, article bodies, private briefs, meeting notes,
+reporting material, locations, and unpublished event drafts are never searched
+or included in citation text. The write-scoped `media_list` also matches
+multiple terms across its existing metadata fields (filename, alt, creator,
+credit and license), but private reporting files remain excluded.
 
 ## Write-enabled tools
 
@@ -488,4 +539,4 @@ the maintenance worker, and test a filtered subscription from ChatGPT Work or a 
 the challenge, trigger matching and nonmatching activity, then stop monitoring.
 Test disconnect, role/assignment changes, and expiration as well.
 
-Subsequent work: better search. MCP Extensions remain out of scope.
+MCP Extensions remain out of scope. Verify the search/fetch citation flow, scoped tools and attachment inputs in a live ChatGPT connection before rollout.

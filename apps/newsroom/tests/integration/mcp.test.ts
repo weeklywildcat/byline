@@ -219,7 +219,7 @@ describe("OAuth-backed MCP", () => {
       const client = await clientFor(token.access_token, modern);
       try {
         const catalog = await client.listTools();
-        expect(catalog.tools.map((row) => row.name).sort()).toEqual(["appointment_get", "appointments_list", "assignment_get", "assignments_list", "byline_identity", "byline_profile", "collection_get", "collections_list", "event_plan_get", "event_plans_list", "fetch", "meeting_get", "meetings_list", "newsroom_schedule", "newsroom_today", "production_get", "production_list", "search", "sections_list", "staff_list", "stories_list", "stories_search", "story_get", "task_get", "tasks_list", "topics_list"]);
+        expect(catalog.tools.map((row) => row.name).sort()).toEqual(["appointment_get", "appointments_list", "assignment_get", "assignments_list", "byline_identity", "byline_profile", "collection_get", "collections_list", "event_plan_get", "event_plans_list", "fetch", "meeting_get", "meetings_list", "newsroom_schedule", "newsroom_search", "newsroom_today", "production_get", "production_list", "search", "sections_list", "staff_list", "stories_list", "stories_search", "story_get", "task_get", "tasks_list", "topics_list"]);
         expect(catalog.tools.every((row) => row.annotations?.readOnlyHint === true)).toBe(true);
         if (key === "writer") {
           const denied = await client.callTool({ name: "story_create", arguments: { requestId: randomUUID(), title: "Forbidden read-only pitch" } }).catch(() => ({ isError: true }));
@@ -859,6 +859,9 @@ describe("OAuth-backed MCP", () => {
       const documentArgs = { requestId: randomUUID(), storyId, sourceId: source.id, confidential: true, file: attachment("document", "notes.txt") };
       expect((await call(outsider, "reporting_file_upload", documentArgs)).isError).toBe(true);
       expect(fetch).toHaveBeenCalledTimes(1);
+      await ok(writer, "media_update", { requestId: randomUUID(), id: uploaded.mediaId, expectedUpdatedAt: uploaded.updatedAt, patch: { alt: "Searchmedia red square", credit: "Creditsentinel" } });
+      expect((await ok(writer, "media_list", { search: "Creditsentinel Searchmedia" })).media.map((row: any) => row.id)).toEqual([uploaded.mediaId]);
+      expect((await reader.listTools()).tools.map(t => t.name)).not.toContain("media_list");
       const saved = await ok(reporter, "reporting_file_upload", documentArgs);
       expect(await payload.findByID({ collection: "reporting-files", id: saved.id, depth: 0 })).toMatchObject({ kind: "document", createdBy: users.writer.id, confidential: true, groundRules: { rule: "off-record", sourceId: source.id } });
       expect(JSON.stringify(await ok(participant, "reporting_files_list", { storyId }))).not.toContain("notes.txt");
@@ -876,6 +879,81 @@ describe("OAuth-backed MCP", () => {
     } finally {
       fetch.mockRestore();
       await Promise.all([reader, writer, reporter, outsider, participant].map(c => c.close()));
+    }
+  });
+
+  it("ranks and filters cross-resource planning search without revealing unauthorized matches", async () => {
+    const admin = { user: users.admin, overrideAccess: false as const };
+    const writer = { user: users.writer, overrideAccess: false as const };
+    const startAt = "2027-01-12T15:00:00.000Z";
+    const exact = await payload.create({ collection: "stories", draft: true, data: { headline: "Searchalpha Searchbeta", contributors: [users.writer.linkedPerson as number] }, ...writer });
+    const project = await payload.create({ collection: "collections", data: { name: "Searchalpha Searchbeta coverage", type: "project", status: "planning", brief: "SEARCH_PRIVATE_BRIEF" }, ...admin });
+    const task = await payload.create({ collection: "tasks", data: { title: "Searchbeta Searchalpha task", story: exact.id, assignees: [users.writer.id] }, ...admin });
+    const appointment = await payload.create({ collection: "appointments", data: { story: exact.id, title: "Searchalpha Searchbeta interview", scheduleMode: "exact", kind: "interview", status: "planned", startAt, notes: "SEARCH_PRIVATE_APPOINTMENT", location: "SEARCH_PRIVATE_LOCATION" }, ...admin });
+    const production = await payload.create({ collection: "production-assignments", data: { story: exact.id, title: "Searchalpha Searchbeta photos", type: "photo", status: "needed", notes: "SEARCH_PRIVATE_PRODUCTION" }, ...admin });
+    const meeting = await payload.create({ collection: "meetings", data: { title: "Searchalpha Searchbeta meeting", startAt, status: "scheduled", notes: "SEARCH_PRIVATE_MEETING" }, ...admin });
+    const event = await payload.create({ collection: "events", data: { title: "Searchalpha Searchbeta event", slug: "searchalpha-searchbeta-event", startAt, eventStatus: "scheduled", _status: "published" }, ...admin });
+    const linked = await payload.create({ collection: "event-plans", data: { event: event.id, decision: "cover", notes: "SEARCH_PRIVATE_LINKED" }, ...admin });
+    const privatePlan = await payload.create({ collection: "event-plans", data: { title: "Searchalpha Searchbeta private event", startAt, decision: "cover", notes: "SEARCH_PRIVATE_PLAN" }, ...admin });
+    const unpublished = await payload.create({ collection: "events", draft: true, data: { title: "Searchalpha Searchbeta secret event", slug: "searchalpha-secret-event", startAt }, ...admin });
+    const section = await payload.create({ collection: "sections", data: { name: "Search testing", slug: "search-testing" } });
+    const publicStory = await payload.create({ collection: "stories", data: { headline: "Search public version", section: section.id, body: plainTextToLexical("SEARCH_PRIVATE_ARTICLE_BODY") as never, contributors: [users.writer.linkedPerson as number], _status: "published" } as never, ...admin });
+    const assigned = await payload.create({ collection: "tasks", data: { title: "Review published story", story: publicStory.id, assignees: [users.participant.id] }, ...admin });
+    await payload.update({ collection: "stories", id: publicStory.id, draft: true, data: { headline: "SEARCH_PRIVATE_REWRITE" }, ...writer });
+    const reader = await clientFor((await issue("writer")).access_token);
+    const outsider = await clientFor((await issue("other")).access_token);
+    const participant = await clientFor((await issue("participant")).access_token);
+    const call = (c: Client, name: string, args: Record<string, unknown>) => c.callTool({ name, arguments: args });
+    const ok = async (c: Client, name: string, args: Record<string, unknown>) => {
+      const response = await call(c, name, args);
+      expect(response.isError, JSON.stringify(response)).not.toBe(true);
+      return response.structuredContent as Record<string, any>;
+    };
+    const query = "Searchalpha Searchbeta";
+    const expected = [`story:${exact.id}`, `collection:${project.id}`, `task:${task.id}`, `appointment:${appointment.id}`, `production:${production.id}`, `meeting:${meeting.id}`, `event:${event.id}`, `plan:${privatePlan.id}`];
+    try {
+      const catalog = (await reader.listTools()).tools;
+      expect(Object.keys(catalog.find(t => t.name === "search")!.inputSchema.properties!)).toEqual(["query"]);
+      expect(Object.keys(catalog.find(t => t.name === "fetch")!.inputSchema.properties!)).toEqual(["id"]);
+      const result = await ok(reader, "search", { query });
+      expect(result.results[0].id).toBe(expected[0]);
+      expect(result.results.map((row: any) => row.id).sort()).toEqual([...expected].sort());
+      expect(Object.keys(result)).toEqual(["results"]);
+      for (const row of result.results) {
+        expect(Object.keys(row).sort()).toEqual(["id", "title", "url"]);
+        const fetched = await ok(reader, "fetch", { id: row.id });
+        expect(fetched).toMatchObject({ id: row.id, title: row.title, url: row.url, metadata: { planningOnly: true } });
+        expect(JSON.stringify(fetched)).not.toContain("SEARCH_PRIVATE_");
+      }
+      expect((await ok(reader, "fetch", { id: `event:${event.id}` })).text).toContain("Coverage: cover");
+      expect((await call(reader, "fetch", { id: `plan:${linked.id}` })).isError).toBe(true);
+      expect((await call(reader, "fetch", { id: `event:${unpublished.id}` })).isError).toBe(true);
+      const filtered = await ok(reader, "newsroom_search", { query: "find me Searchbeta Searchalpha", kinds: ["meeting", "task"], limit: 1 });
+      expect(filtered.results).toHaveLength(1);
+      expect(filtered.nextOffset).toBe(1);
+      const next = await ok(reader, "newsroom_search", { query: "find me Searchbeta Searchalpha", kinds: ["meeting", "task"], limit: 1, offset: 1 });
+      expect(next.results[0].id).not.toBe(filtered.results[0].id);
+      expect(next.nextOffset).toBeNull();
+      expect(next.incomplete).toBe(false);
+      expect((await ok(reader, "newsroom_search", { query, updatedAfter: "2099-01-01T00:00:00Z" })).results).toEqual([]);
+      for (const token of ["SEARCH_PRIVATE_BRIEF", "SEARCH_PRIVATE_APPOINTMENT", "SEARCH_PRIVATE_LOCATION", "SEARCH_PRIVATE_MEETING", "SEARCH_PRIVATE_PLAN", "SEARCH_PRIVATE_PRODUCTION", "SEARCH_PRIVATE_ARTICLE_BODY", "CONFIDENTIAL_SOURCE_SENTINEL"]) {
+        expect((await ok(reader, "search", { query: token })).results).toEqual([]);
+      }
+      const outside = await ok(outsider, "search", { query });
+      for (const id of [`story:${exact.id}`, `task:${task.id}`, `appointment:${appointment.id}`, `production:${production.id}`]) {
+        expect(outside.results.map((row: any) => row.id)).not.toContain(id);
+        expect((await call(outsider, "fetch", { id })).isError).toBe(true);
+      }
+      expect((await ok(reader, "search", { query: "SEARCH_PRIVATE_REWRITE" })).results).toMatchObject([{ id: `story:${publicStory.id}` }]);
+      expect((await ok(participant, "search", { query: "MCP private planning story" })).results).toMatchObject([{ id: `story:${storyId}` }]);
+      expect((await ok(participant, "search", { query: "SEARCH_PRIVATE_REWRITE" })).results).toEqual([]);
+      expect((await ok(participant, "search", { query: "Search public version" })).results).toMatchObject([{ id: `story:${publicStory.id}` }]);
+      expect((await ok(participant, "fetch", { id: `story:${publicStory.id}` })).title).toBe("Search public version");
+      expect((await ok(outsider, "stories_search", { query: "Search public version" })).stories).toMatchObject([{ id: publicStory.id }]);
+      await payload.update({ collection: "tasks", id: assigned.id, data: { assignees: [users.writer.id] }, ...admin });
+      expect((await call(participant, "fetch", { id: `story:${publicStory.id}` })).isError).toBe(true);
+    } finally {
+      await Promise.all([reader, outsider, participant].map(c => c.close()));
     }
   });
 

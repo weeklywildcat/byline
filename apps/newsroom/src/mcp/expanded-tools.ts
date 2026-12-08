@@ -1,3 +1,4 @@
+import { searchTerms, termWhere } from "./planning-search";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { sql } from "@payloadcms/db-postgres";
 import { APIError, type Where, type CollectionSlug } from "payload";
@@ -234,8 +235,10 @@ export function registerExpandedTools(server: McpServer, access: McpAccess, resu
       const r = await reviewState(ctx, i.storyId);
       return { storyId: r.storyId, phase: r.phase, run: r.run, viewer: r.viewer, comments: r.comments.slice(0, 30).map((c) => ({ ...c, replies: c.replies.slice(0, 10) })) };
     });
-    read("media_list", "Search accessible media metadata (no private reporting files or binary uploads).", z.strictObject({ ...list, search: z.string().max(100).default("") }), async (ctx, i) => {
-      const r = await ctx.req.payload.find({ collection: "media", where: i.search ? { filename: { like: i.search } } : {}, page: i.page, limit: i.limit, sort: "-updatedAt", select: { filename: true, alt: true, creator: true, credit: true, license: true, mimeType: true, updatedAt: true }, ...opts(ctx) });
+    read("media_list", "Search accessible Media Library filenames, alt text, creator, credit and license metadata with multiple search terms. No private reporting files or binary content.", z.strictObject({ ...list, search: z.string().max(100).default("") }), async (ctx, i) => {
+      const terms = searchTerms(i.search);
+      const where = !i.search.trim() ? {} : terms.terms.length ? termWhere(terms, ["filename", "alt", "creator", "credit", "license"]) : { id: { exists: false } };
+      const r = await ctx.req.payload.find({ collection: "media", where, page: i.page, limit: i.limit, sort: ["-updatedAt", "id"], select: { filename: true, alt: true, creator: true, credit: true, license: true, mimeType: true, updatedAt: true }, ...opts(ctx) });
       return { media: r.docs.map(({ id, filename, alt, creator, credit, license, mimeType, updatedAt }) => ({ id, filename, alt, creator, credit, license, mimeType, updatedAt })), total: r.totalDocs, hasNextPage: r.hasNextPage };
     });
   }
