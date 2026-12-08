@@ -9,6 +9,7 @@ import { AnalyticsSettings } from "./AnalyticsSettings";
 import { PublicationSettingsPanel } from "./PublicationSettings";
 import { SiteRecords } from "./SiteRecords";
 import { NewsroomPeopleScreen } from "../people/NewsroomPeopleScreen";
+import { peopleHistory } from "../people/people-history";
 import { RolesScreen } from "../roles/RolesScreen";
 import { WorkloadScreen } from "../roles/WorkloadScreen";
 import { RolloverScreen } from "../roles/RolloverScreen";
@@ -27,7 +28,7 @@ export function SiteWorkspace({ canAdministerSite }: { canAdministerSite: boolea
   return <AdminRoot toaster={false}>
     <main className={`mx-auto grid w-full min-w-0 gap-4 px-4 py-6 md:px-8 ${tab === "people" ? "max-w-[1240px]" : "max-w-5xl"}`}>
       <h1 className="text-2xl font-semibold">Site</h1>
-      <Tabs value={tab} onValueChange={(value) => runGuarded(() => window.history.pushState(null, "", `${admin}/site?tab=${value}`))}>
+      <Tabs value={tab} onValueChange={(value) => runGuarded(() => peopleHistory.push(`${admin}/site?tab=${value}`))}>
         <TabsList className="h-auto max-w-full flex-wrap justify-start">{tabs.map((label) => <TabsTrigger key={label} value={label.toLowerCase()}>{label}</TabsTrigger>)}</TabsList>
         {canAdministerSite ? <>
           <TabsContent value="publication" className="pt-3"><PublicationSettingsPanel /></TabsContent>

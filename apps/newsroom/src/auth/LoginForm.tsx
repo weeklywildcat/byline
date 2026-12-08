@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState, type SubmitEvent } from "reac
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { trackVisualViewport } from "@byline/newsroom-ui/lib/visual-viewport";
 import { Input } from "@byline/newsroom-ui/ui/input";
+import { Checkbox } from "@byline/newsroom-ui/ui/checkbox";
+import { KeyRound, ShieldCheck } from "lucide-react";
+import { chooseSavedPassword, postAuth, supportsImmediateUI, waitForBinding } from "./quick-sign-in";
 import { GoogleRedirectLink, GoogleSignInButton, type GoogleSignIn } from "./GoogleSignInButton";
 
 type Props = {
@@ -11,15 +14,26 @@ type Props = {
   googleFailed: boolean;
   showPasswordByDefault?: boolean;
   endpoint: string;
+  passkeyBase?: string | null;
+  dbscBase?: string | null;
   returnTo: string;
   forgotHref: string | null;
 };
 
-export function LoginForm({ google, googleFailed, showPasswordByDefault = false, endpoint, returnTo, forgotHref }: Props) {
+export function LoginForm({ google, googleFailed, showPasswordByDefault = false, endpoint, returnTo, forgotHref, passkeyBase, dbscBase }: Props) {
   const [expanded, setExpanded] = useState(!google || googleFailed || showPasswordByDefault);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [buttonFailed, setButtonFailed] = useState(false);
+  const [immediate, setImmediate] = useState(false);
+  const [passkey, setPasskey] = useState(false);
+  const [bind, setBind] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    void supportsImmediateUI().then(supported => { if (mounted) setImmediate(supported); });
+    if (passkeyBase && typeof PublicKeyCredential !== "undefined") setPasskey(true);
+    return () => { mounted = false; };
+  }, [passkeyBase]);
   const email = useRef<HTMLInputElement>(null);
   const googleError = useRef<HTMLParagraphElement>(null);
 
@@ -38,6 +52,27 @@ export function LoginForm({ google, googleFailed, showPasswordByDefault = false,
     setExpanded(true);
   }, []);
 
+  async function finish(response: Response) {
+    if (response.status === 202 && dbscBase) {
+      if (!await waitForBinding(dbscBase)) {
+        setBind(false);
+        setError("Device-bound sign-in didn’t complete. You can sign in normally instead.");
+        setExpanded(true);
+        return;
+      }
+    } else if (!response.ok) {
+      setError(response.status >= 500 ? "Sign-in is unavailable right now. Try again shortly." :
+        "Couldn’t sign in. Check your credentials, or contact a newsroom administrator for help.");
+      setExpanded(true);
+      return;
+    }
+    window.location.assign(returnTo);
+  }
+
+  async function passwordSignIn(credentials: { email: FormDataEntryValue | null; password: FormDataEntryValue | null }) {
+    await finish(await postAuth(bind && dbscBase ? dbscBase + "/login" : endpoint, credentials));
+  }
+
   async function signIn(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -45,22 +80,44 @@ export function LoginForm({ google, googleFailed, showPasswordByDefault = false,
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: data.get("email"), password: data.get("password") }),
-      });
-      if (response.ok) {
-        // Let the Admin load the new native Payload session from its cookie.
-        window.location.assign(returnTo);
-        return;
-      }
-      setError(response.status >= 500 ? "Sign-in is unavailable right now. Try again shortly." :
-        "Couldn’t sign in. Check your email and password, or contact a newsroom administrator for help.");
+      await passwordSignIn({ email: data.get("email"), password: data.get("password") });
     } catch {
       setError("Couldn’t reach the newsroom. Check your connection and try again.");
-    }
-    setBusy(false);
+    } finally { setBusy(false); }
+  }
+
+  async function quickSignIn() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const saved = await chooseSavedPassword().catch(() => null);
+      if (saved) { await passwordSignIn(saved); return; }
+      setExpanded(true);
+      requestAnimationFrame(() => email.current?.focus());
+    } catch {
+      setError("Couldn’t reach the newsroom. Check your connection and try again.");
+      setExpanded(true);
+    } finally { setBusy(false); }
+  }
+
+  async function signInWithPasskey() {
+    if (!passkeyBase || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await postAuth(passkeyBase + "/options");
+      if (!response.ok) throw new Error("Unavailable");
+      const optionsJSON = await response.json();
+      const { startAuthentication } = await import("@simplewebauthn/browser");
+      const credential = await startAuthentication({ optionsJSON });
+      const result = await postAuth(passkeyBase + "/verify", { credential, dbsc: bind });
+      if (!result.ok) throw new Error("Unavailable");
+      await finish(result);
+    } catch {
+      setError("Passkey sign-in didn’t complete. Try again or use your email and password.");
+      setExpanded(true);
+    } finally { setBusy(false); }
   }
 
   return <>
@@ -78,6 +135,14 @@ export function LoginForm({ google, googleFailed, showPasswordByDefault = false,
         }}>
         {showPasswordByDefault && expanded ? "Hide email and password" : "Use email and password"}
       </button>
+    </div>}
+    {(immediate || passkey || dbscBase) && <div className="mb-3 mt-3 grid gap-2">
+      {immediate && <Button type="button" size="lg" variant="outline" disabled={busy} onClick={quickSignIn}><KeyRound aria-hidden="true" />Use saved password</Button>}
+      {passkey && <Button type="button" size="lg" variant="outline" disabled={busy} onClick={signInWithPasskey}><ShieldCheck aria-hidden="true" />Sign in with a passkey</Button>}
+      {dbscBase && <label className="flex items-start gap-2 text-sm">
+        <Checkbox checked={bind} onCheckedChange={setBind} disabled={busy} />
+        <span>Use device-bound sign-in (experimental)<span className="block text-xs text-muted-foreground">Requires a supported Chrome browser. Stay signed in for up to 7 days on your own device. Do not use on shared devices.</span></span>
+      </label>}
     </div>}
     <form className="byline-login-form" id="byline-password-form" aria-label="Email and password"
       hidden={!expanded} method="post" onSubmit={signIn}>

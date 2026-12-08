@@ -46,11 +46,10 @@ import type { MediaPicker } from "@byline/newsroom-screens/workspace/media-picke
 import { PersonAccessPanel } from "./PersonAccessPanel";
 import { TeamNav } from "../roles/TeamNav";
 import { useNewsroomRoutes } from "../shell/account";
-import { createHistoryGuard } from "../shell/history-guard";
+import { peopleHistory } from "./people-history";
 import { useLeaveGuard, useShellNavigation } from "../shell/navigation";
 import { createPayloadPeopleApi } from "./payload-people-api";
 
-export const peopleHistory = createHistoryGuard("bylinePeople");
 const previewStyle = themeTokensToCssVariables(
   weeklyWildcatTheme.tokens,
 ) as CSSProperties;

@@ -10,6 +10,7 @@ import { isChromebook } from "./chromebook";
 import "../ui/login.css";
 import { GOOGLE_BUTTON, GOOGLE_CREDENTIAL, GOOGLE_START, googleConfig, newsroomReturnTo } from "./config";
 import { LoginForm } from "./LoginForm";
+import { DBSC, PASSKEY, dbscConfig, passkeyConfig } from "./modern-config";
 import { loginPhoto } from "./unsplash";
 
 export function BylineLogin({ initPageResult: { req }, searchParams }: AdminViewServerProps) {
@@ -34,6 +35,8 @@ export function BylineLogin({ initPageResult: { req }, searchParams }: AdminView
       }}
       googleFailed={failed}
       showPasswordByDefault={chromebook}
+      passkeyBase={!chromebook && passkeyConfig() ? routes.api + PASSKEY : null}
+      dbscBase={dbscConfig() ? routes.api + DBSC : null}
       endpoint={`${routes.api}/${admin.user}/login`}
       returnTo={returnTo}
       forgotHref={payload.email.name === "console" ? null : `${routes.admin}${admin.routes.forgot}`}

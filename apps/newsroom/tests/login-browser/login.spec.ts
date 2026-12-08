@@ -280,8 +280,26 @@ test.describe("Google absent and Unsplash unavailable", () => {
   });
 });
 
+// Chromium synthesizes its own UA client hints. Set the browser metadata as
+// well as the legacy CrOS token rather than relying on an injected Sec- header.
+async function emulateChromebook(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setUserAgentOverride", {
+    userAgent: "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+    platform: "Linux x86_64",
+    userAgentMetadata: {
+      brands: [{ brand: "Chromium", version: "157" }],
+      platform: "Chrome OS",
+      platformVersion: "14541.0.0",
+      architecture: "x86",
+      model: "",
+      mobile: false,
+    },
+  });
+}
+
 test.describe("Chromebook privacy", () => {
-  test.use({ extraHTTPHeaders: { "Sec-CH-UA-Platform": '"Chrome OS"' } });
+  test.beforeEach(async ({ page }) => { await emulateChromebook(page); });
 
   test("requires acknowledgment before showing either sign-in method and reminds staff after sign-in", async ({ page }) => {
     const googleRequests: string[] = [];
@@ -326,9 +344,10 @@ test.describe("Chromebook privacy", () => {
     await expect(page.getByRole("button", { name: "Chromebook privacy warning" })).toHaveCount(0);
     await signOut(page);
     await page.goto("/admin/login");
-    const other = await browser.newContext({ extraHTTPHeaders: { "Sec-CH-UA-Platform": '"Chrome OS"' } });
+    const other = await browser.newContext();
     try {
       const otherPage = await other.newPage();
+      await emulateChromebook(otherPage);
       await otherPage.route(googleScript, route => route.abort());
       await otherPage.goto(new URL("/admin/login", page.url()).href);
       await expect(otherPage.getByText("School Chromebook privacy warning")).toBeVisible();
@@ -337,5 +356,61 @@ test.describe("Chromebook privacy", () => {
     }
     await page.getByRole("button", { name: "Show Chromebook privacy warning again" }).click();
     await expect(page.getByRole("button", { name: "Acknowledge and continue" })).toBeDisabled();
+  });
+});
+
+test.describe("Modern personal-device sign-in", () => {
+  test("registers, signs in, and removes a passkey using Chromium's virtual authenticator", async ({ page, context }) => {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("WebAuthn.enable");
+    await cdp.send("WebAuthn.addVirtualAuthenticator", { options: {
+      protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true,
+      isUserVerified: true, automaticPresenceSimulation: true,
+    }});
+    await page.goto("/admin/login");
+    if (configured) await page.getByRole("button", { name: "Use email and password" }).click();
+    await signIn(page, staff, password);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/admin/security");
+    await page.getByLabel("Passkey name").fill("Test virtual authenticator");
+    await page.getByRole("button", { name: "Add passkey", exact: true }).click();
+    await expect(page.getByText("Test virtual authenticator", { exact: true })).toBeVisible();
+    await signOut(page);
+    await page.goto("/admin/login");
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+    expect(await currentAccount(page)).toMatchObject({ email: staff });
+    await page.goto("/admin/security");
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await page.getByRole("button", { name: "Remove passkey", exact: true }).click();
+    await expect(page.getByText("No passkeys registered.")).toBeVisible();
+  });
+});
+
+test.describe("Chromebook Immediate UI", () => {
+  test.beforeEach(async ({ page }) => { await emulateChromebook(page); });
+  test("keeps the warning first, requests only passwords, and falls back on dismissal", async ({ page }) => {
+    await page.addInitScript(({ email, password }) => {
+      Object.defineProperty(window, "PasswordCredential", { configurable: true, value: class {} });
+      Object.defineProperty(PublicKeyCredential, "getClientCapabilities", { configurable: true, value: async () => ({ immediateGet: true }) });
+      let attempts = 0;
+      Object.defineProperty(navigator.credentials, "get", { configurable: true, value: async (options: Record<string, unknown>) => {
+        if (options.uiMode !== "immediate" || options.password !== true || options.publicKey) throw new Error("Unexpected credential request");
+        if (attempts++ === 0) throw new DOMException("Dismissed", "NotAllowedError");
+        return { type: "password", id: email, password };
+      }});
+    }, { email: staff, password });
+    await page.goto("/admin/login");
+    const quick = page.getByRole("button", { name: "Use saved password" });
+    await expect(quick).toHaveCount(0);
+    await page.getByRole("checkbox", { name: /I understand the privacy risks/ }).check();
+    await page.getByRole("button", { name: "Acknowledge and continue" }).click();
+    await expect(quick).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toHaveCount(0);
+    await quick.click();
+    await expect(page.getByLabel("Email", { exact: true })).toBeFocused();
+    await quick.click();
+    await expect(page).toHaveURL(/\/admin$/);
+    expect(await currentAccount(page)).toMatchObject({ email: staff });
   });
 });
