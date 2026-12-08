@@ -1,4 +1,5 @@
 import { createLocalReq, getPayload, type Payload, type PayloadRequest } from "payload";
+import { sql } from "@payloadcms/db-postgres";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newsroomEndpoints } from "../../src/newsroom/endpoints";
@@ -417,6 +418,9 @@ describe("native publication and History actions", () => {
 describe("protected newsroom workflows", () => {
   it("shows meaningful activity, reads edits from versions (never logs autosaves) and keeps notes on the team", async () => {
     const story = await payload.create({ collection: "stories", draft: true, data: { headline: "Private reporting notes fixture" }, req: await reqAs("alice"), overrideAccess: false });
+    // Reproduce Payload's intermittent timestamp skew on the initial version.
+    // This is still a creation, not an edit, even when the nested timestamps differ.
+    await payload.db.drizzle.execute(sql`UPDATE "_stories_v" SET "version_updated_at" = "version_created_at" + interval '1 millisecond' WHERE "parent_id" = ${story.id}`);
     const params = { id: String(story.id) };
     await payload.update({ collection: "stories", id: story.id, draft: true, autosave: true, data: { headline: "Changed private reporting notes fixture" }, req: await reqAs("alice"), overrideAccess: false });
     const path = "/byline/stories/:id";
