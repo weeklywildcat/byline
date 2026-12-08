@@ -5,6 +5,12 @@
   "type": "module",
   "description": "Byline newsroom screens (Home, Stories, Calendar, Story Peek, the Story Workspace, task dialogs and their models). CMS-independent: each host supplies fetchers, links and host-only capabilities. Used by the WordPress admin and the Payload newsroom.",
   "exports": {
+    "./activity/ActivityList": "./src/activity/ActivityList.tsx",
+    "./activity/ActivityWorkspace": "./src/activity/ActivityWorkspace.tsx",
+    "./activity/HomeActivity": "./src/activity/HomeActivity.tsx",
+    "./activity/StaffProfile": "./src/activity/StaffProfile.tsx",
+    "./activity/activity-api": "./src/activity/activity-api.ts",
+    "./activity/activity-model": "./src/activity/activity-model.ts",
     "./calendar/CalendarControls": "./src/calendar/CalendarControls.tsx",
     "./calendar/NeedsScheduling": "./src/calendar/NeedsScheduling.tsx",
     "./calendar/NewsroomCalendar": "./src/calendar/NewsroomCalendar.tsx",

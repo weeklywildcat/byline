@@ -63,7 +63,7 @@ import { COLLECTIONS_VIEW_PATH, REVIEW_WORKFLOWS_PATH } from "./domain/navigatio
 import { preparePublicationMediaTask } from "./publication-media/task";
 import { DataDatasets, DataProjects, DataRecords } from "./data/collections";
 import { dataEndpoints } from "./data/endpoints";
-import { ASSIGNMENTS_PATH, DATA_PATH, POLLS_PATH } from "./domain/navigation";
+import { ACTIVITY_PATH, ASSIGNMENTS_PATH, DATA_PATH, POLLS_PATH, STAFF_PATH } from "./domain/navigation";
 import { PollLocations, PollSurveys, PollVersions } from "./polls/collections";
 import { addPollTables } from "./polls/db";
 import { addMcpTables } from "./mcp/db";
@@ -251,6 +251,9 @@ export default buildConfig({
         distribution: { Component: "/components/BylineDistribution#BylineDistribution", path: "/distribution", exact: true, meta: { title: "Distribution" } },
         // Assignments: every assigned piece of work, read from the records that own it (docs/newsroom-coordination.md).
         assignments: { Component: "/components/BylineAssignments#BylineAssignments", path: ASSIGNMENTS_PATH, exact: true, meta: { title: "Assignments" } },
+        // Activity and staff profiles (docs/newsroom-activity.md): every account; the read model decides what each sees.
+        activity: { Component: "/components/BylineActivity#BylineActivity", path: ACTIVITY_PATH, exact: true, meta: { title: "Activity" } },
+        staff: { Component: "/components/BylineActivity#BylineStaff", path: `${STAFF_PATH}/:id`, exact: true, meta: { title: "Staff profile" } },
         // Administrators only: the entry to Payload's raw collection screens.
         system: { Component: "/components/SystemAdministration#SystemAdministration", path: "/system", meta: { title: "System administration" } }
       }

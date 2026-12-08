@@ -1,4 +1,7 @@
 import { sql } from "@payloadcms/db-postgres";
+import { attributionData, storedAttribution } from "../activity/attribution";
+import { inTransaction } from "../db/locks";
+import { recordActivity } from "./story-activity";
 import type { ArticleNotesResponse, ArticleNotesSummary } from "@byline/newsroom-screens/story/notes-model";
 import { APIError, commitTransaction, initTransaction, killTransaction } from "payload";
 import { scopeManages, scopeParticipates, storyScope } from "../access/story-context";
@@ -44,9 +47,9 @@ export async function storyNotes(ctx: ScreenContext, id: number, resolved: boole
   return {
     summary, hasNextPage: notes.hasNextPage,
     threads: notes.docs.map((note) => ({
-      id: note.id, text: note.text, author: author(note.author), createdAt: note.createdAt, updatedAt: note.updatedAt, resolved: note.resolved === true,
+      id: note.id, text: note.text, author: author(note.author), via: storedAttribution(note.origin, note.application).application, createdAt: note.createdAt, updatedAt: note.updatedAt, resolved: note.resolved === true,
       canResolve: manager || sameId(note.author, ctx.user.id),
-      replies: (note.replies ?? []).map((reply) => ({ id: reply.id, text: reply.text, at: reply.at, author: author(reply.author) }))
+      replies: (note.replies ?? []).map((reply) => ({ id: reply.id, text: reply.text, at: reply.at, author: author(reply.author), via: storedAttribution(reply.origin, reply.application).application }))
     }))
   };
 }
@@ -65,7 +68,10 @@ export async function changeStoryNote(ctx: ScreenContext, id: number, noteId: nu
   if ((noteId === null || input.resolved === undefined) && (!text || text.length > 4000)) throw new APIError("Enter a note of 1 to 4,000 characters.", 400);
   const opts = { req, overrideAccess: true as const, depth: 0 };
   if (noteId === null) {
-    await payload.create({ collection: "story-notes", data: { story: id, author: actor, text, resolved: false }, ...opts });
+    await inTransaction(req, async () => {
+      const note = await payload.create({ collection: "story-notes", data: { story: id, author: actor, text, resolved: false, ...attributionData(req) } as never, ...opts });
+      await recordActivity(req, { action: "comment-added", story: id, record: note.id });
+    });
     return { saved: true };
   }
   const started = await initTransaction(req);
@@ -79,7 +85,8 @@ export async function changeStoryNote(ctx: ScreenContext, id: number, noteId: nu
       await payload.update({ collection: "story-notes", id: noteId, data: { resolved: input.resolved }, ...opts });
     } else {
       if (note.resolved) throw new APIError("Reopen this note before replying.", 409);
-      await payload.update({ collection: "story-notes", id: noteId, data: { replies: [...(note.replies ?? []), { author: actor, text, at: ctx.now.toISOString() }] }, ...opts });
+      await payload.update({ collection: "story-notes", id: noteId, data: { replies: [...(note.replies ?? []), { author: actor, text, at: ctx.now.toISOString(), ...attributionData(req) }] } as never, ...opts });
+      await recordActivity(req, { action: "comment-added", story: id, record: noteId });
     }
     if (started) await commitTransaction(req);
     return { saved: true };

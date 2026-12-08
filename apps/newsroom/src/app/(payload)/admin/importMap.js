@@ -41,6 +41,8 @@ import { BylineFrontPage as BylineFrontPage_f30d95788dc47e89b60f18532bf4e2fb } f
 import { BylineAnalytics as BylineAnalytics_89351fe0f773828628c3e18a7d97cc31 } from '../../../components/BylineAnalytics'
 import { BylineDistribution as BylineDistribution_b2a6c718dc578262df8537c4b161eae7 } from '../../../components/BylineDistribution'
 import { BylineAssignments as BylineAssignments_9e562295423efe4bbf2b803dc0079699 } from '../../../components/BylineAssignments'
+import { BylineActivity as BylineActivity_9845ee228fab5b43efe7733725abfa26 } from '../../../components/BylineActivity'
+import { BylineStaff as BylineStaff_9845ee228fab5b43efe7733725abfa26 } from '../../../components/BylineActivity'
 import { SystemAdministration as SystemAdministration_b8606e8d06c732ec95be4959d2dbc53e } from '../../../components/SystemAdministration'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 
@@ -89,6 +91,8 @@ export const importMap = {
   "/components/BylineAnalytics#BylineAnalytics": BylineAnalytics_89351fe0f773828628c3e18a7d97cc31,
   "/components/BylineDistribution#BylineDistribution": BylineDistribution_b2a6c718dc578262df8537c4b161eae7,
   "/components/BylineAssignments#BylineAssignments": BylineAssignments_9e562295423efe4bbf2b803dc0079699,
+  "/components/BylineActivity#BylineActivity": BylineActivity_9845ee228fab5b43efe7733725abfa26,
+  "/components/BylineActivity#BylineStaff": BylineStaff_9845ee228fab5b43efe7733725abfa26,
   "/components/SystemAdministration#SystemAdministration": SystemAdministration_b8606e8d06c732ec95be4959d2dbc53e,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
 }

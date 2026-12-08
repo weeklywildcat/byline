@@ -415,14 +415,14 @@ describe("native publication and History actions", () => {
 });
 
 describe("protected newsroom workflows", () => {
-  it("shows meaningful activity, skips ordinary autosaves and keeps notes on the team", async () => {
+  it("shows meaningful activity, reads edits from versions (never logs autosaves) and keeps notes on the team", async () => {
     const story = await payload.create({ collection: "stories", draft: true, data: { headline: "Private reporting notes fixture" }, req: await reqAs("alice"), overrideAccess: false });
     const params = { id: String(story.id) };
     await payload.update({ collection: "stories", id: story.id, draft: true, autosave: true, data: { headline: "Changed private reporting notes fixture" }, req: await reqAs("alice"), overrideAccess: false });
     const path = "/byline/stories/:id";
     await call("post", `${path}/workflow`, "alice", { status: "writing" }, params);
     const { body } = await call("get", `${path}/activity`, "alice", undefined, params);
-    expect(body.activity.map((row: { action: string }) => row.action)).toEqual(["workflow-changed", "story-created"]);
+    expect(body.activity.map((row: { action: string }) => row.action)).toEqual(["workflow-changed", "story-edited", "story-created"]);
     expect((await call("get", `${path}/activity`, "erin", undefined, params)).status).toBe(403);
 
     expect((await call("post", `${path}/notes`, "erin", { text: "Denied" }, params)).status).toBe(403);
