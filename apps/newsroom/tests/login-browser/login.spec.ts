@@ -12,6 +12,11 @@ const buttonChallenge = "/api/byline/auth/google/button";
 test.beforeEach(async ({ page }) => {
   // Keep the redirect tests deterministic and off Google's real services.
   await page.route(googleScript, route => route.abort());
+  // Even cold requests now render a photograph. Keep all browser tests off the
+  // real image CDN (individual layout tests can override this route).
+  await page.route("https://images.unsplash.com/**", route => route.fulfill({
+    contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1400"><rect width="2400" height="1400" fill="#4a6"/></svg>',
+  }));
 });
 
 async function mockGoogleButton(page: Page) {
@@ -300,9 +305,12 @@ test.describe("Google absent and Unsplash unavailable", () => {
   test("staff can sign in with a password after the photo API fails", async ({ page }) => {
     await page.goto("/admin/login");
     await expect(page.getByRole("link", { name: "Continue with Google" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Unsplash" })).toHaveCount(0);
-    // The panel stays, neutral, and never shows a stale or empty attribution.
-    await expect(page.locator("aside img")).toHaveCount(0);
+    // The random-photo API is deliberately unavailable in this fixture, but
+    // the first request must still have a real, attributed fallback photo.
+    await expect(page.getByRole("link", { name: "Yoshi Takekawa" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Unsplash" })).toHaveAttribute("href",
+      "https://unsplash.com/photos/4qKVQYOluDk?utm_source=weekly_wildcat_cms&utm_medium=referral");
+    await expect(page.locator("aside img")).toHaveAttribute("data-loaded", "true");
     await expect(page.locator("aside")).toBeVisible();
     expect(await page.content()).not.toContain("fixture-unsplash-private-key");
     await signIn(page, staff, password);
@@ -835,11 +843,10 @@ test.describe("Login layout", () => {
         page.on("request", request => { if (new URL(request.url()).hostname === "images.unsplash.com") requests.push(request.url()); });
         await photo(page);
         await page.setViewportSize(size);
-        // The photo pool fills on first use: reload until the page offers a photograph, so a leaked request would show.
-        await expect(async () => {
-          await page.goto("/admin/login");
-          await expect(panel(page).locator("picture source")).toBeAttached({ timeout: 500 });
-        }).toPass({ timeout: 20_000 });
+        // The first response includes a fallback or rotating photo, but a
+        // hidden panel must not send a request for either one.
+        await page.goto("/admin/login");
+        await expect(panel(page).locator("picture source")).toBeAttached();
         await ready(page);
         // The browser has chosen its image by the time the <img> is complete; here it must be the blank placeholder.
         const image = panel(page).locator("picture img");
