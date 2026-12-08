@@ -235,10 +235,14 @@ describe("returning sign-in", () => {
     await mount();
     expect(visibleButton("Use saved password")).toBeDefined();
     expect(quick.chooseSavedPassword).not.toHaveBeenCalled();
+    // Without Immediate UI a passkey leads, then email and password.
     quick.supportsImmediateUI.mockResolvedValue(false);
     await remount();
     expect(button("Use saved password")).toBeUndefined();
-    expect(email()).not.toBeNull();
+    expect(visibleButton("Sign in with a passkey")).toBeDefined();
+    expect(email()).toBeNull();
+    await remount({ passkeyBase: null });
+    expect(email()!.value).toBe("gibson@weeklywildcat.com");
   });
 
   it("leads with Google when that was the last method, or falls back when it is not configured", async () => {
@@ -247,9 +251,24 @@ describe("returning sign-in", () => {
     expect(host.querySelector('a[href="/google"]')).not.toBeNull();
     expect(email()).toBeNull();
     expect(host.querySelector("h2")?.textContent).toBe("Welcome back, Gibson.");
+    // Without Google: a passkey, then a saved password, then email and password.
+    quick.supportsImmediateUI.mockResolvedValue(true);
     await remount({ google: null });
+    expect(visibleButton("Sign in with a passkey")).toBeDefined();
+    expect(host.querySelector("h2")?.textContent).toBe("Welcome back, Gibson.");
+    await remount({ google: null, passkeyBase: null });
+    expect(visibleButton("Use saved password")).toBeDefined();
+    quick.supportsImmediateUI.mockResolvedValue(false);
+    await remount({ google: null, passkeyBase: null });
     expect(email()!.value).toBe("gibson@weeklywildcat.com");
     expect(host.querySelector("h2")?.textContent).toBe("Welcome back, Gibson.");
+  });
+
+  it("keeps email and password first for someone who last used it, whatever else is on offer", async () => {
+    remember({ method: "password" });
+    quick.supportsImmediateUI.mockResolvedValue(true);
+    await mount();
+    expect(email()!.value).toBe("gibson@weeklywildcat.com");
   });
 
   it("treats a stale, corrupted or tampered record as a first-time visit", async () => {
