@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   await page.route(googleScript, route => route.abort());
 });
 
-async function googleButton(page: Page, wrongNonce = false) {
+async function mockGoogleButton(page: Page) {
   await page.unroute(googleScript);
   await page.route(googleScript, route => route.fulfill({
     contentType: "application/javascript",
@@ -28,12 +28,17 @@ async function googleButton(page: Page, wrongNonce = false) {
           const button = document.createElement("button");
           button.type = "button";
           button.textContent = "Continue as Staff";
+          button.dataset.theme = appearance.theme;
           button.addEventListener("click", () => options.callback({ credential: window.bylineTestCredential }));
           host.append(button);
         }
       } } };
     `,
   }));
+}
+
+async function googleButton(page: Page, wrongNonce = false) {
+  await mockGoogleButton(page);
   const response = page.waitForResponse(res => new URL(res.url()).pathname === buttonChallenge);
   await page.goto("/admin/login?redirect=%2Fadmin%2Fstories");
   const { nonce, state } = await (await response).json();
@@ -715,6 +720,23 @@ test.describe("Login layout", () => {
       await expect(page.getByRole("link", { name: "Test Photographer" })).toBeVisible({ timeout: 500 });
     }).toPass({ timeout: 20_000 });
   }
+
+  test("uses Google's outlined personalized button themes and follows appearance changes", async ({ page }) => {
+    test.skip(!configured);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await mockGoogleButton(page);
+    await page.goto("/admin/login");
+    const button = page.getByRole("button", { name: "Continue as Staff" });
+    await expect(button).toBeVisible();
+    await expect(button).toHaveAttribute("data-theme", "outline_dark");
+    // The viewport does not resize when the system switches appearance.
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(button).toHaveAttribute("data-theme", "outline");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(button).toHaveAttribute("data-theme", "outline_dark");
+    await expect(page.getByRole("link", { name: "Continue with Google" })).toHaveCount(0);
+  });
 
   test.describe("with a photograph", () => {
     test.skip(!configured);
