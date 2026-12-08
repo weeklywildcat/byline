@@ -15,6 +15,11 @@ type Entry = { category: ActivityCategory; summary: string; text: string; plural
 
 const story = {
   "story-created": { category: "stories", summary: "Created the story", text: "created {subject}" },
+  "legacy-story-revised": { category: "stories", summary: "Archived WordPress revision", text: "saved a revision of {subject}", plural: "saved {count} revisions of {subject}" },
+  "legacy-deadline-changed": { category: "stories", summary: "Changed the deadline", text: "changed the deadline for {subject}" },
+  "legacy-assignment-changed": { category: "projects", summary: "Changed an assignment", text: "changed an assignment on {subject}" },
+  "legacy-coverage-added": { category: "projects", summary: "Added coverage", text: "added coverage to {subject}" },
+  "legacy-coverage-removed": { category: "projects", summary: "Removed coverage", text: "removed coverage from {subject}" },
   "story-edited": { category: "stories", summary: "Edited the story", text: "updated {subject}", plural: "made {count} edits to {subject}" },
   "workflow-changed": { category: "stories", summary: "Changed the stage", text: "moved {subject} to another stage" },
   "editor-changed": { category: "stories", summary: "Changed the assigned editor", text: "changed the editor of {subject}" },

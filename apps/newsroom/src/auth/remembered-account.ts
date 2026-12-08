@@ -2,13 +2,15 @@
  * The browser-local "welcome back" preference for the sign-in page.
  *
  * It is a presentation hint and nothing else: a first name, initials, an email
- * address to prefill, and the method that last worked. It never holds a
+ * address to prefill, the method that last worked, and an optional small portrait.
+ * It never holds a
  * password, token, session, credential, key, role or any proof of identity, and
  * nothing may treat it as one. Every value read back is untrusted input, so it
  * is validated and bounded; storage that is missing, blocked or corrupted
  * simply means there is no remembered account.
  */
 import { firstName, initials } from "../ui/person-name";
+import { fetchRememberedPortrait, MAX_REMEMBERED_PORTRAIT_LENGTH, parseRememberedPortrait } from "./remembered-portrait";
 
 export const REMEMBERED_KEY = "byline:remembered-account:v1";
 export const REMEMBER_PREFERENCE_KEY = "byline:remember-account:v1";
@@ -24,6 +26,8 @@ export type RememberedAccount = {
   version: 1;
   firstName: string | null;
   initials: string;
+  /** Optional, bounded local thumbnail; never a remote URL. */
+  avatar?: string;
   email: string;
   method: RememberedMethod;
   /** Epoch milliseconds of the successful sign-in. */
@@ -43,7 +47,7 @@ const isMethod = (value: unknown): value is RememberedMethod =>
 
 /** Validate one stored string. Anything unexpected, stale or oversized is `null`. */
 export function parseRemembered(raw: string | null, now = Date.now()): RememberedAccount | null {
-  if (!raw || raw.length > 2048) return null;
+  if (!raw || raw.length > 2048 + MAX_REMEMBERED_PORTRAIT_LENGTH) return null;
   try {
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== "object") return null;
@@ -56,7 +60,10 @@ export function parseRemembered(raw: string | null, now = Date.now()): Remembere
     if (first !== null && (typeof first !== "string" || firstName(first) !== first)) return null;
     const letters = record.initials;
     if (typeof letters !== "string" || !letters || Array.from(letters).length > 2) return null;
-    return { version: 1, firstName: first, initials: letters, email, method: record.method, at };
+    const avatar = parseRememberedPortrait(record.avatar);
+    // Retain the original size bound for the non-image fields.
+    if (raw.length - (typeof record.avatar === "string" ? record.avatar.length : 0) > 2048) return null;
+    return { version: 1, firstName: first, initials: letters, email, method: record.method, at, ...(avatar ? { avatar } : {}) };
   } catch {
     return null;
   }
@@ -147,12 +154,13 @@ export const beginRemembering = (): RememberingMark => ({ forgotten: forgetMark(
  * `beginRemembering()` mark from before it asked: if any tab forgot the account
  * in between, nothing is stored. Returns whether anything was stored.
  */
-export function rememberAccount(user: Record<string, unknown>, method: RememberedMethod, now = Date.now(), since?: RememberingMark): boolean {
+export function rememberAccount(user: Record<string, unknown>, method: RememberedMethod, now = Date.now(), since?: RememberingMark, portrait?: string): boolean {
   if (!rememberingEnabled()) return false;
   if (since !== undefined && forgetMark() !== since.forgotten) return false;
   const email = typeof user.email === "string" ? user.email.trim() : "";
   if (!EMAIL.test(email) || email.length > 320) return false;
   const name = typeof user.name === "string" ? user.name : "";
+  const avatar = parseRememberedPortrait(portrait);
   const record: RememberedAccount = {
     version: 1,
     firstName: firstName(name),
@@ -160,11 +168,19 @@ export function rememberAccount(user: Record<string, unknown>, method: Remembere
     email,
     method,
     at: now,
+    ...(avatar ? { avatar } : {}),
   };
   try {
     const store = storage();
     if (!store) return false;
-    store.setItem(REMEMBERED_KEY, JSON.stringify(record));
+    try {
+      store.setItem(REMEMBERED_KEY, JSON.stringify(record));
+    } catch (error) {
+      // The text-only greeting can still fit if the browser is short on storage.
+      if (!record.avatar) throw error;
+      delete record.avatar;
+      store.setItem(REMEMBERED_KEY, JSON.stringify(record));
+    }
   } catch {
     return false;
   }
@@ -194,10 +210,14 @@ export async function recordSignIn(meUrl: string, method: RememberedMethod): Pro
   if (!rememberingEnabled()) return;
   const since = beginRemembering();
   try {
-    const response = await fetch(meUrl, { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(3000) });
+    const signal = AbortSignal.timeout(3000);
+    const response = await fetch(meUrl, { credentials: "same-origin", cache: "no-store", signal });
     if (!response.ok) return;
     const { user } = await response.json();
-    if (user && typeof user === "object") rememberAccount(user, method, Date.now(), since);
+    if (user && typeof user === "object") {
+      const portrait = await fetchRememberedPortrait(meUrl, user, signal);
+      rememberAccount(user, method, Date.now(), since, portrait);
+    }
   } catch { /* sign-in already succeeded; remembering is optional */ }
 }
 

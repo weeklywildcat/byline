@@ -8,7 +8,7 @@ export function createActivityFetchers(api: string): ActivityFetchers {
   return {
     getActivity: (query) => request<ActivityPage>(`/activity${query}`),
     getFilters: () => request<ActivityFilterOptions>("/activity/filters"),
-    getStaff: (id) => request<StaffProfile>(`/staff/${id}`),
+    getStaff: (id, year) => request<StaffProfile>(`/staff/${id}${year ? `?year=${encodeURIComponent(year)}` : ""}`),
     searchStories: (query) => request(`/home/search?query=${encodeURIComponent(query)}`)
   };
 }

@@ -212,8 +212,13 @@ left half with the existing Weekly Wildcat logo above them, and a large
 inset 12–16px with rounded corners. The split applies to landscape screens at
 least 900px wide; portrait tablets and phones get a single column, and the
 photograph is not drawn or requested there (a `<picture>` source gated on the
-same media query). The photograph is optional: without one the panel is neutral
-and nothing else changes. `src/auth/unsplash.ts` keeps its server-side pool,
+same media query). The first request uses a credited high-resolution fallback
+while the rotating pool refreshes after the response. Rate limits, errors and
+unusable photo batches retain the last successful pool (or the fallback).
+Without an Unsplash access key the fallback still displays; the key only
+enables rotation. Set `BYLINE_LOGIN_PHOTOS=off` to opt out of Unsplash entirely.
+If the CDN image itself cannot load, the panel remains neutral and sign-in
+still works. `src/auth/unsplash.ts` owns the pool,
 validation, referral parameters and attribution (shown bottom right). High-resolution
 responsive sources account for the cover crop and device pixel ratio, bounded by
 the original photo dimensions and a 5120-pixel maximum width. The page
@@ -224,7 +229,11 @@ follows the system's light or dark appearance (Byline itself is light-only) and
 presentation hint in `localStorage` (`byline:remembered-account:v1`): first
 name, initials, the account's email (to prefill the form), the last successful
 method (`password`, `saved-password`, `passkey` or `google`; DBSC is a
-protection on a session, so the underlying method is recorded) and the time.
+protection on a session, so the underlying method is recorded), the time, and
+when available a small local thumbnail of the signed-in account's linked
+person portrait. The thumbnail is made from the authenticated Media library
+preview, cropped to 144×144 pixels, bounded to 64 KiB of encoded data and stored
+in the same record; it is never a private Media URL or original image.
 Never a password, token, session, credential, key, role or DBSC information. It
 is a UX preference, not proof of identity or authorization, and every value
 read back is validated and bounded: corrupted, outdated, tampered or
@@ -237,7 +246,8 @@ server adds a two-minute `byline-signed-in=google` cookie (method only, set afte
 the session) and `RememberSignIn` in the admin layout records the account and
 clears it. Nothing personal is ever put in a URL.
 
-Returning visitors see an avatar, "Welcome back, Gibson.", one prominent action
+Returning visitors see their cached profile picture (initials if no portrait
+was saved, including older records), "Welcome back, Gibson.", one prominent action
 for the last method, **Other sign-in options** and a quiet **Not you?** (which
 forgets the account). If that method is unavailable the next best one leads
 (passkey, then saved password, then email and password). First-time visitors

@@ -102,7 +102,7 @@ export function parseFeedQuery(params: URLSearchParams): FeedQuery {
 
 /* ----------------------------------------------------------------- sources */
 
-type LogRow = Pick<StoryActivity, "id" | "story" | "project" | "action" | "actor" | "recordId" | "recordKey" | "subject" | "onBehalfOf" | "origin" | "application" | "createdAt">;
+type LogRow = Pick<StoryActivity, "id" | "story" | "project" | "action" | "actor" | "recordId" | "recordKey" | "subject" | "onBehalfOf" | "origin" | "application" | "createdAt" | "historicalSource" | "historicalEvidence">;
 type VersionRow = { id: number; parent: unknown; updatedAt: string; version: { versionActor?: number | null; versionOrigin?: string | null; versionApplication?: unknown; createdAt?: string | null; updatedAt?: string | null } };
 type Raw = { rank: typeof LOG; at: string; id: number; log: LogRow } | { rank: typeof VERSION; at: string; id: number; version: VersionRow };
 
@@ -352,7 +352,8 @@ async function hydrate(ctx: ScreenContext, raws: Raw[]): Promise<Map<string, Act
     entries.set(keyOf(raw), {
       id: keyOf(raw), action: row.action, category: def.category, text: def.text, plural: def.plural ?? null, occurredAt: raw.at,
       actor: person(row.actor), attribution: { ...attribution, onBehalfOf: attribution.origin === "system" ? person(row.onBehalfOf) : null },
-      subject, detail
+      subject, detail,
+      ...(row.historicalSource && row.historicalEvidence ? { historical: { source: row.historicalSource, evidence: row.historicalEvidence } } : {})
     });
   }
   return entries;

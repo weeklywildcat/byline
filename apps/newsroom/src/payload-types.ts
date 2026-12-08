@@ -655,6 +655,11 @@ export interface StoryActivity {
   project?: (number | null) | Collection;
   action:
     | 'story-created'
+    | 'legacy-story-revised'
+    | 'legacy-deadline-changed'
+    | 'legacy-assignment-changed'
+    | 'legacy-coverage-added'
+    | 'legacy-coverage-removed'
     | 'workflow-changed'
     | 'editor-changed'
     | 'contributors-changed'
@@ -733,6 +738,11 @@ export interface StoryActivity {
     | ('media' | 'poll' | 'data-project' | 'reporting-note' | 'reporting-file' | 'task' | 'milestone' | 'decision')
     | null;
   onBehalfOf?: (number | null) | User;
+  historicalKey?: string | null;
+  historicalSource?: ('ionos_wp' | 'bell_wp') | null;
+  historicalEvidence?: ('revision' | 'recorded' | 'unattributed' | 'verified-media') | null;
+  historicalBatch?: string | null;
+  historicalImportedAt?: string | null;
   origin?: ('direct' | 'integration' | 'system') | null;
   application?: {
     clientId?: string | null;
@@ -2307,6 +2317,11 @@ export interface StoryActivitySelect<T extends boolean = true> {
   recordKey?: T;
   subject?: T;
   onBehalfOf?: T;
+  historicalKey?: T;
+  historicalSource?: T;
+  historicalEvidence?: T;
+  historicalBatch?: T;
+  historicalImportedAt?: T;
   origin?: T;
   application?:
     | T

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SubmitEvent } from "react";
 import { Alert, AlertDescription } from "@byline/newsroom-ui/ui/alert";
-import { Avatar, AvatarFallback } from "@byline/newsroom-ui/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@byline/newsroom-ui/ui/avatar";
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { Checkbox } from "@byline/newsroom-ui/ui/checkbox";
 import { Input } from "@byline/newsroom-ui/ui/input";
@@ -208,7 +208,10 @@ export function LoginForm({ google, googleFailed, showPasswordByDefault = false,
 
   return <div ref={root} className="byline-login-flow">
     {remembered && <header className="byline-login-greeting">
-      <Avatar className="byline-login-avatar"><AvatarFallback aria-hidden="true">{remembered.initials}</AvatarFallback></Avatar>
+      <Avatar className="byline-login-avatar" key={remembered.email}>
+        {remembered.avatar && <AvatarImage src={remembered.avatar} alt="" />}
+        <AvatarFallback aria-hidden="true">{remembered.initials}</AvatarFallback>
+      </Avatar>
       <div className="byline-login-greeting-text">
         <h2>{greeting}</h2>
         {/* Which account, when the form does not already say so. */}
