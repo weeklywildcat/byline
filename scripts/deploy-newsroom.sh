@@ -6,6 +6,17 @@ fail() {
   exit 1
 }
 
+build_local=0
+if [[ "$#" -eq 1 && ( "$1" == "--help" || "$1" == "-h" ) ]]; then
+  printf 'Usage: npm run deploy:newsroom [-- --local]\n'
+  printf 'Default: pull the CI-validated image. --local: build from main on this host.\n'
+  exit 0
+elif [[ "$#" -eq 1 && "$1" == "--local" ]]; then
+  build_local=1
+elif [[ "$#" -ne 0 ]]; then
+  fail "unknown arguments; use npm run deploy:newsroom [-- --local]"
+fi
+
 for command in git docker; do
   command -v "$command" >/dev/null 2>&1 || fail "required command not found: $command"
 done
@@ -27,7 +38,7 @@ if [[ "${BYLINE_DEPLOY_REEXEC:-0}" != "1" ]]; then
   [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || fail "local main has commits that are not on origin/main"
   printf 'Updated checkout in %ss.\n' "$((SECONDS - update_started))"
   export BYLINE_DEPLOY_REEXEC=1
-  exec bash "$repo_root/scripts/deploy-newsroom.sh"
+  exec bash "$repo_root/scripts/deploy-newsroom.sh" "$@"
 fi
 
 deploy_started=$SECONDS
@@ -73,9 +84,17 @@ done
 commit="$(git rev-parse --short HEAD)"
 full_commit="$(git rev-parse HEAD)"
 image_repository="${BYLINE_NEWSROOM_IMAGE_REPOSITORY:-ghcr.io/weeklywildcat/byline-newsroom}"
-remote_image="${image_repository}:${full_commit}"
+source_image="${image_repository}:${full_commit}"
 local_image="${BYLINE_NEWSROOM_LOCAL_IMAGE:-byline-newsroom:local}"
-printf 'Deploying Byline %s from %s using Compose project %s\n' "$commit" "$remote_image" "$deploy_root"
+if [[ "$build_local" == "1" ]]; then
+  # Never overwrite the live Compose tag or a CI-promoted registry tag while
+  # compiling. The revision-specific temporary tag goes through the same
+  # verification and cutover as a pulled image.
+  source_image="byline-newsroom-host-build:${full_commit}"
+  printf 'WARNING: --local bypasses GitHub CI promotion; full CI has not been verified.\n' >&2
+fi
+[[ "$source_image" != "$local_image" ]] || fail "candidate image must differ from the stable Compose image"
+printf 'Deploying Byline %s from %s using Compose project %s\n' "$commit" "$source_image" "$deploy_root"
 
 if (( ${#retired_services[@]} )); then
   printf '\nStopping retired transcription services: %s\n' "${retired_services[*]}"
@@ -85,7 +104,7 @@ fi
 
 # Preserve the image currently serving production. Moving a tag does not affect
 # an already-running container, so the old newsroom remains online while the new
-# image is pulled and migrations run.
+# image is acquired and migrations run.
 rollback_container="$(compose ps -q newsroom 2>/dev/null || true)"
 rollback_image_id=""
 rollback_image_ref=""
@@ -109,24 +128,64 @@ restore_previous_image() {
   fi
 }
 
+# Match the Dockerfile's CI build inputs, without touching production
+# PostgreSQL or passing production secrets to the builder. The isolated
+# PostgreSQL container uses a randomly allocated loopback-only port.
+build_newsroom_image() (
+  build_db="$(docker run -d --rm -p 127.0.0.1::5432 \
+    -e POSTGRES_USER=byline -e POSTGRES_PASSWORD=byline -e POSTGRES_DB=postgres \
+    postgres:17-alpine)" || fail "could not start temporary build database"
+  trap 'docker rm -f "$build_db" >/dev/null 2>&1 || true' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+
+  for attempt in $(seq 1 60); do
+    if docker exec "$build_db" pg_isready -h 127.0.0.1 -U byline -d postgres >/dev/null 2>&1; then
+      break
+    fi
+    sleep 1
+  done
+  docker exec "$build_db" pg_isready -h 127.0.0.1 -U byline -d postgres >/dev/null ||
+    fail "temporary build database did not become ready"
+
+  build_db_address="$(docker port "$build_db" 5432/tcp)" || fail "could not find temporary build database port"
+  [[ "$build_db_address" =~ ^127\.0\.0\.1:[0-9]+$ ]] ||
+    fail "temporary build database was not published on a loopback port"
+
+  # Keep Next's TypeScript checking enabled (CI checks types separately).
+  BYLINE_IMAGE_BUILD_DATABASE_URL="postgres://byline:byline@${build_db_address}/postgres" \
+    BYLINE_IMAGE_BUILD_PAYLOAD_SECRET=local-image-build-secret-0123456789abcdef \
+    docker build --network host -f apps/newsroom/Dockerfile \
+      --secret id=byline_build_database_url,env=BYLINE_IMAGE_BUILD_DATABASE_URL \
+      --secret id=byline_build_payload_secret,env=BYLINE_IMAGE_BUILD_PAYLOAD_SECRET \
+      --build-arg "BYLINE_BUILD_SHA=$full_commit" \
+      -t "$source_image" . ||
+    fail "local newsroom image build failed; production image was not changed"
+)
+
 phase_done "Deployment preflight"
-printf '\n[1/4] Pulling prebuilt newsroom image...\n'
-if ! docker pull "$remote_image"; then
-  fail "could not pull $remote_image; check that CI has promoted this commit and the registry is accessible, then retry"
+if [[ "$build_local" == "1" ]]; then
+  printf '\n[1/4] Building newsroom image locally...\n'
+  build_newsroom_image
+else
+  printf '\n[1/4] Pulling prebuilt newsroom image...\n'
+  if ! docker pull "$source_image"; then
+    fail "could not pull $source_image; check that CI has promoted this commit and the registry is accessible, then retry"
+  fi
 fi
 
-image_revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$remote_image" 2>/dev/null || true)"
+image_revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$source_image" 2>/dev/null || true)"
 [[ "$image_revision" == "$full_commit" ]] ||
-  fail "pulled image revision '$image_revision' does not match checkout '$full_commit'"
+  fail "candidate image revision '$image_revision' does not match checkout '$full_commit'"
 
-if ! docker run --rm --entrypoint sh "$remote_image" -lc '
+if ! docker run --rm --entrypoint sh "$source_image" -lc '
   test "$BYLINE_NEXT_DIST_DIR" = ".byline-prebuilt-next" &&
   test -s /app/apps/newsroom/.byline-prebuilt-next/BUILD_ID
 '; then
-  fail "pulled image does not contain a verified prebuilt newsroom release"
+  fail "candidate image does not contain a verified prebuilt newsroom release"
 fi
 
-docker tag "$remote_image" "$local_image"
+docker tag "$source_image" "$local_image"
 
 if ! compose run --rm --no-deps --entrypoint sh newsroom -lc '
   test "$BYLINE_NEXT_DIST_DIR" = ".byline-prebuilt-next" &&
@@ -136,7 +195,11 @@ if ! compose run --rm --no-deps --entrypoint sh newsroom -lc '
   fail "production Compose overrides or hides the prebuilt newsroom bundle"
 fi
 
-phase_done "Image pull and verification"
+if [[ "$build_local" == "1" ]]; then
+  phase_done "Local image build and verification"
+else
+  phase_done "Image pull and verification"
+fi
 printf '\n[2/4] Running Payload migrations...\n'
 if ! compose run --rm migrate; then
   restore_previous_image
@@ -193,9 +256,9 @@ publication_status="$(compose exec -T publication-worker npm --silent run public
 grep -Eq '"configured"[[:space:]]*:[[:space:]]*true' <<<"$publication_status" ||
   fail "publication-worker started without a configured public deploy hook"
 
-# The immutable SHA tag is only needed to transfer and verify the image. The
+# The revision-specific candidate tag is only needed to acquire and verify the image. The
 # Compose project intentionally keeps using its stable local tag.
-docker image rm "$remote_image" >/dev/null 2>&1 || true
+docker image rm "$source_image" >/dev/null 2>&1 || true
 
 phase_done "Health and publication checks"
 printf '\nByline %s deployed successfully in %ss (after checkout update).\n' "$commit" "$((SECONDS - deploy_started))"
