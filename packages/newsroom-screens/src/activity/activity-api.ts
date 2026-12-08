@@ -5,7 +5,7 @@ export type ActivityFetchers = {
   /** `query` is `activityQuery(...)`: "" or "?scope=mine&cursor=…". */
   getActivity: (query: string) => Promise<ActivityPage>;
   getFilters: () => Promise<ActivityFilterOptions>;
-  getStaff: (id: number) => Promise<StaffProfile>;
+  getStaff: (id: number, year?: string | null) => Promise<StaffProfile>;
   /** Stories this reader can open, for the story filter. */
   searchStories?: (query: string) => Promise<{ stories: Array<{ id: number; title: string }> }>;
 };
@@ -15,5 +15,5 @@ export const activityKeys = {
   home: (scope: string) => ["byline", "activity", "home", scope] as const,
   feed: (query: string) => ["byline", "activity", "feed", query] as const,
   filters: ["byline", "activity", "filters"] as const,
-  staff: (id: number) => ["byline", "activity", "staff", id] as const
+  staff: (id: number, year?: string | null) => ["byline", "activity", "staff", id, year ?? null] as const
 };

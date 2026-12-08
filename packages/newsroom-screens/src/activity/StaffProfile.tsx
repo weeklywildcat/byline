@@ -1,6 +1,6 @@
-import { useMemo, type KeyboardEvent } from "react";
+import { useMemo, useState, type KeyboardEvent } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { ExternalLink } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import { InlineAlert } from "@byline/newsroom-ui/components/inline-alert";
 import { NewsroomLink } from "@byline/newsroom-ui/components/newsroom-link";
 import { initials } from "@byline/newsroom-ui/components/attribution";
@@ -62,7 +62,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 }
 
 /** A year of work as a week-by-day grid. Each cell is focusable and named, so it reads without the colours. */
-export function ContributionCalendar({ contributions }: { contributions: Profile["contributions"] }) {
+export function ContributionCalendar({ contributions, period = "the last year" }: { contributions: Profile["contributions"]; period?: string }) {
   const weeks = useMemo(() => contributionWeeks(contributions), [contributions]);
   const max = Math.max(0, ...contributions.days.map((day) => day.count));
   const total = contributions.days.reduce((sum, day) => sum + day.count, 0);
@@ -73,9 +73,9 @@ export function ContributionCalendar({ contributions }: { contributions: Profile
     return month && month !== previous ? new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" }).format(new Date(`${month}-15T12:00:00Z`)) : "";
   });
   return <div className="flex flex-col gap-3">
-    <p className="text-sm text-muted-foreground">{total ? `${total} contribution${total === 1 ? "" : "s"} in the last year` : "No contributions in the last year"}{contributions.partial ? " (the busiest days may be undercounted)" : ""}.</p>
+    <p className="text-sm text-muted-foreground">{total ? `${total} contribution${total === 1 ? "" : "s"} in ${period}` : `No contributions in ${period}`}{contributions.partial ? " (the busiest days may be undercounted)" : ""}.</p>
     <div className="overflow-x-auto pb-1 [scrollbar-width:thin]">
-      <div role="grid" aria-label="Contributions in the last year, by week. Use the arrow keys to move between days." onKeyDown={moveFocus} className="inline-grid grid-flow-col grid-rows-[auto_repeat(7,0.75rem)] gap-[3px]">
+      <div role="grid" aria-label={`Contributions in ${period}, by week. Use the arrow keys to move between days.`} onKeyDown={moveFocus} className="inline-grid grid-flow-col grid-rows-[auto_repeat(7,0.75rem)] gap-[3px]">
         {weeks.map((week, column) => <div key={column} role="row" className="contents">
           <span aria-hidden="true" className="h-4 w-3 overflow-visible text-[10px] leading-4 whitespace-nowrap text-muted-foreground">{months[column]}</span>
           {week.map((day, row) => day
@@ -119,7 +119,8 @@ function ProfileHeader({ profile }: { profile: Profile }) {
 }
 
 export function StaffProfileView({ fetchers, userId, timezone, now = new Date() }: { fetchers: ActivityFetchers; userId: number; timezone: string; now?: Date }) {
-  const profile = useQuery({ queryKey: activityKeys.staff(userId), queryFn: () => fetchers.getStaff(userId) });
+  const [year, setYear] = useState<string | null>(null);
+  const profile = useQuery({ queryKey: activityKeys.staff(userId, year), queryFn: () => fetchers.getStaff(userId, year), placeholderData: previous => previous?.person.id === userId ? previous : undefined });
   const feed = useInfiniteQuery({
     queryKey: activityKeys.feed(`staff:${userId}`),
     queryFn: ({ pageParam }) => fetchers.getActivity(activityQuery({ person: userId }, pageParam, 25)),
@@ -131,11 +132,19 @@ export function StaffProfileView({ fetchers, userId, timezone, now = new Date() 
   if (profile.isError || !profile.data) return <InlineAlert title="This profile isn't available">{(profile.error as { message?: string } | null)?.message ?? "It couldn't be loaded."} <Button variant="link" size="xs" className="h-auto p-0 align-baseline" onClick={() => void profile.refetch()}>Try again</Button></InlineAlert>;
   const data = profile.data;
   const zone = data.timezone ?? timezone;
+  const currentYear = new Intl.DateTimeFormat("en", { timeZone: zone, year: "numeric" }).format(now);
   return <div className="flex min-w-0 flex-col gap-5" data-staff-profile={userId}>
     <ProfileHeader profile={data} />
     <Card className="shadow-xs">
-      <CardHeader><CardTitle role="heading" aria-level={2}>Contributions</CardTitle><CardDescription>Work in Byline you can see: one per story, project or kind of work each day, however many saves it took.</CardDescription></CardHeader>
-      <CardContent><ContributionCalendar contributions={data.contributions} /></CardContent>
+      <CardHeader><CardTitle role="heading" aria-level={2}>Contributions</CardTitle><CardDescription>Newsroom work you can see, including historical imports: one per story, project or kind of work each day, however many saves it took.</CardDescription>
+        <div className="flex flex-wrap items-center gap-2 pt-1" aria-label="Contribution period">
+          <Button size="sm" variant="outline" aria-label="Earlier contribution year" disabled={year === "1900"} onClick={() => setYear(year ? String(Number(year) - 1) : currentYear)}><ChevronLeft aria-hidden="true" /></Button>
+          <span className="text-sm tabular-nums" aria-live="polite">{year ?? "Last 12 months"}</span>
+          <Button size="sm" variant="outline" aria-label="Later contribution year" disabled={year === null} onClick={() => setYear(year === currentYear ? null : String(Number(year) + 1))}><ChevronRight aria-hidden="true" /></Button>
+          {year ? <Button size="sm" variant="ghost" onClick={() => setYear(null)}>Last 12 months</Button> : null}
+        </div>
+      </CardHeader>
+      <CardContent>{profile.isPlaceholderData ? <Skeleton className="h-36 w-full" aria-label="Loading contribution year" /> : <ContributionCalendar contributions={data.contributions} period={year ?? "the last year"} />}</CardContent>
     </Card>
     <div className="grid grid-cols-1 gap-5 @min-[900px]/staff:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @min-[900px]/staff:items-start">
       <Card className="shadow-xs">
