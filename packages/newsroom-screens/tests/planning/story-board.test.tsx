@@ -140,6 +140,26 @@ describe("Lanes (the default)", () => {
     expect(onMoveStory).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), "editing");
   });
 
+  it("cancels the move flash when the board unmounts", async () => {
+    const schedule = vi.spyOn(window, "setTimeout");
+    const cancel = vi.spyOn(window, "clearTimeout");
+    try {
+      await mount("lanes");
+      await click($("[data-story-actions='2']"));
+      await click($$("[role=menuitem]").find((item) => item.textContent?.includes("Move to")) ?? null);
+      await click($$("[role=menuitemradio]").find((item) => item.textContent === "Editing")!);
+      const scheduled = schedule.mock.calls.findIndex((args) => args[1] === 1400);
+      expect(scheduled).toBeGreaterThanOrEqual(0);
+      const handle = schedule.mock.results[scheduled]!.value;
+      await act(async () => { root?.unmount(); });
+      root = null;
+      expect(cancel).toHaveBeenCalledWith(handle);
+    } finally {
+      schedule.mockRestore();
+      cancel.mockRestore();
+    }
+  });
+
   it("keeps the read-only notice for accounts that cannot move stories, with no draggable cards", async () => {
     await mount("lanes", { canMoveStories: false });
     expect(host.textContent).toContain("your account cannot move stories");

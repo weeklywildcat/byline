@@ -31,6 +31,7 @@ import { BylinePeople as BylinePeople_edff41521188bbb33777c751302cfe03 } from '.
 import { BylineData as BylineData_584a65c5ebfc698336510e976e4d6bba } from '../../../components/BylineData'
 import { BylinePolls as BylinePolls_ee00879a857b534d3bc99ccee492576e } from '../../../components/BylinePolls'
 import { BylineWorkflows as BylineWorkflows_d245e27abd080edc2b02b2741f9d1522 } from '../../../components/BylineWorkflows'
+import { BylineSecurity as BylineSecurity_9dee66995cfc9a679454d06093f0e1b7 } from '../../../components/BylineSecurity'
 import { BylineConnectedApps as BylineConnectedApps_44fdbc32b2e0c0e1bc8385d8b950f7c1 } from '../../../components/BylineConnectedApps'
 import { BylineProfile as BylineProfile_f370a8ad138a4aa17aed328f28cde22c } from '../../../components/BylineProfile'
 import { BylineContentHealth as BylineContentHealth_0d02e28469bc7e97b4989a1d5441b912 } from '../../../components/BylineContentHealth'
@@ -40,6 +41,8 @@ import { BylineFrontPage as BylineFrontPage_f30d95788dc47e89b60f18532bf4e2fb } f
 import { BylineAnalytics as BylineAnalytics_89351fe0f773828628c3e18a7d97cc31 } from '../../../components/BylineAnalytics'
 import { BylineDistribution as BylineDistribution_b2a6c718dc578262df8537c4b161eae7 } from '../../../components/BylineDistribution'
 import { BylineAssignments as BylineAssignments_9e562295423efe4bbf2b803dc0079699 } from '../../../components/BylineAssignments'
+import { BylineActivity as BylineActivity_9845ee228fab5b43efe7733725abfa26 } from '../../../components/BylineActivity'
+import { BylineStaff as BylineStaff_9845ee228fab5b43efe7733725abfa26 } from '../../../components/BylineActivity'
 import { SystemAdministration as SystemAdministration_b8606e8d06c732ec95be4959d2dbc53e } from '../../../components/SystemAdministration'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 
@@ -78,6 +81,7 @@ export const importMap = {
   "/components/BylineData#BylineData": BylineData_584a65c5ebfc698336510e976e4d6bba,
   "/components/BylinePolls#BylinePolls": BylinePolls_ee00879a857b534d3bc99ccee492576e,
   "/components/BylineWorkflows#BylineWorkflows": BylineWorkflows_d245e27abd080edc2b02b2741f9d1522,
+  "/components/BylineSecurity#BylineSecurity": BylineSecurity_9dee66995cfc9a679454d06093f0e1b7,
   "/components/BylineConnectedApps#BylineConnectedApps": BylineConnectedApps_44fdbc32b2e0c0e1bc8385d8b950f7c1,
   "/components/BylineProfile#BylineProfile": BylineProfile_f370a8ad138a4aa17aed328f28cde22c,
   "/components/BylineContentHealth#BylineContentHealth": BylineContentHealth_0d02e28469bc7e97b4989a1d5441b912,
@@ -87,6 +91,8 @@ export const importMap = {
   "/components/BylineAnalytics#BylineAnalytics": BylineAnalytics_89351fe0f773828628c3e18a7d97cc31,
   "/components/BylineDistribution#BylineDistribution": BylineDistribution_b2a6c718dc578262df8537c4b161eae7,
   "/components/BylineAssignments#BylineAssignments": BylineAssignments_9e562295423efe4bbf2b803dc0079699,
+  "/components/BylineActivity#BylineActivity": BylineActivity_9845ee228fab5b43efe7733725abfa26,
+  "/components/BylineActivity#BylineStaff": BylineStaff_9845ee228fab5b43efe7733725abfa26,
   "/components/SystemAdministration#SystemAdministration": SystemAdministration_b8606e8d06c732ec95be4959d2dbc53e,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
 }

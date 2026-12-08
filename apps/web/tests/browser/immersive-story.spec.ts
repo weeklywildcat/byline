@@ -248,8 +248,12 @@ test('Google Maps embeds use the allowlisted form, the chosen height and a direc
 /* --------------------------------- No JS ---------------------------------- */
 
 test('all evidence remains useful without JavaScript', async ({ browser }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false }); const page = await context.newPage(); await routeStoryFixtures(page);
-  await page.goto(`http://127.0.0.1:${process.env.BYLINE_BROWSER_PORT || 4173}${article}`);
+  // Verify native navigation rather than the smooth-scroll animation; this
+  // also avoids timing-dependent clicks while two anchor jumps overlap.
+  const context = await browser.newContext({ javaScriptEnabled: false, reducedMotion: 'reduce' }); const page = await context.newPage(); await routeStoryFixtures(page);
+  // The static fallbacks are ready at DOMContentLoaded. Don't wait for the
+  // load event on unrelated media in this no-JavaScript context.
+  await page.goto(`http://127.0.0.1:${process.env.BYLINE_BROWSER_PORT || 4173}${article}`, { waitUntil: 'domcontentloaded' });
   // Visualization: fallback image, text and direct link, never a frame.
   await expect(page.locator('.byline-visualization iframe')).toHaveCount(0);
   await expect(page.locator('.byline-visualization-link a').first()).toBeVisible(); await expect(page.locator('.byline-visualization img').first()).toBeVisible();

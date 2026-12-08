@@ -79,6 +79,15 @@ async function storyIds(req: PayloadRequest, collection: "story-plans" | "review
 }
 
 async function loadStoryScope(req: PayloadRequest, user: NewsroomUser): Promise<StoryScope> {
+  return { all: false, user, ...await relatedStories(req, user) };
+}
+
+/**
+ * The stories `user` is on: those they manage through the team (creator,
+ * assigned editor, contributor) and those they only participate in. For an
+ * editor this is their own work, not the newsroom (activity's "My work").
+ */
+export async function relatedStories(req: PayloadRequest, user: NewsroomUser): Promise<{ managed: Array<number | string>; participant: Array<number | string> }> {
   const teamWhere: Where[] = [{ createdBy: { equals: user.id } }, { editor: { equals: user.id } }];
   if (user.linkedPerson !== null) teamWhere.push({ contributors: { in: [user.linkedPerson] } });
   const [managed, ...assigned] = await Promise.all([
@@ -88,7 +97,7 @@ async function loadStoryScope(req: PayloadRequest, user: NewsroomUser): Promise<
   ]);
   const managedSet = new Set(managed.map(String));
   const participant = [...new Set(assigned.flat().filter((id) => !managedSet.has(String(id))))];
-  return { all: false, user, managed: [...new Set(managed)], participant };
+  return { managed: [...new Set(managed)], participant };
 }
 
 export function scopeManages(scope: StoryScope | null, storyId: unknown): boolean {

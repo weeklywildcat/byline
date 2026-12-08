@@ -76,8 +76,10 @@ jobs:
         run: docker build --check -f "$ENGINE_DIR/apps/newsroom/Dockerfile" --build-arg ENGINE_DIR --build-arg BYLINE_SITE .
 
       - name: Build the newsroom image
+        env:
+          BYLINE_IMAGE_BUILD_DATABASE_URL: postgres://byline:byline@127.0.0.1:5432/postgres
         working-directory: ${{ matrix.context }}
-        run: docker build -f "$ENGINE_DIR/apps/newsroom/Dockerfile" --build-arg ENGINE_DIR --build-arg BYLINE_SITE -t "$IMAGE" .
+        run: docker build -f "$ENGINE_DIR/apps/newsroom/Dockerfile" --build-arg ENGINE_DIR --build-arg BYLINE_SITE --network host --secret id=byline_build_database_url,env=BYLINE_IMAGE_BUILD_DATABASE_URL --secret id=byline_build_payload_secret,env=PAYLOAD_SECRET -t "$IMAGE" .
 
       - name: The image links the selected site
         run: docker run --rm -e SITE_ID "$IMAGE" bash -c 'readlink -f /app/node_modules/@byline/site && node -e "import(\"@byline/site/config\").then((m) => { if (m.default.id !== process.env.SITE_ID) throw new Error(m.default.id); console.log(\"config:\", m.default.id); })"'
@@ -87,16 +89,16 @@ jobs:
           PGPASSWORD=byline psql -h localhost -U byline -d postgres -c "CREATE DATABASE byline_spike"
           docker run --rm --network host -e DATABASE_URL -e PAYLOAD_SECRET -e BYLINE_NEWSROOM_URL -w "/app/$ENGINE_DIR/apps/newsroom" "$IMAGE" npm run migrate:check
 
-      - name: Newsroom production build inside the image bundles preview, never web
+      - name: Prebuilt newsroom bundles preview, never web
         run: |
           docker run --rm --network host -e DATABASE_URL -e PAYLOAD_SECRET -e BYLINE_NEWSROOM_URL -e SITE_ID -w "/app/$ENGINE_DIR/apps/newsroom" "$IMAGE" bash -euo pipefail -c '
-            npx next build
-            preview=$(grep -rl "byline-site-preview-marker-$SITE_ID" .next | wc -l)
-            web=$(grep -rl "byline-site-web-only-marker" .next | wc -l || true)
-            astro=$(grep -rl "Head\.astro" .next | wc -l || true)
+            test -s "$BYLINE_NEXT_DIST_DIR/BUILD_ID"
+            preview=$(grep -rl "byline-site-preview-marker-$SITE_ID" "$BYLINE_NEXT_DIST_DIR" | wc -l)
+            web=$(grep -rl "byline-site-web-only-marker" "$BYLINE_NEXT_DIST_DIR" | wc -l || true)
+            astro=$(grep -rl "Head\.astro" "$BYLINE_NEXT_DIST_DIR" | wc -l || true)
             echo "preview files: $preview, web-only files: $web, .astro references: $astro"
             test "$preview" -gt 0
             test "$web" -eq 0
             test "$astro" -eq 0
-            grep -o "data-site-spike=\"[^\"]*\"" .next/server/app/preview/site-spike.html
+            grep -o "data-site-spike=\"[^\"]*\"" "$BYLINE_NEXT_DIST_DIR/server/app/preview/site-spike.html"
           '

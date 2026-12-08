@@ -4,11 +4,13 @@ import { atLeast, sameId } from "../access/user";
 import type { Story } from "../payload-types";
 import { scheduledPublicationsForStories } from "./scheduled-publication";
 import type { ScreenContext } from "./screen-models";
+import { storedAttribution } from "../activity/attribution";
+import { staffPeople } from "../activity/feed";
 
 type Version = TypeWithVersion<Story> & { autosave?: boolean };
 const options = (ctx: ScreenContext) => ({ req: ctx.req, overrideAccess: false as const, depth: 0 });
 const parent = (story: number) => ({ parent: { equals: story } });
-const facts = { headline: true, deck: true, slug: true, _status: true, versionActor: true, versionRestored: true, updatedAt: true } as const;
+const facts = { headline: true, deck: true, slug: true, _status: true, versionActor: true, versionRestored: true, versionOrigin: true, versionApplication: true, updatedAt: true } as const;
 
 export async function storyVersions(ctx: ScreenContext, story: number) {
   const payload = ctx.req.payload;
@@ -17,12 +19,13 @@ export async function storyVersions(ctx: ScreenContext, story: number) {
   const live = await payload.findByID({ collection: "stories", id: story, draft: false, select: { _status: true }, ...options(ctx) });
   const current = live._status === "published" ? rows.find((row) => row.version._status === "published")?.id ?? null : null;
   const actors = [...new Set(rows.map((row) => row.version.versionActor).filter((id): id is number => Boolean(id)))];
-  const users = actors.length ? (await payload.find({ collection: "users", where: { id: { in: actors } }, select: { name: true }, pagination: false, ...options(ctx) })).docs : [];
-  const names = new Map(users.map((user) => [user.id, user.name]));
+  const people = await staffPeople(ctx, actors);
   return {
     current, latest: rows[0]?.id ?? null,
     versions: rows.map((row) => ({
-      id: row.id, at: row.updatedAt, title: row.version.headline, actor: names.get(row.version.versionActor ?? 0) ?? null,
+      id: row.id, at: row.updatedAt, title: row.version.headline, actor: people.get(row.version.versionActor ?? 0)?.name ?? null,
+      // Who saved it and through what (docs/newsroom-activity.md#attribution). Byline's own saves (a scheduled publication) are "system".
+      attribution: { actor: people.get(row.version.versionActor ?? 0) ?? null, ...storedAttribution(row.version.versionOrigin, row.version.versionApplication) },
       kind: row.version.versionRestored ? "Restored" : row.version._status === "published" ? "Publication" : row.autosave ? "Autosave" : "Draft save"
     }))
   };

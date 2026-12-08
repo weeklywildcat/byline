@@ -56,7 +56,8 @@ export async function collectionScope(req: PayloadRequest): Promise<CollectionSc
   return pending;
 }
 
-async function loadCollectionScope(req: PayloadRequest, user: NewsroomUser): Promise<CollectionScope> {
+/** The Projects `user` leads or is a member of (for an editor too: their own, not every Project). */
+export async function loadCollectionScope(req: PayloadRequest, user: NewsroomUser): Promise<CollectionScope> {
   const found = await req.payload.find({
     collection: "collections",
     where: { or: [{ lead: { equals: user.id } }, { members: { in: [user.id] } }] },
