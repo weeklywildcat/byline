@@ -9,7 +9,7 @@ import { digest, mcpConfig, type McpConfig } from "./config";
 import { mcpDb, mcpEventDeliveries, mcpEventSubscriptions, mcpGrants } from "./db";
 import { eventCatalog, eventData, eventSpecs, isEventName, parseEventArguments, type EventName } from "./events-catalog";
 import type { McpAccess } from "./mutations";
-import { activeAccount } from "./oauth";
+import { activeAccount, grantScopesAllowed } from "./oauth";
 import type { ScreenContext } from "../newsroom/screen-models";
 import { callbackUrl, sendWebhook, signedHeaders, signingKey, verifyCallback, type WebhookSender } from "./webhooks";
 
@@ -100,12 +100,10 @@ export function registerEventHandlers(server: McpServer, ctx: ScreenContext | nu
     if (rows.length >= MAX_SUBSCRIPTIONS && !rows.some((row) => row.id === id)) throw new ProtocolError(-32602, "Subscription limit reached.");
     // Cache successful verification only for this grant, URL and signing key.
     // A key rotation must prove possession of the replacement key.
-    let existing: Destination | undefined;
     let cachedAt = 0;
     for (const row of rows) {
       try {
         const destination = readDestination(row.destination);
-        if (row.id === id) existing = destination;
         if (destination.url === url && destination.secret === delivery.secret) cachedAt = Math.max(cachedAt, destination.verifiedAt);
       } catch { /* invalid envelopes must be reverified, never used */ }
     }
@@ -125,9 +123,16 @@ export function registerEventHandlers(server: McpServer, ctx: ScreenContext | nu
       const [active] = await tx.select().from(mcpGrants).where(grantWhere(Number(context.user.id), currentTime)).for("update");
       if (!active) throw denied();
       await tx.delete(mcpEventSubscriptions).where(and(eq(mcpEventSubscriptions.grantId, active.id), lte(mcpEventSubscriptions.expiresAt, currentTime)));
-      const activeRows = await tx.select({ id: mcpEventSubscriptions.id }).from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.grantId, active.id));
+      const activeRows = await tx.select({ id: mcpEventSubscriptions.id, destination: mcpEventSubscriptions.destination }).from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.grantId, active.id));
       if (activeRows.length >= MAX_SUBSCRIPTIONS && !activeRows.some((row) => row.id === id)) throw new ProtocolError(-32602, "Subscription limit reached.");
       const expiresAt = new Date(Math.min(active.expiresAt.getTime(), currentTime.getTime() + Math.max(60_000, Math.min(params.ttlMs ?? DAY, DAY))));
+      // Rotation must use the latest committed destination, not the snapshot
+      // taken before the external challenge (another rotation may have won).
+      let existing: Destination | undefined;
+      const stored = activeRows.find((row) => row.id === id);
+      if (stored) {
+        try { existing = readDestination(stored.destination); } catch { /* already reverified */ }
+      }
       const destination: Destination = { url, secret: delivery.secret, verifiedAt: cachedAt };
       if (existing?.secret && existing.secret !== delivery.secret) destination.previous = { secret: existing.secret, until: currentTime.getTime() + VERIFY_CACHE_MS };
       else if (existing?.previous && existing.previous.until > currentTime.getTime()) destination.previous = existing.previous;
@@ -176,7 +181,7 @@ export async function deliverDueEvents(payload: Payload, config: McpConfig | nul
           gt(mcpGrants.expiresAt, new Date()), eq(mcpGrants.eventsEnabled, true)));
       if (!row) { await discard(id); return; }
       const { sub, grant } = row;
-      if (!config?.clients.some((client) => client.id === grant.clientId && client.allowEvents)) { await discard(id); return; }
+      if (!grantScopesAllowed(config, grant.clientId, grant)) { await discard(id); return; }
       const user = await activeAccount(payload, grant.userId);
       if (!user) { await db.delete(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, sub.id)); return; }
       const req = await createLocalReq({ user }, payload);
@@ -187,9 +192,23 @@ export async function deliverDueEvents(payload: Payload, config: McpConfig | nul
       const destination = readDestination(current.destination);
       const body = JSON.stringify({ eventId: id, name: sub.name, timestamp: delivery.occurredAt.toISOString(), data: eventData(sub.name, delivery.resourceId), cursor: null });
       const secrets = [destination.secret, ...(destination.previous && destination.previous.until > Date.now() ? [destination.previous.secret] : [])];
-      const response = await send(destination.url, signedHeaders(id, sub.id, body, secrets), body);
-      if (response.status === 410) { await db.delete(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, sub.id)); return; }
-      if ((response.status >= 200 && response.status < 300) || response.status === 413 || (response.status >= 400 && response.status < 500 && ![408, 429].includes(response.status))) {
+      // Recheck after DNS/TLS, immediately before transmitting the event.
+      const sameDestination = and(eq(mcpEventSubscriptions.id, sub.id), eq(mcpEventSubscriptions.destination, current.destination));
+      const beforeSend = async () => {
+        const [latest] = await db.select({ grant: mcpGrants }).from(mcpEventSubscriptions)
+          .innerJoin(mcpGrants, eq(mcpEventSubscriptions.grantId, mcpGrants.id))
+          .where(and(sameDestination, gt(mcpEventSubscriptions.expiresAt, new Date()),
+            gt(mcpGrants.expiresAt, new Date()), eq(mcpGrants.eventsEnabled, true)));
+        if (!latest || !grantScopesAllowed(config, latest.grant.clientId, latest.grant)) return false;
+        const owner = await activeAccount(payload, latest.grant.userId);
+        return !!owner && isEventName(sub.name) && await canSeeEventResource(await createLocalReq({ user: owner }, payload), sub.name, delivery.resourceId, sub.assignedToMe);
+      };
+      const response = await send(destination.url, signedHeaders(id, sub.id, body, secrets), body, { beforeSend });
+      if (response.status === 410) {
+        // A stale acknowledgement must not delete a refreshed/rotated subscription.
+        const removed = await db.delete(mcpEventSubscriptions).where(sameDestination).returning({ id: mcpEventSubscriptions.id });
+        if (removed.length) return;
+      } else if ((response.status >= 200 && response.status < 300) || response.status === 413 || (response.status >= 400 && response.status < 500 && ![408, 429].includes(response.status))) {
         await discard(id); return;
       }
     } catch { /* No URLs, secrets, response bodies or record data in logs. Retry below. */ }

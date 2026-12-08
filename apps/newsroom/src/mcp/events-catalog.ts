@@ -4,8 +4,8 @@ import type { LoggedAction } from "../activity/catalog";
 /** Stable names and resource types. Only identifiers cross the webhook boundary. */
 export const storyEvents = {
   "story-created": "A story was created.",
-  "review-submitted": "A story was submitted for editorial review.",
-  "review-resubmitted": "A story was resubmitted for editorial review.",
+  "review-submitted": "A story was submitted for editorial review; successful routing is not confirmed.",
+  "review-resubmitted": "A story was resubmitted for editorial review; successful routing is not confirmed.",
   "review-changes-requested": "Changes were requested on a story in review.",
   "review-approved": "A story's editorial review was approved.",
   "story-published": "A story went live.",
