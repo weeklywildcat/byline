@@ -27,6 +27,12 @@ export const STORIES_PATH = "/stories";
 /** Assignments' address below the admin route: the view, filters and open item are its query. */
 export const ASSIGNMENTS_PATH = "/assignments";
 
+/** Activity's address below the admin route: its filters are the query (docs/newsroom-activity.md). */
+export const ACTIVITY_PATH = "/activity";
+
+/** A staff member's internal profile: `/staff/<account id>`. Not People admin and not the public author page. */
+export const STAFF_PATH = "/staff";
+
 /** The Calendar's address below the admin route (a custom root view). */
 export const CALENDAR_PATH = "/calendar";
 
@@ -79,6 +85,8 @@ export const NAVIGATION: readonly NavItem[] = [
   { key: "data", label: "Data", path: DATA_PATH, minimumRole: "staff", exact: true },
   // Staff see the polls granted to them (fieldwork, results); editors manage every poll. The server decides per poll.
   { key: "polls", label: "Polls", path: POLLS_PATH, minimumRole: "staff", exact: true },
+  // What happened in the newsroom, as far as each reader may see (docs/newsroom-activity.md).
+  { key: "activity", label: "Activity", path: ACTIVITY_PATH, minimumRole: "staff", exact: true },
   { key: "people", label: "People", path: "/people", minimumRole: "editor", exact: true },
   // Publish: global desks that coordinate many Stories. Ordinary Story-level work stays on the Story.
   { key: "front-page", label: "Front Page", path: "/front-page", minimumRole: "editor", exact: true, group: "publish" },
@@ -119,6 +127,7 @@ export function primaryLocationFor(pathname: string, adminRoute: string): Primar
     return { key: "stories", parent: { label: "Stories", path: STORIES_PATH } };
   }
   if (path === REVIEW_WORKFLOWS_PATH) return { key: null, parent: { label: "People", path: "/people" } };
+  if (/^\/staff\/\d+$/.test(path)) return { key: null, parent: { label: "Activity", path: ACTIVITY_PATH } };
   if (destination || path === "/profile" || path === "/security" || path === "/site" || path === SYSTEM_ADMINISTRATION_PATH) {
     return { key: null, parent: HOME_PARENT };
   }
@@ -134,6 +143,8 @@ export function activeNavKey(items: readonly Pick<NavItem, "key" | "path" | "exa
   const path = stripAdmin(pathname, adminRoute);
   // Review workflows are part of the team's operations, beside People and Roles.
   if (path === REVIEW_WORKFLOWS_PATH && items.some((item) => item.key === "people")) return "people";
+  // A staff profile is reached from Activity (and avatars everywhere).
+  if (path.startsWith(`${STAFF_PATH}/`) && items.some((item) => item.key === "activity")) return "activity";
   const match = items
     .filter((item) => (item.path === "" || item.exact ? path === item.path : path === item.path || path.startsWith(`${item.path}/`)))
     .sort((a, b) => b.path.length - a.path.length)[0];
@@ -225,6 +236,7 @@ export function locationFor(pathname: string, adminRoute: string): Crumb[] {
   if (nav) return [{ label: nav.label }];
   if (/^\/collections\/stories\/[^/]+$/.test(path) && !path.endsWith("/create")) return [{ label: "Stories", path: STORIES_PATH }, { label: "Story" }];
   if (path === "/site") return [{ label: "Site" }];
+  if (/^\/staff\/\d+$/.test(path)) return [{ label: "Activity", path: ACTIVITY_PATH }, { label: "Staff profile" }];
   if (path === REVIEW_WORKFLOWS_PATH) return [{ label: "People", path: "/people" }, { label: "Review workflows" }];
   if (path === "/content-health") return [{ label: "Content Health" }];
   if (/^\/collections\/pages\/\d+$/.test(path)) return [{ label: "Site", path: "/site?tab=pages" }, { label: "Page" }];

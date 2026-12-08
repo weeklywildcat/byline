@@ -16,6 +16,7 @@ import { toolMetadata } from "./tool-policy";
 import { registerResearchTools } from "./research-tools";
 import { registerUiResources } from "./ui-resources";
 import { scopesFor } from "./config";
+import { actThroughApplication } from "../activity/attribution";
 import { homeBootstrap, loadPeople, screenContext, searchStories, storyWorkspace, type ScreenContext } from "../newsroom/screen-models";
 
 const person = (row: PlanningPerson | null | undefined) => row ? { id: row.id, name: row.name, kind: row.kind ?? "user" } : null;
@@ -52,6 +53,8 @@ export function createBylineServer(ctx: ScreenContext | null, access: McpAccess,
       // Legacy MCP can batch multiple calls in one HTTP request. Each call must
       // have its own Payload transaction and request-local access cache.
       const req = await createLocalReq({ user: ctx.req.user! }, ctx.req.payload);
+      // Every write this call makes is attributed to the person through the grant's application.
+      if (access.application) actThroughApplication(req, access.application);
       const data = await run(screenContext(req, ctx.timeZone));
       return { content: [{ type: "text" as const, text: JSON.stringify(data) }], structuredContent: data };
     } catch (error) {

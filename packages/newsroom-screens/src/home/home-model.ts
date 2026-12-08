@@ -8,7 +8,8 @@ import {
   type PlanningResponse,
   type PlanningStory
 } from "../planning/planning-model";
-import type { EditorialActivityPayload, EditorialActivityRecord } from "../editorial/activity-model";
+import type { EditorialActivityPayload } from "../editorial/activity-model";
+import type { ActivityEntry } from "../activity/activity-model";
 
 export type HomeHealthStatus = "good" | "recommended" | "critical";
 
@@ -41,7 +42,7 @@ export type HomeDeploymentStatus = {
 };
 
 export type HomeActivityPayload = EditorialActivityPayload;
-export type HomeActivityRecord = EditorialActivityRecord;
+export type HomeActivityRecord = ActivityEntry;
 
 export type HomePreset = {
   id: string;

@@ -28,6 +28,7 @@ import { mediaPreview } from "./media-library";
 import { routingDirectory, routingStory, workflowDefs } from "./routing";
 import { loadPeople, planFor, type ScreenContext } from "./screen-models";
 import { recordStoryActivity } from "./story-activity";
+import { attributionData, storedAttribution, type ApplicationIdentity } from "../activity/attribution";
 
 /**
  * The review engine (docs/review.md). Every review write goes through here:
@@ -298,7 +299,7 @@ export async function addReviewComment(ctx: ScreenContext, storyId: number, inpu
     const quote = typeof input.quote === "string" ? input.quote.trim().slice(0, 1000) : "";
     await ctx.req.payload.create({
       collection: "review-comments", req: ctx.req, ...system,
-      data: { run: run.id, story: storyId, round: run.round ?? 1, stepId: steps[index]!.stepId, version: run.submittedVersion, quote: quote || null, anchor: sanitizeAnchor(input.anchor), body, author: Number(ctx.user.id), state: "pending" }
+      data: { run: run.id, story: storyId, round: run.round ?? 1, stepId: steps[index]!.stepId, version: run.submittedVersion, quote: quote || null, anchor: sanitizeAnchor(input.anchor), body, author: Number(ctx.user.id), state: "pending", ...attributionData(ctx.req) } as never
     });
   });
   return reviewState(ctx, storyId);
@@ -322,7 +323,7 @@ async function replyToComment(ctx: ScreenContext, storyId: number, parentId: num
   if (!scopeManages(scope, storyId) && !reviewer) throw new APIError("You can't reply here.", 403);
   await ctx.req.payload.create({
     collection: "review-comments", req: ctx.req, ...system,
-    data: { run: run.id, story: storyId, round: parent.round, stepId: parent.stepId, version: parent.version, body, author: Number(ctx.user.id), state: "published", parent: parent.id, publishedAt: new Date().toISOString() }
+    data: { run: run.id, story: storyId, round: parent.round, stepId: parent.stepId, version: parent.version, body, author: Number(ctx.user.id), state: "published", parent: parent.id, publishedAt: new Date().toISOString(), ...attributionData(ctx.req) } as never
   });
   return reviewState(ctx, storyId);
 }
@@ -456,6 +457,8 @@ export type ReviewStepView = {
 };
 export type ReviewCommentView = {
   id: number; round: number; stepId: string; quote: string | null; anchor: unknown; body: string; author: ReviewPerson | null;
+  /** The connected app the comment was left through, if any. */
+  via: ApplicationIdentity | null;
   state: "pending" | "published" | "resolved"; createdAt: string; publishedAt: string | null; replies: ReviewCommentView[];
 };
 export type ReviewState = {
@@ -516,7 +519,7 @@ export async function reviewState(ctx: ScreenContext, storyId: number): Promise<
   for (const comment of comments) {
     views.set(comment.id, {
       id: comment.id, round: comment.round, stepId: comment.stepId, quote: comment.quote ?? null, anchor: comment.anchor ?? null, body: comment.body,
-      author: person(users, Number(relationId(comment.author))), state: comment.state, createdAt: comment.createdAt, publishedAt: comment.publishedAt ?? null, replies: []
+      author: person(users, Number(relationId(comment.author))), via: storedAttribution(comment.origin, comment.application).application, state: comment.state, createdAt: comment.createdAt, publishedAt: comment.publishedAt ?? null, replies: []
     });
   }
   const threads: ReviewCommentView[] = [];

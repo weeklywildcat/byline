@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { validatedNewsroomOrigin } from "../auth/config";
+import { APPLICATION_ICONS } from "../activity/attribution";
 
 export const MCP_SCOPE = "byline:read";
 export const MCP_WRITE_SCOPE = "byline:write";
@@ -54,7 +55,9 @@ const clientSchema = z.strictObject({
   allowReporting: z.boolean().optional(),
   allowManage: z.boolean().optional(),
   allowPolls: z.boolean().optional(),
-  allowPollResults: z.boolean().optional()
+  allowPollResults: z.boolean().optional(),
+  /** How Byline shows this connection in activity. Defaults from the client (docs/newsroom-activity.md#attribution). */
+  icon: z.enum(APPLICATION_ICONS).optional()
 });
 export const CHATGPT_CLIENT_ID = "https://chatgpt.com/oauth/client.json";
 const chatgptSchema = clientSchema.pick({

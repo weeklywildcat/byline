@@ -1,9 +1,7 @@
-import { exactDate, relativeTime } from "../home/newsroom-model";
 import { Card, CardContent, CardHeader, CardTitle } from "@byline/newsroom-ui/ui/card";
 import { Empty, EmptyHeader, EmptyTitle } from "@byline/newsroom-ui/ui/empty";
-import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@byline/newsroom-ui/ui/item";
+import { ActivityList } from "../activity/ActivityList";
 import { SectionFailed } from "./parts";
-import { workspaceActivityCopy } from "./workspace-model";
 import { useWorkspace } from "./workspace-context";
 
 export function ActivitySection() {
@@ -14,13 +12,10 @@ export function ActivitySection() {
   const items = data.activity.slice(0, 8);
   return <Card size="sm" role="region" aria-labelledby="ws-activity-title" id="ws-activity" className="order-4 lg:order-none">
     <CardHeader><CardTitle id="ws-activity-title" role="heading" aria-level={2}>Recent Activity</CardTitle></CardHeader>
-    <CardContent className="px-0">
-      {failed ? <div className="px-3"><SectionFailed what="recent activity" onRetry={() => void reload()} /></div> : items.length
-        ? <ItemGroup role="group" aria-label="Recent activity" className="gap-0">{items.map((item) => <Item key={item.id} size="xs">
-          <ItemContent><ItemTitle className="line-clamp-none font-normal">{workspaceActivityCopy(item)}</ItemTitle></ItemContent>
-          <ItemActions><time className="text-xs whitespace-nowrap text-muted-foreground" dateTime={item.occurredAt} title={exactDate(item.occurredAt, timezone)}>{relativeTime(item.occurredAt, timezone, now)}</time></ItemActions>
-        </Item>)}</ItemGroup>
-        : <div className="px-3"><Empty className="py-5"><EmptyHeader><EmptyTitle>No recent activity.</EmptyTitle></EmptyHeader></Empty></div>}
+    <CardContent>
+      {failed ? <SectionFailed what="recent activity" onRetry={() => void reload()} /> : items.length
+        ? <ActivityList entries={items} timezone={timezone} now={now} here={{ kind: "story", id: data.story.id }} label="Recent activity" />
+        : <Empty className="py-5"><EmptyHeader><EmptyTitle>No recent activity.</EmptyTitle></EmptyHeader></Empty>}
     </CardContent>
   </Card>;
 }

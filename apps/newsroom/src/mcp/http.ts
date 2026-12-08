@@ -7,6 +7,7 @@ import { screenContext } from "../newsroom/screen-models";
 import { authorization, clientScopes, digest, CONSENT_PATH, MCP_SCOPE, flagsFor, normalizedScopes, supportedScopes, validConsent, type McpConfig } from "./config";
 import { activeAccount, oauthServer, revokeConnection } from "./oauth";
 import { createBylineServer } from "./tools";
+import { actThroughApplication, applicationIdentity } from "../activity/attribution";
 import { resolveClient } from "./cimd";
 
 const PRIVATE = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
@@ -158,10 +159,16 @@ export async function handleMcp(payload: Payload, request: Request, config: McpC
   } catch { return unauthorized(config); }
   const user = await activeAccount(payload, auth.user.id);
   if (!user) return unauthorized(config);
+  // Attribution is the grant's registered client (stored with the grant), never
+  // the name the client announces, a header or a tool argument.
+  const registered = config.clients.find((client) => client.id === auth.client.id);
+  if (!registered) return unauthorized(config);
+  const application = applicationIdentity(registered);
   const req = await createLocalReq({ user }, payload);
+  actThroughApplication(req, application);
   const ctx = screenContext(req, newsroomTimeZone());
   // No per-client or global context retains an actor across requests.
-  return serve(request, () => createBylineServer(ctx, { write: flagsFor(auth.scope).writeEnabled, ...flagsFor(auth.scope), grantId: auth.user.grantId, accessHash: digest(auth.accessToken), role: ctx.user.role }, config.origin));
+  return serve(request, () => createBylineServer(ctx, { write: flagsFor(auth.scope).writeEnabled, ...flagsFor(auth.scope), grantId: auth.user.grantId, accessHash: digest(auth.accessToken), role: ctx.user.role, application }, config.origin));
 }
 
 async function serve(request: Request, server: () => ReturnType<typeof createBylineServer>) {

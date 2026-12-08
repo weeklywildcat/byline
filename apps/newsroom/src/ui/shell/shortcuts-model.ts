@@ -19,6 +19,7 @@ export const GO_KEYS: Readonly<Record<string, string>> = {
   collections: "o",
   data: "a",
   polls: "l",
+  activity: "v",
   people: "p",
   "front-page": "f",
   distribution: "d",
