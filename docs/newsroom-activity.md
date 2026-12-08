@@ -23,7 +23,8 @@ There are two sources, merged newest first by `apps/newsroom/src/activity/feed.t
    Rows are written only by `recordActivity` (`apps/newsroom/src/newsroom/story-activity.ts`) and are never edited.
 2. **Story versions.** A Story's saved drafts are its edit history, and they are read in place as `story-edited`. They are never copied into the log.
    - Every version is stamped with `versionActor`, `versionOrigin` and `versionApplication` when it is saved.
-   - Restored versions and Byline's own saves are left out.
+   - Restored versions, Byline's own saves and the version saved with a new Story (its creation, which the log already records) are left out.
+   - Payload's autosaves are how the Story editor saves, so its autosave versions count as edits. A run of them by one person reads as one line ("made 6 edits to *Budget vote*").
 
 Both sources are read as the viewer (`overrideAccess: false`), so Payload's collection access decides what is in a page. Two extra steps follow:
 
@@ -42,7 +43,7 @@ Both sources are read as the viewer (`overrideAccess: false`), so Payload's coll
 | `GET /api/byline/activity` | A page of the feed. Query parameters: `limit` (≤ 50), `cursor`, `person`, `category`, `story`, `project`, `from`/`to` (YYYY-MM-DD, newsroom time zone), `scope=mine`. |
 | `GET /api/byline/activity/filters` | The people and projects the viewer may filter by, drawn from what they can read. |
 | `GET /api/byline/staff/:id` | A staff profile ([Staff profiles](#staff-profiles)). |
-| `GET /api/byline/stories/:id/activity` | One Story's activity (404 when the Story isn't readable). |
+| `GET /api/byline/stories/:id/activity` | One Story's activity (403 when the viewer isn't part of the Story). |
 
 Project activity comes with the Project workspace payload. Story activity comes with the Story workspace payload.
 
@@ -68,7 +69,7 @@ The feed groups a burst of the same action on the same subject by the same perso
 
 Not recorded:
 - Reading and viewing, sign-ins and presence.
-- Story autosaves. Only saved versions are history.
+- A log row for each Story save. Edits are read from the Story's versions instead.
 - Meetings, equipment, contacts and form responses. They have their own records and access rules, so they stay out of a shared feed.
 - Anything during a legacy import (`bylineImport`).
 

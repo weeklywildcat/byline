@@ -681,7 +681,7 @@ export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/stories/:id/preview-context", method: "get", handler: handle((ctx, req) => storyPreviewContext(ctx, idParam(req), parsePreviewContextQuery(new URL(req.url ?? "http://x").searchParams))) },
   { path: "/byline/stories/:id/activity", method: "get", handler: handle(async (ctx, req) => {
     const storyId = idParam(req);
-    if (!(await readableStories(ctx, [storyId], { id: true })).length) throw new APIError("Story not found.", 404);
+    if (!(await readableStories(ctx, [storyId], { id: true })).length) throw new APIError("You are not part of this story.", 403);
     return { storyId, activity: await storyActivity(ctx, storyId) };
   }) },
   // Newsroom activity (docs/newsroom-activity.md): the feed, its filter choices, and a staff member's internal profile.

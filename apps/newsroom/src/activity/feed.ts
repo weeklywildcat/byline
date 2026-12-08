@@ -103,7 +103,7 @@ export function parseFeedQuery(params: URLSearchParams): FeedQuery {
 /* ----------------------------------------------------------------- sources */
 
 type LogRow = Pick<StoryActivity, "id" | "story" | "project" | "action" | "actor" | "recordId" | "recordKey" | "subject" | "onBehalfOf" | "origin" | "application" | "createdAt">;
-type VersionRow = { id: number; parent: unknown; updatedAt: string; version: { versionActor?: number | null; versionOrigin?: string | null; versionApplication?: unknown } };
+type VersionRow = { id: number; parent: unknown; updatedAt: string; version: { versionActor?: number | null; versionOrigin?: string | null; versionApplication?: unknown; createdAt?: string | null; updatedAt?: string | null } };
 type Raw = { rank: typeof LOG; at: string; id: number; log: LogRow } | { rank: typeof VERSION; at: string; id: number; version: VersionRow };
 
 const keyOf = (raw: Raw) => `${raw.rank === LOG ? "a" : "v"}:${raw.id}`;
@@ -189,12 +189,17 @@ async function readVersions(ctx: ScreenContext, where: Where[], cursor: Cursor |
   const { docs } = await ctx.req.payload.findVersions({
     collection: "stories", where: { and: [...where, ...after("updatedAt", VERSION, cursor)] }, sort: ["-updatedAt", "-id"],
     limit, pagination: false, depth: 0, req: ctx.req, overrideAccess: false,
-    select: { parent: true, updatedAt: true, version: { versionActor: true, versionOrigin: true, versionApplication: true } }
+    select: { parent: true, updatedAt: true, version: { versionActor: true, versionOrigin: true, versionApplication: true, createdAt: true, updatedAt: true } }
   });
   return (docs as unknown as VersionRow[]).map((version) => ({ rank: VERSION, at: new Date(version.updatedAt).toISOString(), id: Number(version.id), version }));
 }
 
 /* --------------------------------------------------------------- hydration */
+
+/** A Story's first version: its own timestamps are still the moment it was created. */
+export const isCreationVersion = (row: Pick<VersionRow, "version">) =>
+  Boolean(row.version.createdAt) && row.version.createdAt === row.version.updatedAt;
+
 
 const num = (value: unknown) => {
   const id = Number(relationId(value));
@@ -303,6 +308,8 @@ async function hydrate(ctx: ScreenContext, raws: Raw[]): Promise<Map<string, Act
     if (raw.rank === VERSION) {
       const story = num(raw.version.parent);
       if (story === null || !stories.has(story)) continue;
+      // The version saved with a new Story is its creation, which the log already says.
+      if (isCreationVersion(raw.version)) continue;
       const action: ActivityAction = "story-edited";
       entries.set(keyOf(raw), {
         id: keyOf(raw), action, category: ACTIVITY_CATALOG[action].category, text: ACTIVITY_CATALOG[action].text, plural: ACTIVITY_CATALOG[action].plural ?? null,
