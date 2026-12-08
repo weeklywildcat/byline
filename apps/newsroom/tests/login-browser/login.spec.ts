@@ -478,6 +478,26 @@ async function accountMenu(page: Page, item: string) {
 }
 
 test.describe("Remembered account", () => {
+  test("shows the authenticated account's profile picture while signed out and forgets it", async ({ page }) => {
+    await page.goto("/admin/login");
+    await usePassword(page);
+    await signIn(page, "portrait@weeklywildcat.com", password);
+    await expect(page).toHaveURL(/\/admin$/);
+    const record = await remembered(page);
+    expect(record).toMatchObject({ email: "portrait@weeklywildcat.com", avatar: expect.stringMatching(/^data:image\/(webp|png|jpeg);base64,/) });
+    await signOut(page);
+    await page.goto("/admin/login");
+    await expect(page.getByRole("heading", { name: "Welcome back, Parker." })).toBeVisible();
+    const image = page.locator('[data-slot="avatar-image"]');
+    await expect(image).toBeVisible();
+    await expect(image).toHaveAttribute("src", record.avatar);
+    await expect.poll(() => image.evaluate(element => [(element as HTMLImageElement).naturalWidth, (element as HTMLImageElement).naturalHeight])).toEqual([144, 144]);
+    await expect(page.locator('[data-slot="avatar-fallback"]')).toBeHidden();
+    await page.getByRole("button", { name: "Not you?" }).click();
+    await expect(image).toHaveCount(0);
+    expect(await remembered(page)).toBeNull();
+  });
+
   test("remembers the account that signed in, never what was typed, and greets it next time", async ({ page }) => {
     await page.goto("/admin/login?redirect=%2Fadmin%2Fstories");
     await expect(page.getByText(/Welcome/)).toHaveCount(0);
