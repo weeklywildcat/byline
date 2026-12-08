@@ -298,6 +298,16 @@ function LivePreviewPage({ origin, publication, fixtures }: { origin: string; pu
   const status: PopulationStatus = useSyncExternalStore(population.subscribe, population.getStatus, population.getStatus);
   const doc = isStoryDoc(data) ? data : null;
   const context = useStoryContext(doc);
+  return <PreviewArticle doc={doc} context={context} status={status} publication={publication} fixtures={fixtures} />;
+}
+
+/** The renderer is shared by Live Preview and the read-only saved version.
+ * Only Live Preview subscribes to Payload's current form messages.
+ */
+function PreviewArticle({ doc, context, status, publication, fixtures }: {
+  doc: StoryDoc | null; context: StoryPreviewContext | null; status: PopulationStatus;
+  publication: PreviewPublication; fixtures: boolean;
+}) {
   const registry = useMemo(() => storyPresentationRegistry({ fixtures }), [fixtures]);
   const interactives = useMemo(() => repositoryInteractiveRegistry({ fixtures }), [fixtures]);
   const trackers = useMemo(() => repositoryTrackerRegistry({ fixtures }), [fixtures]);
@@ -372,4 +382,9 @@ export function StoryPreview({ signedIn, publication, fixtures }: { signedIn: bo
   }
   if (!origin) return <Message title="Connecting…" />;
   return <LivePreviewPage origin={origin} publication={publication} fixtures={fixtures} />;
+}
+
+/** A saved version has no form transport, no current-story context and no write actions. */
+export function SavedStoryPreview({ doc, publication, fixtures }: { doc: StoryDoc; publication: PreviewPublication; fixtures: boolean }) {
+  return <PreviewArticle doc={doc} context={null} status={{ state: "live", at: 0 }} publication={publication} fixtures={fixtures} />;
 }

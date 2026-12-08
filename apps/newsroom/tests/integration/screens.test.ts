@@ -6,6 +6,8 @@ import { newsroomEndpoints } from "../../src/newsroom/endpoints";
 import { homeBootstrap, screenContext, storyWorkspace } from "../../src/newsroom/screen-models";
 import { scheduledPublicationsForStories } from "../../src/newsroom/scheduled-publication";
 import { changeStoryNote, storyNotes } from "../../src/newsroom/story-notes";
+import { previewStoryVersion, storyVersions } from "../../src/newsroom/story-history";
+import { plainTextToLexical, lexicalToPlainText } from "../../src/newsroom/live-text";
 import type { User } from "../../src/payload-types";
 
 /**
@@ -375,6 +377,29 @@ describe("native publication and History actions", () => {
       ).totalDocs,
     ).toBe(0);
     expect((await scheduledPublicationsForStories(await ctxAs("editor"), [story.id])).size).toBe(0);
+  });
+
+  it("previews only the requested saved article without restoring or leaking a version", async () => {
+    const story = await payload.create({ collection: "stories", draft: true, data: {
+      headline: "Original headline", deck: "Original deck", body: plainTextToLexical("Original body.") as never
+    }, req: await reqAs("alice"), overrideAccess: false });
+    const original = await storyVersions(await ctxAs("alice"), story.id);
+    const version = Number(original.latest);
+    await payload.update({ collection: "stories", id: story.id, draft: true, data: {
+      headline: "Revised headline", body: plainTextToLexical("Revised body.") as never
+    }, req: await reqAs("alice"), overrideAccess: false });
+
+    const before = await storyVersions(await ctxAs("editor"), story.id);
+    const saved = await previewStoryVersion(await ctxAs("alice"), story.id, version);
+    expect(saved.doc).toMatchObject({ id: story.id, headline: "Original headline", deck: "Original deck" });
+    expect(lexicalToPlainText(saved.doc.body)).toBe("Original body.");
+    expect(saved.doc).not.toHaveProperty("versionActor");
+    await expect(previewStoryVersion(await ctxAs("carol"), story.id, version)).rejects.toThrow();
+    await expect(previewStoryVersion(await ctxAs("editor"), storyId, version)).rejects.toThrow("This version does not belong to this story.");
+    expect(await storyVersions(await ctxAs("editor"), story.id)).toEqual(before);
+    const current = await payload.findByID({ collection: "stories", id: story.id, draft: true });
+    expect(current.headline).toBe("Revised headline");
+    expect(lexicalToPlainText(current.body)).toBe("Revised body.");
   });
 
   it("lists native versions, records their authors and restores a draft without publishing it", async () => {
