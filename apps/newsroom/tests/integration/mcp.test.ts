@@ -20,11 +20,13 @@ import { screenContext } from "../../src/newsroom/screen-models";
 import { recordStoryActivity } from "../../src/newsroom/story-activity";
 import { actThroughApplication } from "../../src/activity/attribution";
 import { inTransaction } from "../../src/db/locks";
+import { decryptSecret } from "../../src/analytics/crypto";
+import type { WebhookSender } from "../../src/mcp/webhooks";
 import { deliverDueEvents, registerEventHandlers } from "../../src/mcp/events";
 import { plainTextToLexical } from "../../src/newsroom/live-text";
 
 const settings = mcpConfig({ BYLINE_MCP_ENABLED: "1", BYLINE_NEWSROOM_URL: "https://desk.example.test", BYLINE_INTEGRATIONS_SECRET: "events-test-key-".repeat(4), BYLINE_MCP_CLIENTS: JSON.stringify([
-  { id: "event-client", name: "Event client", allowEvents: true, redirectUris: ["https://client.example.test/callback"] },
+  { id: "event-client", name: "Event client", allowWrite: true, allowEvents: true, redirectUris: ["https://client.example.test/callback"] },
   { id: "test-client", name: "Test client", allowWrite: true, redirectUris: ["https://client.example.test/callback"] },
   { id: "advanced-client", name: "Advanced client", allowWrite: true, allowPublish: true, allowReporting: true, allowManage: true, redirectUris: ["https://client.example.test/callback"] },
   { id: "poll-client", name: "Poll client", allowWrite: true, allowPolls: true, allowPollResults: true, allowManage: true, redirectUris: ["https://client.example.test/callback"] },
@@ -626,7 +628,7 @@ describe("MCP event subscriptions and transactional outbox", () => {
     vi.stubEnv("BYLINE_MCP_CLIENTS", JSON.stringify(settings.clients));
     vi.stubEnv("BYLINE_INTEGRATIONS_SECRET", "events-test-key-".repeat(4));
     const db = mcpDb(payload);
-    const token = await issue("writer", "event-client", "byline:read byline:events");
+    const token = await issue("writer", "event-client", "byline:read byline:write byline:events");
     const [grant] = await db.select().from(mcpGrants).where(eq(mcpGrants.accessHash, digest(token.access_token)));
     expect(grant?.eventsEnabled).toBe(true);
     const req = await createLocalReq({ user: users.writer }, payload);
@@ -652,6 +654,34 @@ describe("MCP event subscriptions and transactional outbox", () => {
       const [stored] = await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, first.id));
       expect(JSON.stringify(stored)).not.toContain(secret);
       expect(JSON.stringify(stored)).not.toContain(url);
+
+      // Both rotations verify against the same initial destination; the second
+      // commit must keep the first committed replacement as its previous key.
+      const rotations = [10, 11].map((byte) => "whsec_" + Buffer.alloc(32, byte).toString("base64"));
+      const gates = rotations.map(() => {
+        let entered!: () => void, release!: () => void;
+        const ready = new Promise<void>((resolve) => { entered = resolve; });
+        const wait = new Promise<void>((resolve) => { release = resolve; });
+        challenge.mockImplementationOnce(async (_url, _headers, body) => {
+          entered();
+          await wait;
+          return { status: 200, body: JSON.stringify({ challenge: JSON.parse(body).challenge }) };
+        });
+        return { ready, release };
+      });
+      const rotated = (key: string) => ({ ...params, delivery: { ...params.delivery, secret: key } });
+      const firstRotation = client.request({ method: "events/subscribe", params: rotated(rotations[0]!) }, resultSchema);
+      await gates[0]!.ready;
+      const secondRotation = client.request({ method: "events/subscribe", params: rotated(rotations[1]!) }, resultSchema);
+      await gates[1]!.ready;
+      gates[0]!.release();
+      await firstRotation;
+      gates[1]!.release();
+      await secondRotation;
+      const [latest] = await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, first.id));
+      expect(JSON.parse(decryptSecret(latest!.destination, process.env.BYLINE_INTEGRATIONS_SECRET!))).toMatchObject({
+        secret: rotations[1], previous: { secret: rotations[0] }
+      });
 
       const fresh = () => createLocalReq({ user: users.writer }, payload);
       const rollbackReq = await fresh();
@@ -682,6 +712,30 @@ describe("MCP event subscriptions and transactional outbox", () => {
       await deliverDueEvents(payload, settings, send);
       expect(send).toHaveBeenCalledTimes(2);
       expect(await db.select().from(mcpEventDeliveries).where(eq(mcpEventDeliveries.subscriptionId, first.id))).toHaveLength(0);
+
+      // Removing a previously approved scope invalidates the entire event grant.
+      await recordStoryActivity(await fresh(), storyId, "review-submitted");
+      const restricted = { ...settings, clients: settings.clients.map((entry) => entry.id === "event-client" ? { ...entry, allowWrite: false } : entry) };
+      await deliverDueEvents(payload, restricted, send);
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(await db.select().from(mcpEventDeliveries).where(eq(mcpEventDeliveries.subscriptionId, first.id))).toHaveLength(0);
+
+      // An old 410 cannot accidentally erase a subscription refreshed during delivery.
+      await recordStoryActivity(await fresh(), storyId, "review-submitted");
+      const authorization: (boolean | undefined)[] = [];
+      const stale: WebhookSender = async (_url, _headers, _body, options) => {
+        authorization.push(await options?.beforeSend?.());
+        await client.request({ method: "events/subscribe", params: rotated(rotations[1]!) }, resultSchema);
+        authorization.push(await options?.beforeSend?.());
+        return { status: 410, body: "" };
+      };
+      await deliverDueEvents(payload, settings, stale);
+      expect(authorization).toEqual([true, false]);
+      expect(await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, first.id))).toHaveLength(1);
+      expect(await db.select().from(mcpEventDeliveries).where(eq(mcpEventDeliveries.subscriptionId, first.id))).toHaveLength(1);
+      await db.update(mcpEventDeliveries).set({ nextAt: new Date(0) }).where(eq(mcpEventDeliveries.subscriptionId, first.id));
+      await deliverDueEvents(payload, settings, async () => ({ status: 410, body: "" }));
+      expect(await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, first.id))).toHaveLength(0);
 
       await client.request({ method: "events/unsubscribe", params: { name: params.name, arguments: params.arguments, delivery: { mode: "webhook", url } } }, z.object({}));
       expect(await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, first.id))).toHaveLength(0);

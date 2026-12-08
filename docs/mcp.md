@@ -349,8 +349,8 @@ Initial catalog:
 | Event | Trigger |
 | --- | --- |
 | `story-created` | A new story is created |
-| `review-submitted` | An editorial review starts |
-| `review-resubmitted` | A story returns to editorial review |
+| `review-submitted` | An editorial review submission is recorded (routing is not confirmed) |
+| `review-resubmitted` | An editorial review resubmission is recorded (routing is not confirmed) |
 | `review-changes-requested` | An editorial reviewer requests changes |
 | `review-approved` | The editorial review is approved |
 | `story-published` | A story goes live |
@@ -365,8 +365,8 @@ The same OAuth-protected MCP endpoint implements `events/list`,
 a signed challenge, last at most 24 hours (and never beyond the OAuth grant),
 and can be refreshed idempotently. Each grant can hold up to 20 subscriptions.
 Callback URL and signing keys are encrypted; delivery accepts only public HTTPS
-DNS destinations on port 443, checks every resolved address, pins the connection
-to a vetted address, verifies TLS, and never follows redirects.
+DNS destinations on port 443, checks every resolved address, pins connection attempts
+to vetted addresses, verifies TLS, and never follows redirects.
 
 Committed activity and pending deliveries are written in the same database
 transaction. The existing `jobs:maintenance` worker drains the outbox once
@@ -378,8 +378,9 @@ Delivery is best-effort with bounded retries, may be out of order, and can be
 duplicated if an acknowledgement is lost. Do not treat webhook receipt as a
 guarantee of ChatGPT task execution.
 
-Before enabling in production, apply the migration, run the maintenance
-worker, and test a filtered subscription from ChatGPT Work or a dot: verify
+Before enabling in production, apply the migration and deploy both the web
+and maintenance worker with the same MCP client and encryption settings. Run
+the maintenance worker, and test a filtered subscription from ChatGPT Work or a dot: verify
 the challenge, trigger matching and nonmatching activity, then stop monitoring.
 Test disconnect, role/assignment changes, and expiration as well.
 
