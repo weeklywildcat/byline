@@ -26,7 +26,7 @@ type GoogleIdentityServices = {
     type: "standard";
     size: "large";
     text: "continue_with";
-    theme?: "outline" | "filled_black";
+    theme: "outline" | "outline_dark";
     width: number;
   }): void;
 };
@@ -41,7 +41,9 @@ export function GoogleSignInButton({ google, onSuccess, onFailure }: { google: G
     const sdk = (window as Window & { google?: { accounts?: { id?: GoogleIdentityServices } } }).google?.accounts?.id;
     if (!scriptReady || !element || !sdk) return;
     const abort = new AbortController();
+    const colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
     let resize: ResizeObserver | undefined;
+    let removeAppearanceListener: (() => void) | undefined;
 
     async function mount(container: HTMLDivElement, gis: GoogleIdentityServices) {
       const response = await fetch(google.challengeUrl, { method: "POST", signal: abort.signal });
@@ -78,17 +80,22 @@ export function GoogleSignInButton({ google, onSuccess, onFailure }: { google: G
       });
 
       let renderedWidth = 0;
+      let renderedTheme: "outline" | "outline_dark" | undefined;
       function render() {
         const width = Math.min(Math.floor(container.getBoundingClientRect().width), 400);
-        if (!width || width === renderedWidth) return;
+        // Use Google's dark outline, not the filled theme's contrasting logo tile.
+        const theme = colorScheme.matches ? "outline_dark" : "outline";
+        if (!width || (width === renderedWidth && theme === renderedTheme)) return;
         renderedWidth = width;
+        renderedTheme = theme;
         container.replaceChildren();
-        const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        gis.renderButton(container, { type: "standard", size: "large", text: "continue_with", theme: dark ? "filled_black" : "outline", width });
+        gis.renderButton(container, { type: "standard", size: "large", text: "continue_with", theme, width });
       }
       render();
       resize = new ResizeObserver(render);
       resize.observe(container);
+      colorScheme.addEventListener("change", render);
+      removeAppearanceListener = () => colorScheme.removeEventListener("change", render);
     }
 
     // Keep the server-rendered redirect link if the SDK or setup fails.
@@ -96,6 +103,7 @@ export function GoogleSignInButton({ google, onSuccess, onFailure }: { google: G
     return () => {
       abort.abort();
       resize?.disconnect();
+      removeAppearanceListener?.();
       element.replaceChildren();
     };
   }, [google, onSuccess, onFailure, scriptReady]);
