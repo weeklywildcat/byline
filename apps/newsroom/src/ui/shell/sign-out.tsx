@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@byline/newsroom-ui/ui/alert-dialog";
 import { forgetAccount, readRemembered } from "../../auth/remembered-account";
 import { useShellNavigation } from "./navigation";
+import { disablePush } from "./push";
 
 /**
  * Signing out is one action. When this device remembers the account for the
@@ -13,6 +14,8 @@ import { useShellNavigation } from "./navigation";
  * the menu or sheet that asked closing first.
  */
 type Target = { logoutUrl: string; loginHref: string };
+/** Longest sign-out waits for this browser to stop its pushes. */
+const PUSH_WAIT_MS = 2000;
 type State = { asking: Target | null; signingOut: boolean };
 
 let state: State = { asking: null, signingOut: false };
@@ -32,6 +35,9 @@ async function endSession(target: Target, forget: boolean) {
   // Forgetting happens first, so on a shared device it holds even if the request fails.
   if (forget) forgetAccount();
   try {
+    // A signed-out browser stops getting this account's notifications (the logout URL is under the API route).
+    const api = target.logoutUrl.replace(/\/users\/logout.*$/, "");
+    await Promise.race([disablePush(api).catch(() => null), new Promise((resolve) => window.setTimeout(resolve, PUSH_WAIT_MS))]);
     await fetch(target.logoutUrl, { method: "POST", credentials: "include" });
   } finally {
     window.location.assign(target.loginHref);

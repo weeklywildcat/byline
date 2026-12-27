@@ -2,6 +2,7 @@ import { body, handle, idParam, json } from "./http";
 import { relatedSuggestions } from "./related-suggestions";
 import { changeStoryNote, storyNotePreviews, storyNotes } from "./story-notes";
 import { inbox, markNotificationsRead } from "./notifications";
+import { pushStatus, removeSubscription, saveSubscription, sendTestPush } from "./push";
 import { changeLiveCoverage, changeLiveUpdate, deleteLiveUpdate, liveCandidates, liveDesk, postLiveUpdate } from "./live-coverage";
 import { forgetPublicLive, publicLiveEndpoints } from "./public-live";
 import { postingAsPeople } from "./posting-as";
@@ -583,6 +584,10 @@ export const newsroomEndpoints: Endpoint[] = [
   // Public, read-only, published-only: what a reader's browser polls while coverage is live, and the photos it names. No credentials, no cookies.
   ...publicLiveEndpoints,
   { path: "/byline/notifications", method: "get", handler: handle((ctx, req) => inbox(ctx, { unreadOnly: req.searchParams.get("unread") === "1", limit: Number(req.searchParams.get("limit")) || 20 })) },
+  { path: "/byline/push", method: "get", handler: handle((ctx) => pushStatus(ctx)) },
+  { path: "/byline/push/subscribe", method: "post", handler: handle(async (ctx, req) => saveSubscription(ctx, await body(req))) },
+  { path: "/byline/push/unsubscribe", method: "post", handler: handle(async (ctx, req) => removeSubscription(ctx, await body(req))) },
+  { path: "/byline/push/test", method: "post", handler: handle((ctx) => sendTestPush(ctx)) },
   { path: "/byline/notifications/read", method: "post", handler: handle(async (ctx, req) => {
     const input = await body<{ ids?: unknown; all?: unknown }>(req);
     if (input.all === true) return markNotificationsRead(ctx, "all");

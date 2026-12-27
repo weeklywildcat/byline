@@ -74,6 +74,7 @@ export interface Config {
     'content-health': ContentHealth;
     'video-facts': VideoFact;
     notifications: Notification;
+    'push-subscriptions': PushSubscription;
     'donation-waitlist': DonationWaitlist;
     people: Person;
     media: Media;
@@ -140,6 +141,7 @@ export interface Config {
     'content-health': ContentHealthSelect<false> | ContentHealthSelect<true>;
     'video-facts': VideoFactsSelect<false> | VideoFactsSelect<true>;
     notifications: NotificationsSelect<false> | NotificationsSelect<true>;
+    'push-subscriptions': PushSubscriptionsSelect<false> | PushSubscriptionsSelect<true>;
     'donation-waitlist': DonationWaitlistSelect<false> | DonationWaitlistSelect<true>;
     people: PeopleSelect<false> | PeopleSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
@@ -217,6 +219,7 @@ export interface Config {
       'scan-content-health': TaskScanContentHealth;
       'refresh-video-facts': TaskRefreshVideoFacts;
       'deliver-notification': TaskDeliverNotification;
+      'deliver-push': TaskDeliverPush;
       'send-due-digest': TaskSendDueDigest;
       'deliver-mcp-events': TaskDeliverMcpEvents;
       'activate-front-page': TaskActivateFrontPage;
@@ -925,7 +928,10 @@ export interface Notification {
     | 'frontPageFailures'
     | 'reviewComplete'
     | 'reviewRouting'
-    | 'taskAssignments';
+    | 'taskAssignments'
+    | 'liveDesk'
+    | 'assignmentBlocked'
+    | 'storyPublished';
   story?: (number | null) | Story;
   actor?: (number | null) | User;
   detail?: string | null;
@@ -945,6 +951,21 @@ export interface Notification {
   inbox?: boolean | null;
   readAt?: string | null;
   emailState?: ('none' | 'pending' | 'sent' | 'failed' | 'skipped') | null;
+  pushState?: ('none' | 'pending' | 'sent' | 'failed' | 'skipped') | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "push-subscriptions".
+ */
+export interface PushSubscription {
+  id: number;
+  user: number | User;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  label?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2013,6 +2034,7 @@ export interface PayloadJob {
           | 'scan-content-health'
           | 'refresh-video-facts'
           | 'deliver-notification'
+          | 'deliver-push'
           | 'send-due-digest'
           | 'deliver-mcp-events'
           | 'activate-front-page'
@@ -2059,6 +2081,7 @@ export interface PayloadJob {
         | 'scan-content-health'
         | 'refresh-video-facts'
         | 'deliver-notification'
+        | 'deliver-push'
         | 'send-due-digest'
         | 'deliver-mcp-events'
         | 'activate-front-page'
@@ -2411,6 +2434,20 @@ export interface NotificationsSelect<T extends boolean = true> {
   inbox?: T;
   readAt?: T;
   emailState?: T;
+  pushState?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "push-subscriptions_select".
+ */
+export interface PushSubscriptionsSelect<T extends boolean = true> {
+  user?: T;
+  endpoint?: T;
+  p256dh?: T;
+  auth?: T;
+  label?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -3936,6 +3973,16 @@ export interface TaskRefreshVideoFacts {
  * via the `definition` "TaskDeliver-notification".
  */
 export interface TaskDeliverNotification {
+  input: {
+    notificationId: number;
+  };
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDeliver-push".
+ */
+export interface TaskDeliverPush {
   input: {
     notificationId: number;
   };
