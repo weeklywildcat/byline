@@ -3,6 +3,10 @@ import { stableSerialize } from "@byline/content";
 import { scopeManages, storyScope } from "../access/story-context";
 import { atLeast, relationId, relationIds } from "../access/user";
 import { lockRow } from "../db/locks";
+import type { SerializedNode } from "@byline/editor/passages";
+import { activeDocument, collabDb } from "../collab/db";
+import { checkpointStory } from "../collab/document";
+import { changeDraft, targetsFor } from "../writing/draft";
 import { digest } from "./config";
 import { dateOnly, instant, normalizeAppointmentTiming, TimingError } from "../domain/schedule";
 import { createStory } from "../newsroom/endpoints";
@@ -72,6 +76,8 @@ const DRAFT_TEXT_LIMIT = 20000;
 const canReplaceBody = (doc: Story) => doc.contentFormat === "byline-v1" && (doc.body?.root.children ?? []).every(isPlainParagraph) && lexicalToPlainText(doc.body).length <= DRAFT_TEXT_LIMIT;
 
 export async function readDraft(ctx: ScreenContext, id: number) {
+  await requireManager(ctx, id);
+  if (await isShared(ctx, id)) await checkpointStory(ctx.req, id);
   const doc = await editableStory(ctx, id);
   const body = doc.contentFormat === "byline-v1" ? lexicalToPlainText(doc.body) : "";
   return { id, headline: doc.headline, deck: doc.deck ?? null, sectionId: asId(doc.section),
@@ -83,14 +89,8 @@ export async function readDraft(ctx: ScreenContext, id: number) {
   };
 }
 
-export async function lockDraft(ctx: ScreenContext, id: number, expectedRevision: string) {
-  await requireManager(ctx, id);
-  const plan = await planFor(ctx, id);
-  // Review transitions already lock the plan before touching the story.
-  await lockRow(ctx.req, "story_plans", plan.id);
-  await lockRow(ctx.req, "stories", id);
-  const doc = await editableStory(ctx, id);
-  if (draftRevision(doc) !== expectedRevision) throw conflict();
+/** Outside a shared draft one browser owns an open story. */
+export async function refuseOpenEditor(ctx: ScreenContext, id: number) {
   // Payload's normal lock protection permits the same account. An agent
   // should not overwrite that account's open browser editor, either.
   const locks = await ctx.req.payload.find({
@@ -101,8 +101,26 @@ export async function lockDraft(ctx: ScreenContext, id: number, expectedRevision
     ] }, select: {}
   });
   if (locks.totalDocs) throw new APIError("This story is open in an editor. Close it before making agent edits.", 409);
+}
+
+const isShared = async (ctx: ScreenContext, id: number) => Boolean(await activeDocument(await collabDb(ctx.req.payload, ctx.req), id));
+
+export async function lockDraft(ctx: ScreenContext, id: number, expectedRevision: string) {
+  await requireManager(ctx, id);
+  const plan = await planFor(ctx, id);
+  // Review transitions already lock the plan before touching the story.
+  await lockRow(ctx.req, "story_plans", plan.id);
+  await lockRow(ctx.req, "stories", id);
+  const shared = await isShared(ctx, id);
+  // Everything written together so far is saved first, so the revision covers it.
+  if (shared) await checkpointStory(ctx.req, id);
+  const doc = await editableStory(ctx, id);
+  if (draftRevision(doc) !== expectedRevision) throw conflict();
+  if (!shared) await refuseOpenEditor(ctx, id);
   return doc;
 }
+
+const addedNodes = (text: string) => (plainTextToLexical(text) as unknown as { root: { children: SerializedNode[] } }).root.children;
 
 export async function updateDraft(ctx: ScreenContext, id: number, expectedRevision: string, patch: { headline?: string; deck?: string | null; sectionId?: number | null; kicker?: string | null; topicIds?: number[]; featuredMediaId?: number | null; featuredCaption?: string | null; writerIds?: number[]; body?: { mode: "append" | "replace"; text: string } }) {
   const doc = await lockDraft(ctx, id, expectedRevision);
@@ -145,6 +163,16 @@ export async function updateDraft(ctx: ScreenContext, id: number, expectedRevisi
       : next;
   }
   requireChange(data);
+  if (await isShared(ctx, id)) {
+    // Written together: the change goes into the shared draft, where everyone sees it, beside whatever they are typing.
+    const { body, ...fields } = data;
+    await changeDraft(ctx.req, id, (draft) => ({
+      fields, ...(body ? { passages: patch.body!.mode === "append"
+        ? [...draft.passages.map((entry, from) => ({ from, node: entry.passage.node })), ...addedNodes(patch.body!.text).map((node) => ({ from: null, node }))]
+        : targetsFor(draft.passages, body.root.children as never) } : {})
+    }));
+    return { storyId: id, revision: draftRevision(await editableStory(ctx, id)), savedAs: "draft" };
+  }
   const saved = await ctx.req.payload.update({ collection: "stories", id, data, draft: true, overrideLock: false, ...options(ctx) });
   return { storyId: saved.id, revision: draftRevision(saved), savedAs: "draft" };
 }

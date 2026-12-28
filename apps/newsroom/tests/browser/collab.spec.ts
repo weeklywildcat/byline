@@ -27,7 +27,7 @@ async function api<T>(person: Person, info: TestInfo, method: "post" | "get" | "
 }
 
 async function newStory(maya: Person, info: TestInfo, headline: string): Promise<number> {
-  const { doc } = await api<{ doc: { id: number } }>(maya, info, "post", "/api/stories?draft=true", { headline, deck: "The vote was 5-2.", body: { root: { type: "root", version: 1, direction: "ltr", format: "", indent: 0, children: [OPENING, SECOND, THIRD].map(paragraph) } } });
+  const { doc } = await api<{ doc: { id: number } }>(maya, info, "post", "/api/stories?draft=true", { headline: `${headline} on ${info.project.name}`, deck: "The vote was 5-2.", body: { root: { type: "root", version: 1, direction: "ltr", format: "", indent: 0, children: [OPENING, SECOND, THIRD].map(paragraph) } } });
   return doc.id;
 }
 

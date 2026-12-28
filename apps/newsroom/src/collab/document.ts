@@ -73,7 +73,11 @@ export function canCollaborate(story: Pick<Story, "contentFormat"> & { deletedAt
 /** The shared fields of a Story-shaped record, in stored form (relations as ids). */
 export function contentFields(story: Record<string, unknown>): Record<string, unknown> {
   const fields: Record<string, unknown> = {};
-  for (const field of COLLAB_FIELDS) writePath(fields, field, storedValue(field, readPath(story, field)));
+  for (const field of COLLAB_FIELDS) {
+    // Payload keeps an empty text field as null, a shared document as "": both say nothing.
+    const value = storedValue(field, readPath(story, field));
+    writePath(fields, field, value === "" ? null : value);
+  }
   return fields;
 }
 

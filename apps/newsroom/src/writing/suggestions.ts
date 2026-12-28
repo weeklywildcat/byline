@@ -17,7 +17,7 @@ import { notify } from "../newsroom/notifications";
 import { loadPeople, planFor, type ScreenContext } from "../newsroom/screen-models";
 import { recordStoryActivity } from "../newsroom/story-activity";
 import { storyChangesets, storySuggestions, type SuggestionStatus } from "./db";
-import { changeDraft, readDraft, type DraftState } from "./draft";
+import { changeDraft, readDraft, storedPassageId, type DraftState } from "./draft";
 import { credits, type Credit } from "./people";
 
 /**
@@ -53,7 +53,7 @@ export type SuggestionView = {
   can: { decide: boolean; edit: boolean };
 };
 
-async function access(ctx: ScreenContext, storyId: number, need: "read" | "suggest" | "write" = "read"): Promise<CollabRole> {
+export async function draftAccess(ctx: ScreenContext, storyId: number, need: "read" | "suggest" | "write" = "read"): Promise<CollabRole> {
   const role = await collabRoleFor(ctx.req, storyId);
   if (!role) throw new APIError("You don't have access to this story's draft.", 403);
   if (need === "write" && role !== "write") throw new APIError("Only people who can edit this story can decide on suggestions.", 403);
@@ -87,7 +87,7 @@ async function views(ctx: ScreenContext, list: readonly SuggestionRow[], role: C
 
 /** Open suggestions, plus the most recent decided ones when asked. */
 export async function storySuggestionList(ctx: ScreenContext, storyId: number, input: { status?: string | null } = {}) {
-  const role = await access(ctx, storyId);
+  const role = await draftAccess(ctx, storyId);
   const db = await collabDb(ctx.req.payload, ctx.req);
   const open = await rows(db, storyId, inArray(storySuggestions.status, ["pending", "conflicted"]));
   const decided = input.status === "all"
@@ -155,7 +155,7 @@ function spotIn(content: Pick<SuggestionContent, "base" | "proposed">): number {
 }
 
 async function requireShared(ctx: ScreenContext, storyId: number) {
-  if (!(await activeDocument(await collabDb(ctx.req.payload, ctx.req), storyId))) throw new APIError("Suggestions need this story to be written together. Turn on writing together first.", 409);
+  if (!(await activeDocument(await collabDb(ctx.req.payload, ctx.req), storyId))) throw new APIError("Suggestions need this story to be written together. Turn on writing together first.", 409, { code: "not_shared" }, true);
 }
 
 async function openDraft(ctx: ScreenContext, storyId: number): Promise<DraftState> {
@@ -173,7 +173,7 @@ async function openDraft(ctx: ScreenContext, storyId: number): Promise<DraftStat
  * the meantime: `decided` says how, so their editor can catch up.
  */
 export async function saveOwnSuggestions(ctx: ScreenContext, storyId: number, input: { generation?: unknown; changes?: unknown }) {
-  const role = await access(ctx, storyId, "suggest");
+  const role = await draftAccess(ctx, storyId, "suggest");
   const changes = Array.isArray(input.changes) ? input.changes as ProposedChange[] : null;
   if (!changes || changes.some((change) => !change || typeof change !== "object" || !Array.isArray(change.passages))) throw new APIError("Those suggestions couldn't be read.", 400);
   if (changes.length > LIMITS.pendingPerPerson) throw new APIError("That is too many separate suggestions for one story. Finish some first.", 413);
@@ -261,23 +261,52 @@ export type PassageEdit =
   | { passage: string; original: string; remove: true; note?: string | null }
   | { after: string | null; insert: string; type?: "paragraph" | "heading" | "quote"; note?: string | null };
 
+/** The passage an app means. One it read before the story was opened for writing together is still the same passage if it says the same. */
+function passageNamed(draft: DraftState, id: string) {
+  const found = draft.passages.find((entry) => entry.id === id);
+  if (found) return found;
+  const [, index, digest] = /^v:(\d+):([a-f0-9]+)$/.exec(id) ?? [];
+  const entry = index === undefined ? undefined : draft.passages[Number(index)];
+  return entry && storedPassageId(Number(index), entry.passage) === `v:${index}:${digest}` ? entry : undefined;
+}
+
 /** Read an app's targeted edit against the draft. The original text has to be exactly what is there. */
 export function editToChange(draft: DraftState, edit: PassageEdit): NotedChange {
   if ("insert" in edit) {
-    if (edit.after !== null && !draft.passages.some((entry) => entry.id === edit.after)) throw new APIError(`Passage ${edit.after} isn't in this draft. Read it again.`, 409, { code: "missing_passage", passage: edit.after }, true);
-    return { passages: [], after: edit.after, base: [], proposed: edit.insert.split(/\n{2,}/).filter((part) => part.trim()).map((part) => plainPassage(part.trim(), edit.type ?? "paragraph").node), note: edit.note };
+    const after = edit.after === null ? null : passageNamed(draft, edit.after);
+    if (after === undefined) throw new APIError(`Passage ${edit.after} isn't in this draft. Read it again.`, 409, { code: "missing_passage", passage: edit.after }, true);
+    return { passages: [], after: after?.id ?? null, base: [], proposed: edit.insert.split(/\n{2,}/).filter((part) => part.trim()).map((part) => plainPassage(part.trim(), edit.type ?? "paragraph").node), note: edit.note };
   }
-  const entry = draft.passages.find((candidate) => candidate.id === edit.passage);
+  const entry = passageNamed(draft, edit.passage);
   if (!entry) throw new APIError(`Passage ${edit.passage} isn't in this draft. Read it again.`, 409, { code: "missing_passage", passage: edit.passage }, true);
   if (!isTextPassage(entry.passage)) throw new APIError("Photos, embeds and other blocks can't be changed this way.", 422, { code: "block", passage: edit.passage }, true);
   if (entry.passage.text !== edit.original) throw new APIError("That passage says something else now. Read it again.", 409, { code: "original_changed", passage: edit.passage, current: entry.passage.text }, true);
-  if ("remove" in edit) return { passages: [edit.passage], after: null, base: [entry.passage.node], proposed: [], note: edit.note };
-  return { passages: [edit.passage], after: null, base: [entry.passage.node], proposed: [retext(entry.passage, edit.text).node], note: edit.note };
+  if ("remove" in edit) return { passages: [entry.id], after: null, base: [entry.passage.node], proposed: [], note: edit.note };
+  return { passages: [entry.id], after: null, base: [entry.passage.node], proposed: [retext(entry.passage, edit.text).node], note: edit.note };
+}
+
+const staleRevision = (draft: DraftState, doing: string) => new APIError(`The draft changed. Read it again before ${doing}.`, 409, { code: "stale_revision", revision: draft.revision }, true);
+
+/** Change exactly these passages in the draft itself, all of them or none. For people who may write in it, through an app. */
+export async function editPassages(ctx: ScreenContext, storyId: number, input: { edits: PassageEdit[]; expectedRevision?: string }) {
+  await draftAccess(ctx, storyId, "write");
+  if (!input.edits.length || input.edits.length > LIMITS.perRequest) throw new APIError("Give between 1 and 200 edits.", 400);
+  return inTransaction(ctx.req, async () => {
+    const result = await changeDraft(ctx.req, storyId, (draft) => {
+      if (input.expectedRevision && input.expectedRevision !== draft.revision) throw staleRevision(draft, "editing");
+      const placed = placeChanges(draft.passages, input.edits.map((edit) => { const { content, place } = settleOnDraft(draft, editToChange(draft, edit)); return { ...place, base: content.base, proposed: content.proposed }; }));
+      const failed = placed.outcomes.findIndex((outcome) => !outcome.ok);
+      if (failed !== -1) throw new APIError("Two of those edits change the same words. Make them one edit.", 409, { code: "overlapping_edits", edit: failed }, true);
+      return { passages: placed.copy.map((entry) => ({ from: entry.from, node: entry.passage.node })) };
+    });
+    if (result.changed) await followMoves(await collabDb(ctx.req.payload, ctx.req), storyId, result.moved);
+    return { changed: result.changed, versionId: result.version, revision: result.after.revision };
+  });
 }
 
 /** Several suggestions with one purpose, reviewed together. */
 export async function createChangeset(ctx: ScreenContext, storyId: number, input: { title: string; note?: string | null; edits: PassageEdit[]; expectedRevision?: string }) {
-  const role = await access(ctx, storyId, "suggest");
+  const role = await draftAccess(ctx, storyId, "suggest");
   const title = input.title.trim().slice(0, 200);
   if (!title || !input.edits.length || input.edits.length > LIMITS.perRequest) throw new APIError("Give the changes a name and between 1 and 200 edits.", 400);
   return inTransaction(ctx.req, async () => {
@@ -286,7 +315,7 @@ export async function createChangeset(ctx: ScreenContext, storyId: number, input
     // An app may suggest before anyone has opened the story in a newsroom where every story is shared.
     if (!(await activeDocument(db, storyId)) && collaborationMode() === "on") await openStoryDocument(ctx.req, storyId);
     const draft = await openDraft(ctx, storyId);
-    if (input.expectedRevision && input.expectedRevision !== draft.revision) throw new APIError("The draft changed. Read it again before suggesting changes.", 409, { code: "stale_revision", revision: draft.revision }, true);
+    if (input.expectedRevision && input.expectedRevision !== draft.revision) throw staleRevision(draft, "suggesting changes");
     const changes = input.edits.map((edit) => settleOnDraft(draft, editToChange(draft, edit)));
     const version = await latestVersionId(ctx.req, storyId);
     const by = { author: actorFor(ctx.req), ...attributionData(ctx.req) as { origin: "direct" } };
@@ -308,7 +337,7 @@ export async function createChangeset(ctx: ScreenContext, storyId: number, input
 
 /** Explain a suggestion, or change the explanation. */
 export async function noteSuggestion(ctx: ScreenContext, storyId: number, id: number, note: unknown) {
-  const role = await access(ctx, storyId, "suggest");
+  const role = await draftAccess(ctx, storyId, "suggest");
   const db = await collabDb(ctx.req.payload, ctx.req);
   const [row] = await db.update(storySuggestions).set({ note: typeof note === "string" ? note.trim().slice(0, LIMITS.note) || null : null, updatedAt: new Date() })
     .where(and(eq(storySuggestions.id, id), eq(storySuggestions.storyId, storyId), eq(storySuggestions.author, Number(ctx.user.id)), inArray(storySuggestions.status, ["pending", "conflicted"]))).returning();
@@ -340,7 +369,7 @@ export async function decideSuggestions(ctx: ScreenContext, storyId: number, inp
   if (!["accept", "reject", "withdraw"].includes(decision)) throw new APIError("Choose accept, reject or withdraw.", 400);
   const ids = Array.isArray(input.ids) ? [...new Set(input.ids.map(Number))].filter((id) => Number.isSafeInteger(id) && id > 0) : [];
   if (!ids.length || ids.length > LIMITS.pendingPerPerson) throw new APIError("Choose which suggestions.", 400);
-  await access(ctx, storyId, decision === "withdraw" ? "suggest" : "write");
+  await draftAccess(ctx, storyId, decision === "withdraw" ? "suggest" : "write");
   const preview = input.preview === true;
   const actor = Number(ctx.user.id);
   return inTransaction(ctx.req, async () => {
@@ -421,7 +450,7 @@ async function tellAuthors(ctx: ScreenContext, storyId: number, list: readonly S
 
 /** A suggestion that no longer fits, beside what it was made to and the passages it could belong in now, likeliest first. */
 export async function suggestionConflict(ctx: ScreenContext, storyId: number, id: number) {
-  await access(ctx, storyId, "write");
+  await draftAccess(ctx, storyId, "write");
   const db = await collabDb(ctx.req.payload, ctx.req);
   const [row] = await rows(db, storyId, eq(storySuggestions.id, id));
   if (!row || (row.status !== "conflicted" && row.status !== "pending")) throw new APIError("That suggestion was already decided.", 409);
@@ -438,7 +467,7 @@ export async function suggestionConflict(ctx: ScreenContext, storyId: number, id
 
 /** Settle a conflicted suggestion: put its version of the passage in, or a version combining both. */
 export async function settleSuggestion(ctx: ScreenContext, storyId: number, id: number, input: { use?: unknown; text?: unknown; passage?: unknown; current?: unknown }) {
-  await access(ctx, storyId, "write");
+  await draftAccess(ctx, storyId, "write");
   if (input.use !== "proposed" && !(input.use === "text" && typeof input.text === "string" && input.text.trim())) throw new APIError("Choose the suggested version, or write one.", 400);
   return inTransaction(ctx.req, async () => {
     await lockRow(ctx.req, "stories", storyId);

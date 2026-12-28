@@ -327,6 +327,91 @@ describe("OAuth-backed MCP", () => {
     } finally { await client.close(); await other.close(); }
   });
 
+  it("suggests, edits and decides on exact passages, before and after a story is written together", async () => {
+    const writer = await clientFor((await issue("writer", "test-client", MCP_READ_WRITE)).access_token);
+    const participant = await clientFor((await issue("participant", "test-client", MCP_READ_WRITE)).access_token);
+    const other = await clientFor((await issue("other", "test-client", MCP_READ_WRITE)).access_token);
+    const reader = await clientFor((await issue("writer")).access_token);
+    const invoke = (client: Client, name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+    const ok = async (client: Client, name: string, args: Record<string, unknown>) => {
+      const response = await invoke(client, name, args);
+      expect(response.isError, JSON.stringify(response)).not.toBe(true);
+      return response.structuredContent as Record<string, any>;
+    };
+    const refused = async (client: Client, name: string, args: Record<string, unknown>) => {
+      const response = await invoke(client, name, args);
+      expect(response.isError, JSON.stringify(response)).toBe(true);
+      return response.structuredContent as { status: number; conflict?: Record<string, unknown> };
+    };
+    const request = () => ({ requestId: randomUUID() });
+    const story = await payload.create({ collection: "stories", draft: true, data: { headline: "Passage tools", body: plainTextToLexical("The council met on Tuesday.\n\nNobody spoke.\n\nIt adjourned at nine.") as never, contributors: [users.writer.linkedPerson as number] }, user: users.writer, overrideAccess: false });
+    const storyId = story.id;
+    await payload.create({ collection: "tasks", data: { title: "Read it", story: storyId, assignees: [users.participant.id], state: "open", priority: "normal" }, user: users.admin, overrideAccess: false });
+    try {
+      const names = (await reader.listTools()).tools.map((row) => row.name);
+      for (const name of ["story_passages_get", "story_versions_compare", "story_suggestions_list", "story_suggestions_create", "story_passages_edit", "story_suggestions_decide"]) expect(names).not.toContain(name);
+
+      // Not written together: exact edits work, suggestions wait until it is.
+      const first = await ok(writer, "story_passages_get", { storyId });
+      expect(first).toMatchObject({ writtenTogether: false, canEdit: true, canSuggest: false, total: 3 });
+      const [tuesday, nobody, nine] = first.passages;
+      const replace = { ...request(), storyId, expectedRevision: first.revision, edits: [{ passage: nobody.id, original: nobody.text, text: "Nobody spoke for long." }] };
+      const edited = await ok(writer, "story_passages_edit", replace);
+      expect(edited).toMatchObject({ changed: true, savedAs: "draft", replayed: false });
+      expect(await ok(writer, "story_passages_edit", replace)).toMatchObject({ revision: edited.revision, replayed: true });
+      expect((await refused(writer, "story_passages_edit", { ...replace, ...request() })).conflict).toEqual({ code: "stale_revision", revision: edited.revision });
+      expect(await refused(participant, "story_passages_edit", { ...replace, ...request(), expectedRevision: edited.revision })).toMatchObject({ status: 403 });
+      expect((await refused(writer, "story_suggestions_create", { ...request(), storyId, title: "Too soon", expectedRevision: edited.revision, edits: [{ passage: tuesday.id, original: tuesday.text, text: "The council met on Monday." }] })).conflict).toEqual({ code: "not_shared" });
+
+      process.env.BYLINE_COLLABORATION = "on";
+      const before = await ok(participant, "story_passages_get", { storyId });
+      expect(before).toMatchObject({ canEdit: false, canSuggest: true, revision: edited.revision });
+      // Read before anyone opened it together; suggesting opens it, and those passages are still understood.
+      const proposal = await ok(participant, "story_suggestions_create", { ...request(), storyId, title: "Correct the day", note: "The minutes say Monday.", expectedRevision: before.revision, edits: [
+        { passage: before.passages[0].id, original: before.passages[0].text, text: "The council met on Monday.", note: "Minutes, page 1" },
+        { after: before.passages[2].id, insert: "The next meeting is in March." }
+      ] });
+      expect(proposal).toMatchObject({ draftChanged: false });
+      expect(proposal.suggestionIds).toHaveLength(2);
+      expect(JSON.stringify(proposal)).not.toContain("Monday");
+      const shared = await ok(writer, "story_passages_get", { storyId });
+      expect(shared).toMatchObject({ writtenTogether: true, revision: before.revision });
+      expect(shared.passages[0].text).toBe("The council met on Tuesday.");
+      const listed = await ok(writer, "story_suggestions_list", { storyId });
+      expect(listed.suggestions[0]).toMatchObject({ change: "The council met on [-Tuesday-]{+Monday+}.", author: "participant", note: "Minutes, page 1", canDecide: true, changeset: { title: "Correct the day" } });
+      expect(listed.suggestions[0].app).toBeTruthy();
+      expect(await refused(participant, "story_suggestions_decide", { ...request(), storyId, ids: proposal.suggestionIds, decision: "accept", expectedRevision: shared.revision })).toMatchObject({ status: 403 });
+
+      // The words an edit quotes have to be there exactly, and it is told what is.
+      expect((await refused(writer, "story_passages_edit", { ...request(), storyId, expectedRevision: shared.revision, edits: [{ passage: shared.passages[2].id, original: nine.text.replace("nine", "ten"), text: "It adjourned at eleven." }] })).conflict).toEqual({ code: "original_changed", passage: shared.passages[2].id, current: nine.text });
+      const [day, meeting] = proposal.suggestionIds;
+      const decided = await ok(writer, "story_suggestions_decide", { ...request(), storyId, ids: [day], decision: "accept", expectedRevision: shared.revision });
+      expect(decided.outcomes).toEqual([{ id: day, result: "accepted" }]);
+      expect((await refused(writer, "story_suggestions_decide", { ...request(), storyId, ids: [meeting], decision: "accept", expectedRevision: shared.revision })).conflict).toMatchObject({ code: "stale_revision" });
+      await ok(writer, "story_suggestions_decide", { ...request(), storyId, ids: [meeting], decision: "reject", expectedRevision: decided.revision });
+      expect((await ok(writer, "story_suggestions_list", { storyId, status: "decided" })).suggestions.map((entry: { status: string }) => entry.status).sort()).toEqual(["accepted", "rejected"]);
+
+      // The older whole-draft tools reach a shared draft too.
+      const draft = await ok(writer, "story_draft_get", { id: storyId });
+      expect(draft.bodyText).toContain("The council met on Monday.");
+      const appended = await ok(writer, "story_draft_update", { ...request(), id: storyId, expectedRevision: draft.revision, patch: { deck: "A short meeting.", body: { mode: "append", text: "Added at the end." } } });
+      expect(await ok(writer, "story_draft_get", { id: storyId })).toMatchObject({ revision: appended.revision, deck: "A short meeting." });
+      const now = await ok(writer, "story_passages_get", { storyId });
+      expect(now.passages.map((entry: { text: string }) => entry.text)).toEqual(["The council met on Monday.", "Nobody spoke for long.", "It adjourned at nine.", "Added at the end."]);
+      expect(now.passages[1].id).toBe(shared.passages[1].id);
+
+      const history = await ok(writer, "story_history_list", { id: storyId });
+      const compared = await ok(writer, "story_versions_compare", { storyId, from: String(history.versions.at(-1).id), to: "current" });
+      expect(compared.fields).toMatchObject([{ field: "deck", after: "A short meeting." }]);
+      expect(compared.passages.map((entry: { change: string }) => entry.change)).toEqual(["changed", "changed", "added"]);
+      for (const name of ["story_passages_get", "story_versions_compare", "story_suggestions_list"]) expect(await refused(other, name, { storyId, ...(name === "story_versions_compare" ? { from: "current", to: "current" } : {}) })).toMatchObject({ status: 403 });
+      expect((await payload.findByID({ collection: "stories", id: storyId, draft: true, depth: 0 }))._status).toBe("draft");
+    } finally {
+      delete process.env.BYLINE_COLLABORATION;
+      await writer.close(); await participant.close(); await other.close(); await reader.close();
+    }
+  });
+
   it("writes task, appointment and production work with fresh revisions and scoped roles", async () => {
     const writer = await clientFor((await issue("writer", "test-client", MCP_READ_WRITE)).access_token);
     const participant = await clientFor((await issue("participant", "test-client", MCP_READ_WRITE)).access_token);

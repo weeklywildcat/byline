@@ -197,7 +197,7 @@ type FieldMerge = { field: string; label: string; text: boolean; state: "same" |
 
 export function mergeFields(base: Record<string, unknown>, current: Record<string, unknown>, proposed: Record<string, unknown>): FieldMerge[] {
   return COLLAB_FIELDS.filter((field) => !OWN.has(field)).map((field) => {
-    const [was, a, b] = [base, current, proposed].map((source) => readPath(source, field) ?? null);
+    const [was, a, b] = [base, current, proposed].map((source) => { const value = readPath(source, field) ?? null; return value === "" ? null : value; });
     const [w, x, y] = [stable(was), stable(a), stable(b)];
     const text = (TEXT_FIELDS as readonly string[]).includes(field);
     const entry = { field, label: LABELS[field] ?? field, text, base: was, current: a, proposed: b };

@@ -1,6 +1,6 @@
 import { stableDigest } from "@byline/content";
 import { applyPassages, bindEditor, exportBody, privilegedFingerprint, sharedPassages, type TargetPassage } from "@byline/editor/collab";
-import { alignPassages, bodyPassages, stable, toBody, type PlacedPassage, type SerializedBody, type SerializedNode } from "@byline/editor/passages";
+import { alignPassages, bodyPassages, stable, toBody, type Passage, type PlacedPassage, type SerializedBody, type SerializedNode } from "@byline/editor/passages";
 import { hasPrivilegedBlocks } from "@byline/editor/permissions";
 import { APIError, type PayloadRequest } from "payload";
 import { applyUpdate, Doc, encodeStateAsUpdate, mergeUpdates } from "yjs";
@@ -37,11 +37,13 @@ const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 export const draftDigest = (passages: readonly PlacedPassage[], fields: Record<string, unknown>) => stableDigest({ body: passages.map((entry) => entry.passage.key), fields: contentFields(fields) });
 
+/** Outside a shared draft a passage is known by where it is and exactly what it says. */
+export const storedPassageId = (index: number, passage: Passage) => `v:${index}:${stableDigest(passage.key).slice(0, 12)}`;
+
 function state(body: SerializedBody, ids: readonly string[] | null, fields: Record<string, unknown>, generation: string | null): DraftState {
   const passages = bodyPassages(body);
   if (ids && ids.length !== passages.length) throw new Error("The shared draft's passages could not be read.");
-  // Outside a shared draft a passage is known by where it is and exactly what it says.
-  const placed = passages.map((passage, index) => ({ id: ids?.[index] ?? `v:${index}:${stableDigest(passage.key).slice(0, 12)}`, passage }));
+  const placed = passages.map((passage, index) => ({ id: ids?.[index] ?? storedPassageId(index, passage), passage }));
   return { shared: generation !== null, generation, body, passages: placed, fields, revision: draftDigest(placed, fields) };
 }
 
