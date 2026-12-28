@@ -7,7 +7,7 @@ import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
 import { inTransaction, lockRow } from "../db/locks";
 import type { Story } from "../payload-types";
 import { and, desc, eq, gt, isNotNull, lte } from "drizzle-orm";
-import { activeDocument, collabDb, collabUpdates, contributorsBetween, documentUpdates, insertDocument, markMaterialized, notifyCollab, type CollabDocumentRow } from "./db";
+import { activeDocument, collabDb, collabUpdates, contributorsBetween, documentUpdates, insertDocument, markMaterialized, notifyCollab, type CollabDocumentRow, type StoredUpdate } from "./db";
 import { COLLAB_WRITE, type CollabWriteContext } from "./context";
 import { readFields, seedFields } from "./fields";
 
@@ -52,13 +52,12 @@ export async function materializeDoc(payload: Payload, doc: Doc): Promise<Shared
   }
 }
 
-/** Rebuild a document from its snapshot and updates (optionally only up to a sequence). */
-export async function loadDoc(payload: Payload, row: CollabDocumentRow, options: { req?: PayloadRequest; upTo?: number } = {}): Promise<{ doc: Doc; seq: number }> {
-  const db = await collabDb(payload, options.req);
+/** Rebuild a document from its snapshot and the updates after it (read together: `readDocument`, or under the row's lock). */
+export function buildDoc(row: CollabDocumentRow, updates: readonly StoredUpdate[]): { doc: Doc; seq: number } {
   const doc = new Doc();
   if (row.snapshot) applyUpdate(doc, row.snapshot, "load");
   let seq = row.snapshotSeq;
-  for (const entry of await documentUpdates(db, row, options.upTo)) {
+  for (const entry of updates) {
     applyUpdate(doc, entry.update, "load");
     seq = entry.seq;
   }
@@ -126,10 +125,10 @@ export async function checkpointStory(req: PayloadRequest, storyId: number, opti
   return inTransaction(req, async () => {
     await lockRow(req, "stories", storyId);
     const db = await collabDb(req.payload, req);
-    const row = await activeDocument(db, storyId, options.key ?? "main");
+    const row = await activeDocument(db, storyId, options.key ?? "main", { lock: true });
     if (!row) return null;
     if (row.lastSeq <= row.materializedSeq) return { documentId: row.id, seq: row.materializedSeq, version: row.materializedVersion, changed: false };
-    const { doc, seq } = await loadDoc(req.payload, row, { req, upTo: row.lastSeq });
+    const { doc, seq } = buildDoc(row, await documentUpdates(db, row, row.lastSeq));
     try {
       // The Story's own editor must be able to read the document: a node type it doesn't know throws here, and nothing is saved.
       let state: SharedState;
@@ -164,8 +163,9 @@ function sameUser(user: unknown, id: number) {
 }
 
 async function staffUser(req: PayloadRequest, id: number) {
-  const user = await req.payload.findByID({ collection: "users", id, depth: 0, overrideAccess: true, req });
-  return { ...user, collection: "users" } as never;
+  // A deleted account's writing is still saved; the version just has nobody to name.
+  const user = await req.payload.findByID({ collection: "users", id, depth: 0, overrideAccess: true, disableErrors: true, req });
+  return user ? { ...user, collection: "users" } as never : null;
 }
 
 async function lastActorBetween(req: PayloadRequest, documentId: number, after: number, upTo: number): Promise<number | null> {

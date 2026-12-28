@@ -40,15 +40,35 @@ function storyIdOf(value: unknown): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-/** Fence before any Story update by id: materialize the shared document so the update starts from it. */
+/** Shared Stories a bulk update reaches. More than this in one request is refused rather than half-fenced. */
+const BULK_LIMIT = 100;
+
+/**
+ * Fence before any Story update or restore: materialize the shared document,
+ * so an update starts from it and a restore never loses what it replaces. A
+ * bulk update (`where`) never runs this hook again per Story, so every shared
+ * Story it reaches is fenced here.
+ */
 export const fenceCollaborativeStory: CollectionBeforeOperationHook = async ({ args, operation, req }) => {
   if (req.context[COLLAB_WRITE] || req.context.bylineImport === true) return args;
   if (operation === "restoreVersion") {
     req.context[RESTORE] = true;
+    const version = await req.payload.findVersionByID({ collection: "stories", id: String((args as { id: unknown }).id), depth: 0, overrideAccess: true, disableErrors: true, req, select: { parent: true } as never }) as { parent?: unknown } | null;
+    const restored = storyIdOf(version?.parent);
+    if (restored !== null && await activeFor(req, restored)) await checkpointStory(req, restored);
     return args;
   }
   if (operation !== "update") return args;
-  const storyId = storyIdOf((args as { id?: unknown }).id);
+  const target = args as { id?: unknown; where?: Where };
+  if (target.id === undefined && target.where) {
+    const shared = await collaborativeStoryIds(await collabDb(req.payload, req));
+    if (!shared.length) return args;
+    const { docs } = await req.payload.find({ collection: "stories", where: { and: [target.where, { id: { in: shared } }] }, draft: true, depth: 0, limit: BULK_LIMIT + 1, pagination: false, overrideAccess: true, req, select: { headline: true } });
+    if (docs.length > BULK_LIMIT) throw new APIError("Too many of these stories are being written together. Change fewer at a time.", 409);
+    for (const story of docs) await checkpointStory(req, Number(story.id));
+    return docs.length ? { ...args, overrideLock: true } : args;
+  }
+  const storyId = storyIdOf(target.id);
   if (storyId === null) return args;
   if (!(await activeFor(req, storyId))) return args;
   await checkpointStory(req, storyId);
@@ -83,7 +103,11 @@ export const retireAfterRestore: CollectionAfterChangeHook = async ({ doc, req }
   const storyId = storyIdOf(doc?.id);
   const documentId = storyId === null ? null : await activeFor(req, storyId);
   if (documentId) {
-    await retireDocument(await collabDb(req.payload, req), documentId, "restored");
+    const db = await collabDb(req.payload, req);
+    const row = await activeDocument(db, storyId!, "main", { lock: true });
+    // Someone's acknowledged writing arrived after the fence: replacing it now would lose it.
+    if (row && row.lastSeq > row.materializedSeq) throw new APIError("Someone wrote in this story while it was being restored. Try again.", 409);
+    await retireDocument(db, documentId, "restored");
     req.context[ACTIVE(storyId!)] = null;
   }
   return doc;

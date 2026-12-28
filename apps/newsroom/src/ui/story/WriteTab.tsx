@@ -93,7 +93,9 @@ const noSubmit = (event: KeyboardEvent<HTMLInputElement>) => {
  * copy.
  */
 export function WriteTab({ context, paths }: { context: StoryScreenContext; paths: ChildPaths }) {
-  const readOnly = context.readOnly;
+  const collab = useStoryCollab();
+  // The body keeps the account's own setting: the collaboration plugin decides when a shared body can be typed in.
+  const readOnly = context.readOnly || (collab?.readOnly ?? false);
   const kicker = useStoryField<string>("kicker");
   const headline = useStoryField<string>("headline");
   const deck = useStoryField<string>("deck");
@@ -114,7 +116,7 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
   const showReportingNote = reportingNoteOpen || Boolean(reportingNote.value?.trim());
   const newsroomHost = useNewsroomEditorHost();
   // Writing together: the editor binds to the shared document this Story's collaboration session provides.
-  const collaboration = useStoryCollab()?.editor ?? null;
+  const collaboration = collab?.editor ?? null;
   const host = useMemo(() => ({ ...newsroomHost, collaboration }), [collaboration, newsroomHost]);
 
   return (
@@ -231,7 +233,7 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
           {legacy ? null : (
             <section aria-label="Story body" className="byline-story-body">
               <ArticleCanvas>
-                <PayloadField paths={paths} name="body" readOnly={readOnly} />
+                <PayloadField paths={paths} name="body" readOnly={context.readOnly} />
               </ArticleCanvas>
             </section>
           )}

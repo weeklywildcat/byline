@@ -10,7 +10,7 @@ import { connectStory, type StoryConnection } from "../../collab/client";
 
 export type Share = { doc: Doc; connection: StoryConnection; snapshot: () => Uint8Array };
 
-export function openShare(options: { url: string; storyId: number; generation: string; initialState: Uint8Array | null }): Share {
+export function openShare(options: { url: string; storyId: number; generation: string; draft?: string }): Share {
   const doc = new Doc();
   const connection = connectStory({ ...options, doc });
   return { doc, connection, snapshot: () => encodeStateAsUpdate(doc) };

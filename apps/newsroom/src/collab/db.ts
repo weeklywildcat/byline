@@ -82,9 +82,35 @@ export async function collabDb(payload: Payload, req?: PayloadRequest): Promise<
   return adapter.drizzle;
 }
 
-export async function activeDocument(db: Drizzle, storyId: number, key = "main"): Promise<CollabDocumentRow | null> {
-  const [row] = await db.select().from(collabDocuments).where(and(eq(collabDocuments.storyId, storyId), eq(collabDocuments.key, key), eq(collabDocuments.state, "active"))).limit(1);
+/**
+ * A Story's active document. `lock` (inside a transaction) holds off writers
+ * and compaction until it ends: a checkpoint reads the snapshot and its
+ * updates as one state, and nothing is acknowledged between that and retiring.
+ */
+export async function activeDocument(db: Drizzle, storyId: number, key = "main", options: { lock?: boolean } = {}): Promise<CollabDocumentRow | null> {
+  const query = db.select().from(collabDocuments).where(and(eq(collabDocuments.storyId, storyId), eq(collabDocuments.key, key), eq(collabDocuments.state, "active"))).limit(1);
+  const [row] = await (options.lock ? query.for("update") : query);
   return row ?? null;
+}
+
+/** A document's row and updates as one consistent state, whatever compaction is doing. */
+export async function readDocument(db: Drizzle, id: number): Promise<{ row: CollabDocumentRow; updates: StoredUpdate[] } | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(collabDocuments).where(eq(collabDocuments.id, id)).for("share");
+    return row ? { row, updates: await documentUpdates(tx as unknown as Drizzle, row) } : null;
+  });
+}
+
+/** Updates stored after `seq` (written by another process or a server edit). */
+export async function updatesAfter(db: Drizzle, documentId: number, seq: number): Promise<StoredUpdate[]> {
+  return db.select({ seq: collabUpdates.seq, update: collabUpdates.update, actor: collabUpdates.actor }).from(collabUpdates)
+    .where(and(eq(collabUpdates.documentId, documentId), gt(collabUpdates.seq, seq))).orderBy(asc(collabUpdates.seq));
+}
+
+/** A permanently deleted Story takes its shared drafts with it (open ones close). */
+export async function deleteStoryDocuments(db: Drizzle, storyId: number): Promise<void> {
+  const rows = await db.delete(collabDocuments).where(eq(collabDocuments.storyId, storyId)).returning({ id: collabDocuments.id });
+  for (const row of rows) await notifyCollab(db, { type: "retired", documentId: row.id });
 }
 
 export async function documentById(db: Drizzle, id: number): Promise<CollabDocumentRow | null> {
@@ -129,8 +155,10 @@ export class CollabDocumentRetired extends Error {
   }
 }
 
-/** The snapshot and every update after it, in order. */
-export async function documentUpdates(db: Drizzle, row: CollabDocumentRow, upTo?: number): Promise<Array<{ seq: number; update: Uint8Array; actor: number | null }>> {
+export type StoredUpdate = { seq: number; update: Uint8Array; actor: number | null };
+
+/** Every update after the snapshot, in order. */
+export async function documentUpdates(db: Drizzle, row: CollabDocumentRow, upTo?: number): Promise<StoredUpdate[]> {
   const where = upTo === undefined ? and(eq(collabUpdates.documentId, row.id), gt(collabUpdates.seq, row.snapshotSeq)) : and(eq(collabUpdates.documentId, row.id), gt(collabUpdates.seq, row.snapshotSeq), lte(collabUpdates.seq, upTo));
   return db.select({ seq: collabUpdates.seq, update: collabUpdates.update, actor: collabUpdates.actor }).from(collabUpdates).where(where).orderBy(asc(collabUpdates.seq));
 }
@@ -167,7 +195,7 @@ export async function retireDocument(db: Drizzle, documentId: number, reason: st
 }
 
 export const COLLAB_CHANNEL = "byline_collab";
-export type CollabNotice = { type: "retired"; documentId: number } | { type: "access"; storyId: number } | { type: "materialized"; documentId: number; seq: number; version: number | null };
+export type CollabNotice = { type: "retired"; documentId: number } | { type: "appended"; documentId: number; seq: number } | { type: "access"; storyId: number } | { type: "materialized"; documentId: number; seq: number; version: number | null };
 
 /** Tell every collaboration process (PostgreSQL LISTEN/NOTIFY; delivered on commit). */
 export async function notifyCollab(db: Drizzle, notice: CollabNotice): Promise<void> {

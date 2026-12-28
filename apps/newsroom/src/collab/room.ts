@@ -4,8 +4,9 @@ import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwareness
 import { writeSyncStep1, writeSyncStep2, writeUpdate } from "y-protocols/sync";
 import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector } from "yjs";
 import { COLLAB_LIMITS } from "./config";
-import { appendUpdate, CollabDocumentRetired, compact, type CollabDocumentRow, type UpdateAttribution } from "./db";
-import { checkUpdate, CLOSE, MESSAGE_AWARENESS, MESSAGE_QUERY_AWARENESS, MESSAGE_SYNC, persistedMessage, readAwareness, sessionMessage, stampIdentity, SYNC_STEP1, SYNC_STEP2, SYNC_UPDATE, writeAwareness, type CollabRole, type Identity } from "./protocol";
+import { privilegedFingerprint } from "@byline/editor/collab";
+import { appendUpdate, CollabDocumentRetired, compact, updatesAfter, type CollabDocumentRow, type StoredUpdate, type UpdateAttribution } from "./db";
+import { alreadyHas, checkUpdate, CLOSE, MESSAGE_AWARENESS, MESSAGE_QUERY_AWARENESS, MESSAGE_SYNC, persistedMessage, readAwareness, sessionMessage, stampIdentity, SYNC_STEP1, SYNC_STEP2, SYNC_UPDATE, writeAwareness, type CollabRole, type Identity } from "./protocol";
 
 /**
  * One loaded shared document and the sockets editing it.
@@ -35,6 +36,8 @@ export type Connection = {
 
 export type RoomStore = {
   append(documentId: number, update: Uint8Array, attribution: UpdateAttribution): Promise<number>;
+  /** Updates another process stored after `seq`. */
+  since(documentId: number, seq: number): Promise<StoredUpdate[]>;
   compact(documentId: number, snapshot: Uint8Array, seq: number): Promise<void>;
   checkpoint(storyId: number): Promise<{ seq: number; version: number | null } | null>;
 };
@@ -56,6 +59,8 @@ export class Room {
   readonly connections = new Set<Connection>();
   private queue: Promise<void> = Promise.resolve();
   private seq: number;
+  /** A copy a staff writer's update is tried on first, so a change to an editor-only block is refused before it is stored. */
+  private trial: Doc | null = null;
   private sinceCompaction = 0;
   private dirtySince: number | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -168,9 +173,9 @@ export class Room {
       connection.socket.close(check.code, check.reason);
       return;
     }
-    if (check.empty) {
+    if (check.empty || alreadyHas(this.doc, update)) {
       // Nothing new (a client answering sync step 1 with what the server already has).
-      if (connection.identity.role === "write") this.send(connection, persistedMessage(this.doc));
+      if (connection.identity.role === "write") this.send(connection, persistedMessage(this.doc, update));
       return;
     }
     if (connection.identity.role !== "write") {
@@ -186,10 +191,17 @@ export class Room {
     this.queue = this.queue.then(async () => {
       if (this.closed) return;
       try {
+        if (!connection.editor && !this.permitted(update)) {
+          this.options.log?.("Refused a change to an editor-only block", { story: this.storyId, user: connection.identity.userId });
+          connection.socket.close(CLOSE.forbidden, "Only editors can change an editor's note or interactive. Reload to keep writing.");
+          return;
+        }
         const seq = await this.options.store.append(this.row.id, update, connection.attribution);
-        this.seq = seq;
-        applyUpdate(this.doc, update, connection);
-        this.send(connection, persistedMessage(this.doc));
+        // Something else wrote in between (a server edit): take it in first, in order.
+        if (seq > this.seq + 1) await this.catchUp(seq - 1);
+        this.apply(update, connection);
+        this.seq = Math.max(this.seq, seq);
+        this.send(connection, persistedMessage(this.doc, update));
         this.sinceCompaction += 1;
         this.markDirty();
         if (this.sinceCompaction >= COLLAB_LIMITS.compactEvery) void this.compactNow();
@@ -201,6 +213,46 @@ export class Room {
         this.options.log?.("Could not store a collaborative update", { story: this.storyId, error: String(error) });
         // Unacknowledged: the client keeps the change and resends it when it reconnects.
         connection.socket.close(CLOSE.overloaded, "Saving is unavailable. Reconnecting.");
+      }
+    });
+  }
+
+  private apply(update: Uint8Array, origin: unknown): void {
+    applyUpdate(this.doc, update, origin);
+    if (this.trial) applyUpdate(this.trial, update);
+  }
+
+  /** Whether a staff writer's update leaves every editor-only block exactly as it was. */
+  private permitted(update: Uint8Array): boolean {
+    if (!this.trial) {
+      this.trial = new Doc();
+      applyUpdate(this.trial, encodeStateAsUpdate(this.doc));
+    }
+    applyUpdate(this.trial, update);
+    if (privilegedFingerprint(this.trial) === privilegedFingerprint(this.doc)) return true;
+    this.trial.destroy();
+    this.trial = null;
+    return false;
+  }
+
+  /** Apply updates stored by someone other than this room, up to `upTo`. Runs inside the queue. */
+  private async catchUp(upTo = Number.MAX_SAFE_INTEGER): Promise<void> {
+    for (const entry of await this.options.store.since(this.row.id, this.seq)) {
+      if (entry.seq > upTo) break;
+      this.apply(entry.update, null);
+      this.seq = entry.seq;
+    }
+  }
+
+  /** The server changed the document itself (an accepted suggestion, an app's edit): show it to everyone here. */
+  noteAppended(seq: number): void {
+    this.queue = this.queue.then(async () => {
+      if (this.closed || seq <= this.seq) return;
+      try {
+        await this.catchUp();
+        this.markDirty();
+      } catch (error) {
+        this.options.log?.("Could not load stored changes", { story: this.storyId, error: String(error) });
       }
     });
   }
@@ -320,6 +372,8 @@ export class Room {
     for (const connection of this.connections) connection.socket.close(CLOSE.restarting, "Byline is restarting. Your changes are saved.");
     this.connections.clear();
     this.awareness.destroy();
+    this.trial?.destroy();
+    this.trial = null;
   }
 
   /** The clocks the server holds (for tests and diagnostics). */
@@ -336,6 +390,7 @@ export class Room {
 export function storeFor(db: Parameters<typeof appendUpdate>[0], checkpoint: RoomStore["checkpoint"]): RoomStore {
   return {
     append: (documentId, update, attribution) => appendUpdate(db, documentId, update, attribution),
+    since: (documentId, seq) => updatesAfter(db, documentId, seq),
     compact: (documentId, snapshot, seq) => compact(db, documentId, snapshot, seq),
     checkpoint
   };

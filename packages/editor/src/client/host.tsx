@@ -79,8 +79,10 @@ export type BylineEditorHost = {
    * Writing together (docs/collaborative-writing.md). When present, the
    * canvas binds to a shared document instead of its stored value. The host
    * owns the connection; the editor only binds to what it is given.
+   * "pending" while the host is still finding out whether the Story is
+   * shared: nothing may be typed yet, because the shared draft would replace it.
    */
-  collaboration?: EditorCollaboration | null;
+  collaboration?: EditorCollaboration | "pending" | null;
 };
 
 /** One editor mount's share of a collaborative document. */
@@ -93,6 +95,8 @@ export type CollaborationHandle = {
   /** This writer's cursor label (the server replaces it with the account's own). */
   name: string;
   color: string;
+  /** Connect, once the editor is bound to the document (so it sees everything that arrives). */
+  start: () => void;
   /** Called when the editor unmounts. */
   close: () => void;
 };

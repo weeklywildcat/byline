@@ -326,7 +326,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   </>;
 
   // A shared Story's save state comes from the collaboration server (Payload doesn't autosave it).
-  const saveStatus = shared ? <CollabSaveStatus /> : <span className="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:order-last max-sm:w-full max-sm:justify-end" role="status" aria-live="polite">
+  const saveStatus = shared || collab?.failed ? <CollabSaveStatus /> : <span className="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:order-last max-sm:w-full max-sm:justify-end" role="status" aria-live="polite">
     {saving ? <Spinner className="size-3" /> : saveLabel === "Saved" ? <Check className="size-3" aria-hidden="true" /> : null}
     {saveLabel}
   </span>;

@@ -7,8 +7,8 @@ import { atLeast, requestUser, type NewsroomUser } from "../access/user";
 import { userAvatarUrls } from "../newsroom/portraits";
 import { collabRoleFor } from "./access";
 import { allowedOrigins, COLLAB_LIMITS, COLLAB_PATH } from "./config";
-import { activeDocument, COLLAB_CHANNEL, collabDb, type CollabDocumentRow, type CollabNotice } from "./db";
-import { checkpointStory, loadDoc, storyEditor } from "./document";
+import { activeDocument, COLLAB_CHANNEL, collabDb, readDocument, type CollabDocumentRow, type CollabNotice } from "./db";
+import { buildDoc, checkpointStory, storyEditor } from "./document";
 import { CLOSE, collaboratorColor, type CollabRole, type Identity } from "./protocol";
 import { Room, storeFor, type Connection } from "./room";
 import { COLLAB_SCHEMA_VERSION } from "@byline/editor/collab";
@@ -115,6 +115,8 @@ export class CollabServer {
         room.retire("This draft was replaced. Reload to keep writing.");
         this.rooms.delete(notice.documentId);
       }
+    } else if (notice.type === "appended") {
+      this.rooms.get(notice.documentId)?.noteAppended(notice.seq);
     } else if (notice.type === "materialized") {
       this.rooms.get(notice.documentId)?.noteCheckpoint({ seq: notice.seq, version: notice.version });
     } else if (notice.type === "access") {
@@ -133,11 +135,11 @@ export class CollabServer {
       socket.destroy();
       return;
     }
-    this.wss.handleUpgrade(request, socket, head, (ws) => void this.accept(ws, request, storyId, url.searchParams.get("generation")));
+    this.wss.handleUpgrade(request, socket, head, (ws) => void this.accept(ws, request, storyId, url.searchParams.get("generation"), url.searchParams.get("draft") ?? "main"));
   }
 
   /** Authenticate and join, holding messages until the room is ready. Problems close the socket with a reason the browser shows. */
-  private async accept(ws: WebSocket, request: IncomingMessage, storyId: number, generation: string | null) {
+  private async accept(ws: WebSocket, request: IncomingMessage, storyId: number, generation: string | null, draft: string) {
     const pending: Uint8Array[] = [];
     let ready: Client | null = null;
     let closed = false;
@@ -167,7 +169,7 @@ export class CollabServer {
       const others = [...this.clients].filter((client) => client.identity.userId === Number(user.id)).length;
       if (others >= COLLAB_LIMITS.connectionsPerUser) return ws.close(CLOSE.overloaded, "This story is open in too many tabs.");
 
-      const row = await activeDocument(await collabDb(this.payload), storyId, "main");
+      const row = await activeDocument(await collabDb(this.payload), storyId, draft);
       if (!row) return ws.close(CLOSE.notFound, "This story isn't being written together.");
       if (generation && generation !== row.generation) return ws.close(CLOSE.staleGeneration, "This draft was replaced. Reload to keep writing.");
       if (row.schemaVersion !== COLLAB_SCHEMA_VERSION) return ws.close(CLOSE.schema, "Byline was updated. Reload to keep writing.");
@@ -216,11 +218,13 @@ export class CollabServer {
     const loading = this.loading.get(row.id);
     if (loading) return loading;
     const promise = (async () => {
-      const { doc, seq } = await loadDoc(this.payload, row);
       const db = await collabDb(this.payload);
+      const stored = await readDocument(db, row.id);
+      if (!stored) throw new Error("The shared draft is gone.");
+      const { doc, seq } = buildDoc(stored.row, stored.updates);
       const room = new Room({
-        row, doc, seq, nodeTypes: this.nodeTypes ?? new Set(),
-        store: storeFor(db, async (storyId) => checkpointStory(await createLocalReq({}, this.payload), storyId)),
+        row: stored.row, doc, seq, nodeTypes: this.nodeTypes ?? new Set(),
+        store: storeFor(db, async (storyId) => checkpointStory(await createLocalReq({}, this.payload), storyId, { key: row.key })),
         onEmpty: (empty) => void this.unload(empty),
         log: (message, detail) => this.log(message, detail)
       });
@@ -255,6 +259,8 @@ export class CollabServer {
       if (!authed || Number(authed.user.id) !== client.identity.userId) return client.ws.close(CLOSE.unauthenticated, "Sign in again to keep writing.");
       const role = await collabRoleFor(authed.req, client.storyId);
       if (!role) return client.ws.close(CLOSE.forbidden, "You no longer have access to this story.");
+      // An editor who became a staff writer keeps writing, without editor-only fields and blocks.
+      client.editor = atLeast(authed.user, "editor");
       // A different role reconnects (this code is retried), joining with the new one.
       if (role !== client.role) client.ws.close(ROLE_CHANGED, "Your access to this story changed.");
     } catch (error) {
@@ -278,10 +284,15 @@ export class CollabServer {
     if (this.stopping) return;
     this.stopping = true;
     for (const timer of this.timers) clearInterval(timer);
-    await new Promise<void>((resolve) => this.http.close(() => resolve()));
+    // Stop taking connections, but don't wait yet: open sockets keep the HTTP server from closing until they end.
+    const closed = new Promise<void>((resolve) => this.http.close(() => resolve()));
     await Promise.allSettled([...this.loading.values()]);
     await Promise.allSettled([...this.rooms.values()].map((room) => room.shutdown()));
-    for (const client of this.clients) client.ws.terminate();
+    // Browsers that got the close message hang up themselves; anything left after a moment is cut off.
+    const deadline = Date.now() + 1000;
+    while (this.wss.clients.size && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+    for (const ws of this.wss.clients) ws.terminate();
+    await closed;
     this.rooms.clear();
     if (this.listener) {
       await this.listener.query(`UNLISTEN ${COLLAB_CHANNEL}`).catch(() => undefined);

@@ -32,7 +32,12 @@ function wanted(mode: ReturnType<typeof collaborationMode>, plan: { collaborativ
 
 export async function collabSession(ctx: ScreenContext, storyId: number): Promise<CollabSession> {
   const role = await collabRoleFor(ctx.req, storyId);
-  if (!role) throw new APIError("You don't have access to this story.", 403);
+  if (!role) {
+    // Everyone may read a published story; its shared rewrite is another matter.
+    const readable = await ctx.req.payload.findByID({ collection: "stories", id: storyId, depth: 0, overrideAccess: false, disableErrors: true, req: ctx.req, select: { headline: true } });
+    if (readable) return { enabled: false, available: false, canToggle: false };
+    throw new APIError("You don't have access to this story.", 403);
+  }
   const mode = collaborationMode();
   const [plan, story] = await Promise.all([planFor(ctx, storyId), storyFor(ctx, storyId)]);
   const available = mode !== "off" && canCollaborate(story);
@@ -61,7 +66,8 @@ export async function setCollaboration(ctx: ScreenContext, storyId: number, enab
     if (!enabled) {
       await checkpointStory(ctx.req, storyId);
       const db = await collabDb(ctx.req.payload, ctx.req);
-      const row = await activeDocument(db, storyId, "main");
+      // The checkpoint above still holds the document's lock, so nothing can be acknowledged between saving and retiring.
+      const row = await activeDocument(db, storyId, "main", { lock: true });
       if (row) await retireDocument(db, row.id, "disabled");
     }
     await ctx.req.payload.update({ collection: "story-plans", id: plan.id, data: { collaborative: enabled } as never, depth: 0, overrideAccess: true, req: ctx.req });

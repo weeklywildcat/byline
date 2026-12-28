@@ -1,6 +1,6 @@
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
-import { ContentAny, ContentBinary, ContentDoc, ContentEmbed, ContentJSON, decodeUpdate, encodeStateVector, Item, type Doc } from "yjs";
+import { ContentAny, ContentBinary, ContentDoc, ContentEmbed, ContentJSON, createDeleteSet, createDeleteSetFromStructStore, createID, createSnapshot, decodeStateVector, decodeUpdate, encodeSnapshot, encodeStateVector, isDeleted, Item, Skip, type Doc } from "yjs";
 import { COLLAB_FIELDS, DOCUMENT_ROOTS, EDITOR_ONLY_FIELDS, FIELDS_ROOT } from "./fields";
 
 /**
@@ -14,7 +14,7 @@ export const MESSAGE_SYNC = 0;
 export const MESSAGE_AWARENESS = 1;
 export const MESSAGE_AUTH = 2;
 export const MESSAGE_QUERY_AWARENESS = 3;
-/** Byline: the server's state vector after a durable write. A client is saved when this covers its own clock. */
+/** Byline: what the server has stored after a durable write (its state vector, plus the deletions in the update just stored). A client is saved when this covers its own changes. */
 export const MESSAGE_PERSISTED = 7;
 /** Byline: the room's facts for this connection (role, generation, checkpoint). */
 export const MESSAGE_SESSION = 8;
@@ -40,11 +40,35 @@ export const CLOSE = {
 
 export type CollabRole = "write" | "suggest" | "view";
 
-export function persistedMessage(doc: Doc): Uint8Array {
+/**
+ * Acknowledge a stored update. A state vector counts insertions only, so a
+ * deletion (which adds none) is acknowledged by the ranges it deleted.
+ */
+export function persistedMessage(doc: Doc, stored?: Uint8Array): Uint8Array {
   const encoder = encoding.createEncoder();
   encoding.writeVarUint(encoder, MESSAGE_PERSISTED);
-  encoding.writeVarUint8Array(encoder, encodeStateVector(doc));
+  const deletions = stored ? decodeUpdate(stored).ds : createDeleteSet();
+  encoding.writeVarUint8Array(encoder, encodeSnapshot(createSnapshot(deletions, decodeStateVector(encodeStateVector(doc)))));
   return encoding.toUint8Array(encoder);
+}
+
+/**
+ * Whether the document already holds everything in an update. A reconnecting
+ * browser answers the sync handshake with every deletion it knows about, so
+ * this is what tells "nothing new" from a change (and a viewer from a writer).
+ */
+export function alreadyHas(doc: Doc, update: Uint8Array): boolean {
+  const { structs, ds } = decodeUpdate(update);
+  const known = decodeStateVector(encodeStateVector(doc));
+  for (const struct of structs) {
+    if (!(struct instanceof Skip) && struct.id.clock + struct.length > (known.get(struct.id.client) ?? 0)) return false;
+  }
+  if (!ds.clients.size) return true;
+  const deleted = createDeleteSetFromStructStore(doc.store);
+  for (const [client, ranges] of ds.clients) {
+    for (const range of ranges) for (let clock = range.clock; clock < range.clock + range.len; clock += 1) if (!isDeleted(deleted, createID(client, clock))) return false;
+  }
+  return true;
 }
 
 export type SessionFacts = { role: CollabRole; generation: string; documentId: number; schema: number; checkpoint: { seq: number; version: number | null } | null };

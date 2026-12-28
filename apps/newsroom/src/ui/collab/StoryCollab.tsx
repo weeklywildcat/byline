@@ -38,7 +38,11 @@ export type StoryCollab = {
   whenSaved: (timeoutMs?: number) => Promise<void>;
   setEnabled: (enabled: boolean) => Promise<void>;
   reload: () => void;
-  editor: EditorCollaboration | null;
+  editor: EditorCollaboration | "pending" | null;
+  /** The article may not be typed in here now: still finding out, still connecting, only viewing, or the session ended. */
+  readOnly: boolean;
+  /** Byline couldn't find out whether this Story is shared, so nothing is editable until it can. */
+  failed: boolean;
   /** Something was written in the shared draft since this page opened (so a published Story has unpublished changes). */
   changed: boolean;
 };
@@ -81,7 +85,7 @@ function createLiveStore() {
   };
 }
 
-export function StoryCollabProvider({ api, storyId, userId, readOnly, children }: { api: string; storyId: number | null; userId: number | null; readOnly: boolean; children: ReactNode }) {
+export function StoryCollabProvider({ api, storyId, userId, readOnly, possible, children }: { api: string; storyId: number | null; userId: number | null; readOnly: boolean; /** Writing together is available in this newsroom. */ possible: boolean; children: ReactNode }) {
   const queries = useQueryClient();
   const key = useMemo(() => ["story-collab", storyId], [storyId]);
   const query = useQuery({
@@ -110,12 +114,15 @@ export function StoryCollabProvider({ api, storyId, userId, readOnly, children }
   // A new generation (a restore, collaboration turned back on) starts clean: the old draft's changes are already in its saved version.
   useEffect(() => { carry.current = null; }, [enabled?.generation]);
 
-  const editor = useMemo<EditorCollaboration | null>(() => {
+  // Until the server has answered, typing could go into a copy the shared draft is about to replace.
+  const failed = possible && query.isError && !session;
+  const pending = (possible && storyId != null && !session) || (enabled !== null && !runtime);
+  const editor = useMemo<EditorCollaboration | "pending" | null>(() => {
+    if (pending) return "pending";
     if (!enabled || !runtime || storyId == null) return null;
     return {
       open(): CollaborationHandle {
-        const { doc, connection, snapshot } = runtime.openShare({ url: enabled.url, storyId, generation: enabled.generation, initialState: carry.current });
-        carry.current = null;
+        const { doc, connection, snapshot } = runtime.openShare({ url: enabled.url, storyId, generation: enabled.generation });
         const live: Live = { doc, connection, synced: false };
         store.set(live);
         let firstCheckpoint: number | null | undefined;
@@ -140,6 +147,10 @@ export function StoryCollabProvider({ api, storyId, userId, readOnly, children }
           color: "#1d4ed8",
           editable: () => !readOnly && live.synced && role() === "write" && modeRef.current === "writing" && connection.status().state !== "closed",
           subscribe: (listener) => store.subscribe(listener),
+          start() {
+            connection.start(carry.current);
+            carry.current = null;
+          },
           close() {
             // Carry what isn't stored yet into the next mount's connection.
             if (connection.status().state !== "saved" && connection.status().state !== "closed") carry.current = snapshot();
@@ -152,7 +163,7 @@ export function StoryCollabProvider({ api, storyId, userId, readOnly, children }
         };
       }
     };
-  }, [enabled, readOnly, runtime, store, storyId]);
+  }, [enabled, pending, readOnly, runtime, store, storyId]);
 
   const version = useSyncExternalStore(store.subscribe, store.version, store.version);
   const live = store.get();
@@ -186,14 +197,18 @@ export function StoryCollabProvider({ api, storyId, userId, readOnly, children }
 
   const setEnabled = useCallback(async (next: boolean) => {
     if (storyId == null) return;
-    if (!next) await whenSaved().catch(() => undefined);
+    // Turning it off saves what the server has. If this browser still holds something it doesn't, stop here rather than drop it.
+    if (!next) await whenSaved();
     const result = await postJson<CollabSession>(api, `/byline/stories/${storyId}/collab`, { enabled: next });
     queries.setQueryData(key, result);
   }, [api, key, queries, storyId, whenSaved]);
 
   const reload = useCallback(() => { void query.refetch(); }, [query]);
 
-  const value = useMemo<StoryCollab>(() => ({ session, doc: live?.synced ? live.doc : null, status, facts, collaborators, mode, setMode, whenSaved, setEnabled, reload, editor, changed }), [changed, collaborators, editor, facts, live, mode, reload, session, setEnabled, setMode, status, whenSaved]);
+  const doc = live?.synced ? live.doc : null;
+  const writing = doc !== null && (facts?.role ?? enabled?.role) === "write" && mode === "writing" && status?.state !== "closed";
+  const blocked = pending || (enabled !== null && !writing);
+  const value = useMemo<StoryCollab>(() => ({ session, doc, status, facts, collaborators, mode, setMode, whenSaved, setEnabled, reload, editor, readOnly: blocked, failed, changed }), [blocked, changed, collaborators, doc, editor, facts, failed, mode, reload, session, setEnabled, setMode, status, whenSaved]);
   return <Context value={value}>{children}</Context>;
 }
 

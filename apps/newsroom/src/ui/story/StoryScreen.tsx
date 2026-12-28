@@ -64,7 +64,7 @@ export const StoryScreen: CollapsibleFieldClientComponent = ({ field, parentPath
   const { config } = useConfig();
   const { user } = useAuth();
   const { id } = useDocumentInfo();
-  const custom = (config.admin?.custom ?? {}) as { newsroomTimeZone?: string };
+  const custom = (config.admin?.custom ?? {}) as { newsroomTimeZone?: string; collaboration?: boolean };
   const shellQueries = useQueryClient();
   // The Story header registers its normal publish action here; Publish & go live uses exactly it.
   const publishRef = useRef<PublishStory | null>(null);
@@ -137,7 +137,7 @@ export const StoryScreen: CollapsibleFieldClientComponent = ({ field, parentPath
           articleInForm
         >
           <LiveCoverageProvider api={context.api} admin={context.admin || "/admin"} storyId={storyId} timeZone={context.timeZone} readOnly={context.readOnly} userId={Number(user?.id ?? 0)} publishRef={publishRef}>
-            <StoryCollabProvider api={context.api} storyId={storyId} userId={Number(user?.id ?? 0) || null} readOnly={context.readOnly}>
+            <StoryCollabProvider api={context.api} storyId={storyId} userId={Number(user?.id ?? 0) || null} readOnly={context.readOnly} possible={custom.collaboration === true}>
               <StoryFrame context={context} location={location} go={go} storyId={storyId}>{article}</StoryFrame>
             </StoryCollabProvider>
           </LiveCoverageProvider>

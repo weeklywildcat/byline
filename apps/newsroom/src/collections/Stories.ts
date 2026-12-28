@@ -25,6 +25,7 @@ import {
 import { legacyIdField, slugField } from "../fields/slug";
 import { storyLivePreview } from "../preview/config";
 import { staleApprovalsAfterStoryChange } from "../newsroom/review";
+import { collabDb, deleteStoryDocuments } from "../collab/db";
 import { fenceCollaborativeStory, guardCollaborativeContent, retireAfterRestore } from "../collab/guard";
 
 /**
@@ -213,6 +214,7 @@ export const Stories: CollectionConfig = {
     beforeDelete: [async ({ id, req }) => {
       // A hard delete removes private dependents; the ordinary trash update keeps them.
       const where = { story: { equals: id } };
+      await deleteStoryDocuments(await collabDb(req.payload, req), Number(id));
       await req.payload.db.deleteMany({ collection: "story-notes", where, req });
       await req.payload.db.deleteMany({ collection: "story-activity", where, req });
       await req.payload.db.deleteMany({ collection: "notifications", where, req });

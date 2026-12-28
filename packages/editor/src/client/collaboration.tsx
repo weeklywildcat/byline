@@ -43,8 +43,9 @@ export function CollaborationPlugin() {
     let cleanup: (() => void) | null = null;
     let cancelled = false;
     const wasEditable = editor.isEditable();
-    // Not typed into until the shared document is bound and synced.
+    // Not typed into until the shared document is bound and synced (or the host says there isn't one).
     editor.setEditable(false);
+    if (collaboration === "pending") return () => { if (editor.isEditable() !== wasEditable) editor.setEditable(wasEditable); };
     void Promise.all([import("../collab/binding"), import("@lexical/yjs")]).then(([binding, yjs]) => {
       if (cancelled) return;
       cleanup = bindShared(editor, collaboration, binding.bindEditor, yjs, wasEditable);
@@ -99,6 +100,7 @@ function bindShared(editor: LexicalEditor, collaboration: EditorCollaboration, b
     editor.registerCommand(BLUR_COMMAND, () => { setLocalStateFocus(handle.provider, handle.name, handle.color, false, awarenessData()); return false; }, COMMAND_PRIORITY_EDITOR)
   ];
 
+  handle.start();
   return () => {
     for (const remove of removeCommands) remove();
     handle.provider.awareness.off("update", onAwareness);

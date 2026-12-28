@@ -18,6 +18,12 @@ import { useStoryCollab, type Collaborator, type EditingMode } from "./StoryColl
  */
 export function CollabSaveStatus() {
   const collab = useStoryCollab();
+  if (collab?.failed) return (
+    <span className="flex items-center gap-1.5 text-xs text-destructive max-sm:order-last max-sm:w-full max-sm:justify-end" role="status" data-collab-status="failed">
+      Byline couldn’t open this draft for writing.
+      <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={collab.reload}>Try again</Button>
+    </span>
+  );
   if (!collab?.session?.enabled) return null;
   const status = collab.status;
   const role = collab.facts?.role ?? collab.session.role;

@@ -1,6 +1,6 @@
 import * as decoding from "lib0/decoding";
 import { WebsocketProvider } from "y-websocket";
-import { applyUpdate, decodeStateVector, parseUpdateMeta, type Doc } from "yjs";
+import { applyUpdate, decodeSnapshot, decodeUpdate, parseUpdateMeta, type Doc } from "yjs";
 import { MESSAGE_PERSISTED, MESSAGE_SESSION, type SessionFacts } from "./protocol";
 
 /**
@@ -31,6 +31,12 @@ export type StoryConnection = {
   onSession(listener: (facts: SessionFacts) => void): () => void;
   /** Resolves once everything written so far is stored (or rejects when the session closes). */
   whenSaved(): Promise<void>;
+  /**
+   * Connect, once the editor is bound to the document. `carry` is what an
+   * earlier connection in this tab hadn't stored (it survives an editor
+   * remount); it has to arrive after binding, or the editor never sees it.
+   */
+  start(carry?: Uint8Array | null): void;
   destroy(): void;
 };
 
@@ -40,9 +46,9 @@ export type ConnectOptions = {
   storyId: number;
   generation: string;
   doc: Doc;
+  /** `main` (the working draft) or `alt:<id>` (an alternative draft). */
+  draft?: string;
   WebSocketPolyfill?: typeof WebSocket;
-  /** State carried over from this tab's previous connection (unsaved changes survive an editor remount). */
-  initialState?: Uint8Array | null;
 };
 
 function socketBase(url: string): string {
@@ -62,17 +68,37 @@ function track(pending: Map<number, number>, update: Uint8Array) {
   for (const [client, clock] of parseUpdateMeta(update).to) pending.set(client, Math.max(pending.get(client) ?? 0, clock));
 }
 
+type Ranges = Map<number, Array<[start: number, end: number]>>;
+
+/** Deletions in an update, which its clocks say nothing about. */
+function trackDeletions(pending: Ranges, update: Uint8Array) {
+  for (const [client, ranges] of decodeUpdate(update).ds.clients) {
+    pending.set(client, [...(pending.get(client) ?? []), ...ranges.map((range): [number, number] => [range.clock, range.clock + range.len])]);
+  }
+}
+
+/** Remove acknowledged deletions from the ones still waiting. */
+function settleDeletions(pending: Ranges, client: number, start: number, end: number) {
+  const left = (pending.get(client) ?? []).flatMap(([from, to]): Array<[number, number]> => {
+    if (end <= from || start >= to) return [[from, to]];
+    return [...(from < start ? [[from, start] as [number, number]] : []), ...(to > end ? [[end, to] as [number, number]] : [])];
+  });
+  if (left.length) pending.set(client, left);
+  else pending.delete(client);
+}
+
 export function connectStory(options: ConnectOptions): StoryConnection {
   const { doc } = options;
   const provider = new WebsocketProvider(socketBase(options.url), String(options.storyId), doc, {
     connect: false,
     disableBc: true,
-    params: { generation: options.generation },
+    params: { generation: options.generation, draft: options.draft ?? "main" },
     ...(options.WebSocketPolyfill ? { WebSocketPolyfill: options.WebSocketPolyfill } : {}),
     maxBackoffTime: 10_000
   });
   const stored = new Map<number, number>();
   const pending = new Map<number, number>();
+  const pendingDeletions: Ranges = new Map();
   let facts: SessionFacts | null = null;
   let closed: Extract<CollabStatus, { state: "closed" }> | null = null;
   let last: CollabStatus = { state: "connecting" };
@@ -84,7 +110,7 @@ export function connectStory(options: ConnectOptions): StoryConnection {
     if (closed) return closed;
     if (!provider.wsconnected) return { state: provider.wsconnecting || !provider.synced ? (last.state === "offline" ? "offline" : "connecting") : "offline" };
     if (!provider.synced) return { state: "connecting" };
-    return { state: covers(stored, pending) ? "saved" : "saving" };
+    return { state: covers(stored, pending) && !pendingDeletions.size ? "saved" : "saving" };
   };
   const update = () => {
     const next = compute();
@@ -98,7 +124,9 @@ export function connectStory(options: ConnectOptions): StoryConnection {
   };
 
   provider.messageHandlers[MESSAGE_PERSISTED] = (_encoder, decoder) => {
-    for (const [client, clock] of decodeStateVector(decoding.readVarUint8Array(decoder))) stored.set(client, Math.max(stored.get(client) ?? 0, clock));
+    const { sv, ds } = decodeSnapshot(decoding.readVarUint8Array(decoder));
+    for (const [client, clock] of sv) stored.set(client, Math.max(stored.get(client) ?? 0, clock));
+    for (const [client, ranges] of ds.clients) for (const range of ranges) settleDeletions(pendingDeletions, client, range.clock, range.clock + range.len);
     update();
   };
   provider.messageHandlers[MESSAGE_SESSION] = (_encoder, decoder) => {
@@ -118,16 +146,16 @@ export function connectStory(options: ConnectOptions): StoryConnection {
   doc.on("update", (change: Uint8Array, origin: unknown) => {
     if (origin === provider) return;
     track(pending, change);
+    trackDeletions(pendingDeletions, change);
     update();
   });
 
-  // Applied as if it came from the server, so it isn't re-sent as a new change; the sync handshake sends whatever the server lacks.
-  if (options.initialState) {
-    applyUpdate(doc, options.initialState, provider);
-    track(pending, options.initialState);
-  }
-  provider.connect();
   return {
+    start(carry) {
+      // The sync handshake sends whatever part of it the server lacks.
+      if (carry) applyUpdate(doc, carry, "carry");
+      provider.connect();
+    },
     provider,
     status: () => last,
     session: () => facts,
