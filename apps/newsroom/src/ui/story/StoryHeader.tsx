@@ -393,7 +393,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
             <ContextMenuContent className="w-56" side="bottom" align="start">
               <ContextMenuGroup>
                 <ContextMenuLabel>{PHASE_LABELS[phase]}</ContextMenuLabel>
-                {primary ? <ContextMenuItem disabled={busy} onClick={primary.run} data-stage-menu-primary=""><ArrowRight aria-hidden="true" />{primary.label}</ContextMenuItem> : null}
+                {primary ? <ContextMenuItem disabled={busy || elsewhere} onClick={primary.run} data-stage-menu-primary=""><ArrowRight aria-hidden="true" />{primary.label}</ContextMenuItem> : null}
               </ContextMenuGroup>
               {sidelineActions.length ? <>
                 {primary ? <ContextMenuSeparator /> : null}
