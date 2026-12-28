@@ -6,7 +6,7 @@ import { Badge } from "@byline/newsroom-ui/ui/badge";
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@byline/newsroom-ui/ui/dialog";
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuLabel, ContextMenuRadioGroup, ContextMenuRadioItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger, ContextMenuTrigger } from "@byline/newsroom-ui/ui/context-menu";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@byline/newsroom-ui/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@byline/newsroom-ui/ui/dropdown-menu";
 import { FieldGroup } from "@byline/newsroom-ui/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@byline/newsroom-ui/ui/select";
 import { Separator } from "@byline/newsroom-ui/ui/separator";
@@ -21,7 +21,7 @@ import { PlanningProperties } from "@byline/newsroom-screens/workspace/DetailsSe
 import { useOptionalWorkspace } from "@byline/newsroom-screens/workspace/StoryWorkspace";
 import { useDocumentInfo, useForm, useFormBackgroundProcessing, useFormModified, useFormProcessing } from "@payloadcms/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ChartColumn, Check, ChevronLeft, Ellipsis, History, List, Minimize2, SlidersHorizontal, Smartphone } from "lucide-react";
+import { ArrowRight, ChartColumn, Check, ChevronDown, ChevronLeft, Ellipsis, History, List, Minimize2, SlidersHorizontal, Smartphone } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { editorialReadiness } from "../../domain/story-readiness";
@@ -153,6 +153,8 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   const isEditor = context.role === "editor" || context.role === "administrator";
   const storyEditor = isEditor || planned?.editor?.id === userId;
   const manages = workspace?.caps.role === "manager";
+  // Open flow (docs/story-lifecycle.md#flow): the people on the Story set its stage themselves, from the stage badge.
+  const openFlow = reviewState?.flow === "open";
   const writers = planned?.authors ?? [];
   const run = reviewState?.run ?? null;
   const changesRequested = run?.status === "changes-requested";
@@ -248,7 +250,8 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
         const found = problemsOf(error);
         if (found.length) setProblems(found);
         else toast.error((error as Error).message);
-      }
+      },
+      onSettled: refresh
     });
   }
 
@@ -267,13 +270,15 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   let primary: { label: string; run: () => void } | null = null;
   if (!context.readOnly && id != null && !hasPublishedDoc) {
     const canSubmit = Boolean(reviewState?.viewer.canSubmit);
-    if (phase === "pitch" && storyEditor) primary = { label: "Accept pitch", run: () => move("accept-pitch", "Pitch accepted. It's in Reporting.") };
+    if (openFlow && canSubmit && (phase === "pitch" || phase === "reporting" || phase === "drafting" || (phase === "ready" && stale))) primary = { label: reviewState!.viewer.submitLabel, run: () => void submitForReview() };
+    else if (openFlow && phase !== "review") primary = null;
+    else if (phase === "pitch" && storyEditor) primary = { label: "Accept pitch", run: () => move("accept-pitch", "Pitch accepted. It's in Reporting.") };
     else if (phase === "reporting" && manages) primary = { label: "Start drafting", run: () => move("start-drafting", "Moved to Drafting.") };
     else if ((phase === "drafting" || (phase === "ready" && stale)) && canSubmit) primary = { label: reviewState!.viewer.submitLabel, run: () => void submitForReview() };
     else if (phase === "review" && reviewState?.viewer.canReview) primary = { label: "Review submitted version", run: () => onOpen("review") };
   }
   // Hold and Drop (or Resume): shared by the overflow menu and the right-click menu on the stage.
-  const sidelineActions: Array<{ key: string; label: string; run: () => void; destructive?: boolean }> = storyEditor && !context.readOnly && !hasPublishedDoc
+  const sidelineActions: Array<{ key: string; label: string; run: () => void; destructive?: boolean }> = (storyEditor || (openFlow && manages)) && !context.readOnly && !hasPublishedDoc
     ? sidelined
       ? [{ key: "resume", label: "Resume story", run: () => move("resume", "Story resumed.") }]
       : [
@@ -290,7 +295,8 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
     try {
       await postStage(context, next);
       // Undo is its own request: it must not read this render's "busy" or stage.
-      toast.success(`Moved to ${PHASE_LABELS[next]}. Any open review was closed.`, undoTo ? {
+      const closed = openFlow ? (storedPhase === "review" ? " Its review was closed." : "") : " Any open review was closed.";
+      toast.success(`Moved to ${PHASE_LABELS[next]}.${closed}`, undoTo ? {
         action: {
           label: "Undo",
           onClick: () => void postStage(context, undoTo).then(() => { refresh(); void review.refetch(); }, (error: Error) => toast.error(error.message))
@@ -305,13 +311,20 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
     }
   }
   const canMove = Boolean(primary) || sidelineActions.length > 0 || canJump;
+  const canSetStage = openFlow && manages && !context.readOnly && id != null && !hasPublishedDoc;
+  function setStage(next: EffectivePhase) {
+    if (next === storedPhase) return;
+    if (next === "review") void submitForReview();
+    // Going back into Review is asking for a new review, so leaving it offers no Undo.
+    else void jumpTo(next, storedPhase === "review" || sidelined ? undefined : storedPhase);
+  }
   const showPublish = canEditPublication && (phase === "ready" || hasPublishedDoc || liveDraft);
-  const statusLine = liveDraft ? "Live story · review optional" : changesRequested ? "Changes requested" : waitingFor ? `Waiting for ${waitingFor}` : stale && phase === "ready" ? "Changed since approval" : phase === "pitch" && !storyEditor ? "Waiting for an editor" : null;
-  const phaseContent = <>
-    <PhaseBadge phase={phase} />
+  const statusLine = liveDraft ? "Live story · review optional" : changesRequested ? "Changes requested" : waitingFor ? `Waiting for ${waitingFor}` : stale && phase === "ready" ? "Changed since approval" : phase === "pitch" && !storyEditor && !openFlow && reviewState ? "Waiting for an editor" : null;
+  const stageNotes = <>
     {statusLine && !run ? <span className="text-sm text-muted-foreground" data-story-status="">{statusLine}</span> : null}
     {liveCoverage?.desk?.mode === "live" && liveCoverage.desk.status !== "off" ? <LiveBadge desk={liveCoverage.desk} timeZone={context.timeZone} /> : null}
   </>;
+  const phaseContent = <><PhaseBadge phase={phase} />{stageNotes}</>;
 
   const saveStatus = <span className="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:order-last max-sm:w-full max-sm:justify-end" role="status" aria-live="polite">
     {saving ? <Spinner className="size-3" /> : saveLabel === "Saved" ? <Check className="size-3" aria-hidden="true" /> : null}
@@ -330,7 +343,31 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-[1_1_18rem] flex-wrap items-center gap-x-4 gap-y-1.5">
           <StorySwitchButton />
-          {canMove ? <ContextMenu>
+          {canSetStage ? <DropdownMenu>
+            <div className="flex items-center gap-2" data-story-phase={phase}>
+              <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="sm" className="-ml-1.5 gap-1 px-1.5" disabled={busy || jumping} aria-label={`Stage: ${PHASE_LABELS[phase]}. Change stage`} data-stage-menu="" />}>
+                <PhaseBadge phase={phase} />
+                {busy || jumping ? <Spinner className="size-3.5" /> : <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />}
+              </DropdownMenuTrigger>
+              {stageNotes}
+            </div>
+            <DropdownMenuContent align="start" className="w-56">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Stage</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={storedPhase} onValueChange={(next) => setStage(next as EffectivePhase)}>
+                  {LIFECYCLE_PHASES.filter((value) => value !== "ready" || isEditor || storedPhase === "ready").map((value) => (
+                    <DropdownMenuRadioItem key={value} value={value} closeOnClick disabled={value === "review" && storedPhase !== "review" && !reviewState?.viewer.canSubmit}>{value === "review" ? "Needs review" : PHASE_LABELS[value]}</DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+              {sidelineActions.length ? <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  {sidelineActions.map((action) => <DropdownMenuItem key={action.key} variant={action.destructive ? "destructive" : undefined} onClick={action.run}>{action.label}</DropdownMenuItem>)}
+                </DropdownMenuGroup>
+              </> : null}
+            </DropdownMenuContent>
+          </DropdownMenu> : canMove ? <ContextMenu>
             <ContextMenuTrigger render={<div className="flex items-center gap-2" data-story-phase={phase} title="Right-click or press and hold to move this story" />}>{phaseContent}</ContextMenuTrigger>
             <ContextMenuContent className="w-56" side="bottom" align="start">
               <ContextMenuGroup>
@@ -459,7 +496,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
               </dl>
               {/* Editors set these here: the Plan tab that used to hold them is gone. */}
               {planning ? <PlanningProperties /> : null}
-              {isEditor && !context.readOnly && id != null && !hasPublishedDoc ? <StageOverride context={context} phase={storedPhase} onChanged={() => { refresh(); void review.refetch(); }} /> : null}
+              {isEditor && !openFlow && !context.readOnly && id != null && !hasPublishedDoc ? <StageOverride context={context} phase={storedPhase} onChanged={() => { refresh(); void review.refetch(); }} /> : null}
             </section>
 
             <Separator />
