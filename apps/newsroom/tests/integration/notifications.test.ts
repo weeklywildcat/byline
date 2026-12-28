@@ -5,6 +5,7 @@ import {
   deliverNotification,
   deliverPush,
   inbox,
+  notify,
   dueItemsFor,
   scheduleAppointmentReminder,
   scheduleProductionDueReminder,
@@ -345,7 +346,7 @@ describe("future reminders", () => {
     expect(await sendReminder(req, { reminderTarget: "task", recordId: task.id, expectedAt: due }, dayBefore)).toBe(0);
     const [deadline] = await received("bob", "dueDigest");
     expect(deadline).toMatchObject({ detail: "Verify final figures" });
-    expect((deadline.data as { reminder?: unknown }).reminder).toEqual({ type: "deadline", target: "task", when: "tomorrow" });
+    expect((deadline.data as { reminder?: unknown }).reminder).toEqual({ type: "deadline", target: "task", when: "tomorrow", due });
     expect((await call("get", "/byline/notifications", "bob")).body.items[0].text).toBe("“Verify final figures” is due tomorrow");
 
     await payload.update({ collection: "tasks", id: task.id, data: { due: "2026-11-13T20:00:00.000Z" }, ...editor });
@@ -433,6 +434,7 @@ describe("deleting an account", () => {
 });
 
 describe("push", () => {
+  const noon = new Date("2026-11-10T17:00:00Z");
   const endpoint = (name: string) => `https://web.push.apple.com/${name}`;
   const subscribe = (key: string, name: string) => call("post", "/byline/push/subscribe", key, { data: { label: "Phone", subscription: { endpoint: endpoint(name), keys: { p256dh: "BKey_1", auth: "auth-1" } } } });
   const devices = async (key: string) => (await call("get", "/byline/push", key)).body.devices as Array<{ id: number; endpoint: string }>;
@@ -475,15 +477,15 @@ describe("push", () => {
       if (device.endpoint === endpoint("two")) throw Object.assign(new Error("gone"), { statusCode: 410 });
       sent.push(device.endpoint);
     };
-    expect(await deliverPush(payload, row.id, { transport })).toBe("sent");
+    expect(await deliverPush(payload, row.id, { transport, now: noon })).toBe("sent");
     expect(sent).toEqual([endpoint("one")]);
     expect((await devices("alice")).map((device) => device.endpoint)).toEqual([endpoint("one")]);
-    expect(await deliverPush(payload, row.id, { transport })).toBe("skipped");
+    expect(await deliverPush(payload, row.id, { transport, now: noon })).toBe("skipped");
 
     await task("Read it first", "alice");
     const unread = (await received("alice", "taskAssignments")).at(-1)!;
     await call("post", "/byline/notifications/read", "alice", { data: { ids: [unread.id] } });
-    expect(await deliverPush(payload, unread.id, { transport })).toBe("skipped");
+    expect(await deliverPush(payload, unread.id, { transport, now: noon })).toBe("skipped");
     expect(sent).toHaveLength(1);
   });
 
@@ -501,6 +503,62 @@ describe("push", () => {
       vi.useRealTimers();
       await savePreferences("alice", defaultNotificationPreferences());
     }
+  });
+
+  it("holds a late job until morning and says the day it is sent", async () => {
+    await clear();
+    await subscribe("alice", "late");
+    const due = "2026-11-10T22:00:00.000Z";
+    const work = await task("File the recap", "alice", { due });
+    await clear();
+    await sendReminder(await reqAs("editor"), { reminderTarget: "task", recordId: Number(work.id), expectedAt: due }, new Date("2026-11-10T01:00:00Z"));
+    const [row] = await received("alice", "dueDigest");
+    const bodies: string[] = [];
+    const transport = async (_device: unknown, message: { body: string }) => { bodies.push(message.body); };
+    const before = (await jobs()).length;
+    expect(await deliverPush(payload, row.id, { transport, now: new Date("2026-11-10T03:00:00Z") })).toBe("deferred");
+    expect((await jobs()).length).toBe(before + 1);
+    expect(bodies).toHaveLength(0);
+    expect(await deliverPush(payload, row.id, { transport, now: noon })).toBe("sent");
+    expect(bodies[0]).toMatch(/today/i);
+    expect(bodies[0]).not.toMatch(/tomorrow/i);
+  });
+
+  it("still saves when working out who to tell fails", async () => {
+    const lost = async () => { throw new Error("lookup failed"); };
+    await expect(notify(await reqAs("editor"), { kind: "liveDesk", recipients: lost, story: story.budget })).resolves.toBe(0);
+  });
+
+  it("keeps a rewrite, a routing failure and old open work waiting", async () => {
+    await clear();
+    const view = async (key: string) => inbox(screenContext(await reqAs(key), "America/New_York"), { limit: 1 });
+    const old = await task("Older than the news", "bob");
+    const writer = accounts.bob.id;
+    const news = async (count: number) => {
+      for (let i = 0; i < count; i += 1) await payload.create({ collection: "notifications", data: { recipient: writer, kind: "reviewComplete", inbox: true, emailState: "none" }, overrideAccess: true });
+    };
+    await news(201);
+    expect((await view("bob")).waiting.map((item) => item.acknowledge)).toContain(`task-${old.id}`);
+
+    // Open work also outlives the retention window; finished work does not.
+    const later = new Date(Date.now() + 200 * 86_400_000);
+    await sendDueDigests(await reqAs("editor"), later, "America/New_York");
+    expect((await received("bob", "taskAssignments"))).toHaveLength(1);
+    await payload.update({ collection: "tasks", id: old.id, data: { state: "completed" }, ...(await as("bob")) });
+    await sendDueDigests(await reqAs("editor"), later, "America/New_York");
+    expect((await received("bob", "taskAssignments"))).toHaveLength(0);
+
+    // story.budget is already published by the test above: a new request on it is still open.
+    await clear();
+    await notify(await reqAs("editor"), { kind: "storyReturned", recipients: [writer], story: story.budget });
+    expect((await view("bob")).waiting.map((item) => item.kind)).toEqual(["storyReturned"]);
+  });
+
+  it("tells two destinations on one story apart", async () => {
+    await clear();
+    const writer = accounts.bob.id;
+    for (const distribution of [901, 902]) await notify(await reqAs("editor"), { kind: "distributionFailures", recipients: [writer], story: story.budget, data: { distribution } });
+    expect((await inbox(screenContext(await reqAs("bob"), "America/New_York"))).items).toHaveLength(2);
   });
 
   it("tells whoever can unblock work, and the writers when their story goes live", async () => {

@@ -194,10 +194,13 @@ export async function createLiveUpdate(ctx: ScreenContext, storyId: number, inpu
 
 /** A draft at the desk tells the Story's editor, or every editor when nobody else is. */
 async function notifyLiveDesk(ctx: ScreenContext, storyId: number, liveUpdateId: number) {
-  const plan = (await ctx.req.payload.find({ collection: "story-plans", where: { story: { equals: storyId } }, limit: 1, depth: 0, select: { editor: true }, overrideAccess: true, req: ctx.req })).docs[0];
-  const editor = relationId(plan?.editor);
+  const recipients = async () => {
+    const plan = (await ctx.req.payload.find({ collection: "story-plans", where: { story: { equals: storyId } }, limit: 1, depth: 0, select: { editor: true }, overrideAccess: true, req: ctx.req })).docs[0];
+    const editor = relationId(plan?.editor);
+    return editor !== null && !sameId(editor, ctx.user.id) ? [editor] : editorRecipients(ctx.req);
+  };
   await notify(ctx.req, {
-    kind: "liveDesk", recipients: editor !== null && !sameId(editor, ctx.user.id) ? [editor] : await editorRecipients(ctx.req),
+    kind: "liveDesk", recipients,
     story: storyId, data: { tab: "live", liveUpdateId }, dedupe: `live-desk:${liveUpdateId}`
   });
 }

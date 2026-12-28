@@ -29,7 +29,10 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
 
 export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
-   DROP TABLE "push_subscriptions" CASCADE;
+   DELETE FROM "notifications" WHERE "kind" IN ('liveDesk', 'assignmentBlocked', 'storyPublished');
+  DELETE FROM "payload_jobs" WHERE "task_slug" = 'deliver-push';
+  DELETE FROM "payload_jobs_log" WHERE "task_slug" = 'deliver-push';
+  DROP TABLE "push_subscriptions" CASCADE;
   ALTER TABLE "notifications" ALTER COLUMN "kind" SET DATA TYPE text;
   DROP TYPE "public"."enum_notifications_kind";
   CREATE TYPE "public"."enum_notifications_kind" AS ENUM('storyAssignments', 'readyForReview', 'storyReturned', 'mediaAssignments', 'highPriorityTasks', 'appointments', 'publishingFailures', 'dueDigest', 'transcriptReady', 'distributionAssignments', 'distributionApproval', 'distributionFailures', 'frontPageFailures', 'reviewComplete', 'reviewRouting', 'taskAssignments');

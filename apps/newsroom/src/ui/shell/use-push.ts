@@ -12,6 +12,9 @@ export type PushState = {
   endpoint: string | null;
   blocked: boolean;
   busy: boolean;
+  /** The check with the newsroom didn't get through. */
+  failed: boolean;
+  retry: () => void;
   enable: () => Promise<void>;
   disable: () => Promise<void>;
   test: () => Promise<void>;
@@ -25,9 +28,12 @@ export function usePush(api: string, accountId: number | string | null): PushSta
   const [endpoint, setEndpoint] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (accountId === null) return;
+    setFailed(false);
     setSupport(pushSupport());
     setBlocked("Notification" in window && Notification.permission === "denied");
     void (async () => {
@@ -38,8 +44,8 @@ export function usePush(api: string, accountId: number | string | null): PushSta
         await disablePush(api);
         setEndpoint(null);
       } else setEndpoint(subscription?.endpoint ?? null);
-    })().catch(() => undefined);
-  }, [api, accountId]);
+    })().catch(() => setFailed(true));
+  }, [api, accountId, attempt]);
 
   const run = useCallback(async (action: () => Promise<PushStatus | null | void>) => {
     setBusy(true);
@@ -56,7 +62,8 @@ export function usePush(api: string, accountId: number | string | null): PushSta
   }, []);
 
   return {
-    support, status, endpoint, blocked, busy,
+    support, status, endpoint, blocked, busy, failed,
+    retry: () => setAttempt((current) => current + 1),
     enable: () => run(async () => (status?.publicKey ? enablePush(api, status.publicKey) : null)),
     disable: () => run(() => disablePush(api)),
     test: () => run(async () => { await pushRequest(api, "/test", {}); toast.success("Test sent."); }),

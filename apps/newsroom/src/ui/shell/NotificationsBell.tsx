@@ -45,14 +45,23 @@ export function NotificationsBell() {
   const openRef = useRef(open);
   openRef.current = open;
 
+  const showBadge = useCallback((count: number) => {
+    const badge = navigator as Navigator & { setAppBadge?: (count: number) => Promise<void> };
+    void badge.setAppBadge?.(count).catch(() => undefined);
+  }, []);
+
   const markRead = useCallback(async (ids: number[]) => {
     if (!ids.length) return;
     const read = (item: InboxItem) => (item.ids.some((id) => ids.includes(id)) ? { ...item, readAt: item.readAt ?? new Date().toISOString() } : item);
     setInbox((current) => current && ({ ...current, items: current.items.map(read), waiting: current.waiting.map(read) }));
     try {
-      await fetch(`${api}/byline/notifications/read`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) });
-    } catch { /* the reload below shows what is true */ }
-  }, [api]);
+      const response = await fetch(`${api}/byline/notifications/read`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) });
+      if (!response.ok) return;
+      const { unread: left } = (await response.json()) as { unread: number };
+      setInbox((current) => current && ({ ...current, unread: left }));
+      showBadge(left);
+    } catch { /* the next poll shows what is true */ }
+  }, [api, showBadge]);
 
   const load = useCallback(async () => {
     try {
@@ -61,8 +70,7 @@ export function NotificationsBell() {
       const next = (await response.json()) as InboxResponse;
       setInbox(next);
       setFailed(false);
-      const badge = navigator as Navigator & { setAppBadge?: (count: number) => Promise<void> };
-      void badge.setAppBadge?.(next.unread).catch(() => undefined);
+      showBadge(next.unread);
       const newest = next.waiting.reduce((max, item) => Math.max(max, item.id), 0);
       const fresh = seen.current === null ? undefined : next.waiting.find((item) => item.id > seen.current! && !item.readAt);
       seen.current = Math.max(seen.current ?? 0, newest);
@@ -74,7 +82,7 @@ export function NotificationsBell() {
     } catch {
       setFailed(true);
     }
-  }, [api, limit, markRead, navigate]);
+  }, [api, limit, markRead, navigate, showBadge]);
 
   useEffect(() => {
     if (accountId === null) return;

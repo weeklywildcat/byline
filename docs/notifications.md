@@ -12,7 +12,8 @@ the rules are in `src/domain/notifications.ts`.
 requested changes, an assignment, a live update at the desk, blocked work, a
 failure. Reading a row does not remove it; finishing the work does, whoever
 finishes it. A kind with no record to check (a failed job, being added to a
-byline) leaves once read. Everything else is under Updates. Repeats about one
+byline) leaves once read. Everything else is under Updates. Work that is still
+open is kept past the retention window and listed however old it is. Repeats about one
 thing are one row. Tasks, media work and appointments can be acknowledged from
 the row (**Got it**). The list is a popover on a computer and a drawer on a phone.
 

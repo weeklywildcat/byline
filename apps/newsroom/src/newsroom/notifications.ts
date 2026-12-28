@@ -1,7 +1,7 @@
 import {
   describeNotification, DIGEST_LIMIT, isNotificationKind, NOTIFICATION_PREFERENCES_KEY, notificationEmail, reminderFacts, resolveNotificationPreferences,
   type DigestItem, type NotificationFacts, type NotificationKind, type NotificationPreferences, notificationPath,
-  asksForAction, assignmentKey, isUrgent, notificationAction, notificationKicker, pushMessage, quietUntil
+  ACTION_KINDS, asksForAction, assignmentKey, isUrgent, notificationAction, notificationKicker, notificationSubject, pushMessage, quietUntil
 } from "../domain/notifications";
 import type { Payload, PayloadRequest, TaskConfig, Where } from "payload";
 import { relationId, relationIds, requestUser, type NewsroomUser } from "../access/user";
@@ -59,7 +59,8 @@ export async function preferencesFor(payload: Payload, userIds: readonly Id[], r
 
 export type NotifyInput = {
   kind: NotificationKind;
-  recipients: ReadonlyArray<unknown>;
+  /** A function when finding them takes a query, so that failing is caught here too and never fails the save. */
+  recipients: ReadonlyArray<unknown> | (() => Promise<ReadonlyArray<unknown>>);
   story?: unknown;
   /** A short reference, never copied story text: a task title, "editor"/"byline", a failed job's name. */
   detail?: string;
@@ -80,7 +81,8 @@ export async function notify(req: PayloadRequest, input: NotifyInput): Promise<n
     const context = (req.context ?? {}) as Record<string, unknown>;
     if (context.bylineImport === true || context.bylineSuppressNotifications === true) return 0;
     const actor = input.actor !== undefined ? relationId(input.actor) : (requestUser(req)?.id ?? null);
-    const wanted = [...new Set(input.recipients.map(relationId).filter((id): id is Id => id !== null && String(id) !== String(actor)))];
+    const recipients = typeof input.recipients === "function" ? await input.recipients() : input.recipients;
+    const wanted = [...new Set(recipients.map(relationId).filter((id): id is Id => id !== null && String(id) !== String(actor)))];
     if (!wanted.length) return 0;
     const { payload } = req;
     const [{ docs: users }, preferences, devices] = await Promise.all([
@@ -114,7 +116,7 @@ export async function notify(req: PayloadRequest, input: NotifyInput): Promise<n
       if (email) await jobs.queue({ task: DELIVER_NOTIFICATION_TASK, queue: NOTIFICATION_QUEUE, input: { notificationId: row.id }, req });
       if (push) {
         const waitUntil = chosen.quietHours && !urgent ? quietUntil(new Date(), newsroomTimeZone()) : null;
-        await jobs.queue({ task: DELIVER_PUSH_TASK, queue: NOTIFICATION_QUEUE, input: { notificationId: row.id }, ...(waitUntil ? { waitUntil } : {}), req });
+        await queuePush(payload, row.id, waitUntil, req);
       }
     }
     return created;
@@ -122,6 +124,11 @@ export async function notify(req: PayloadRequest, input: NotifyInput): Promise<n
     req.payload.logger.warn({ err: error, msg: `Could not record a ${input.kind} notification.` });
     return 0;
   }
+}
+
+async function queuePush(payload: Payload, notificationId: Id, waitUntil: Date | null, req?: PayloadRequest) {
+  const jobs = payload.jobs as unknown as { queue: (args: Record<string, unknown>) => Promise<unknown> };
+  await jobs.queue({ task: DELIVER_PUSH_TASK, queue: NOTIFICATION_QUEUE, input: { notificationId }, ...(waitUntil ? { waitUntil } : {}), req });
 }
 
 /** Enabled accounts that are editors or administrators. */
@@ -225,10 +232,10 @@ export const deliverNotificationTask: TaskConfig = {
 
 /**
  * Sends one notification to the recipient's devices and records the outcome.
- * Something already read (in Byline, or while it waited out quiet hours) is
- * not sent.
+ * Something already read (in Byline, or while it waited) is not sent. Quiet
+ * hours are checked again here, because a job can run later than it was queued.
  */
-export async function deliverPush(payload: Payload, id: Id, options: { transport?: PushTransport; req?: PayloadRequest } = {}): Promise<"sent" | "skipped" | "gone"> {
+export async function deliverPush(payload: Payload, id: Id, options: { transport?: PushTransport; req?: PayloadRequest; now?: Date } = {}): Promise<"sent" | "skipped" | "deferred" | "gone"> {
   const found = await payload.find({ collection: "notifications", where: { id: { equals: id } }, limit: 1, ...system(options.req) });
   const row = found.docs[0] as Row | undefined;
   if (!row) return "gone";
@@ -240,12 +247,34 @@ export async function deliverPush(payload: Payload, id: Id, options: { transport
     await setState("skipped");
     return "skipped";
   }
+  const now = options.now ?? new Date();
+  const reminder = reminderFacts(row.data);
+  if (!isUrgent({ kind: row.kind as NotificationKind, reminder })) {
+    const chosen = (await preferencesFor(payload, [user.id], options.req)).get(String(user.id));
+    const until = chosen?.quietHours ? quietUntil(now, newsroomTimeZone()) : null;
+    if (until) {
+      await queuePush(payload, id, until, options.req);
+      return "deferred";
+    }
+  }
+  // "Tomorrow" when it was raised may be "today" by the time it is sent.
+  const due = (row.data as { reminder?: { due?: unknown } } | null | undefined)?.reminder?.due;
+  let when = reminder?.when;
+  if (reminder?.type === "deadline" && typeof due === "string") {
+    const current = due.length > 10 && Date.parse(due) <= now.getTime() ? null : deadlineReminderWhen(due, now);
+    if (!current) {
+      await setState("skipped");
+      return "skipped";
+    }
+    when = current;
+  }
   const [devices, { headlines, names }, unread] = await Promise.all([
     devicesFor(payload, user.id, options.req),
     nameMaps(payload, [row]),
     payload.count({ collection: "notifications", where: { and: [{ recipient: { equals: user.id } }, { inbox: { equals: true } }, { readAt: { exists: false } }] }, ...system(options.req) })
   ]);
-  const facts = factsFor(row, headlines, names);
+  const stored = factsFor(row, headlines, names);
+  const facts = stored.reminder && when ? { ...stored, reminder: { ...stored.reminder, when } } : stored;
   const storyId = relationId(row.story);
   const admin = payload.config.routes.admin;
   const message = pushMessage(facts, { id: Number(row.id), storyId, path: `${admin}${notificationPath(facts.kind, storyId, row.data) ?? ""}`, unread: unread.totalDocs, data: row.data });
@@ -303,10 +332,11 @@ export type InboxResponse = {
   emailConfigured: boolean;
 };
 
-/** How far back "Waiting on you" looks. */
-const WAITING_SCAN = 200;
+/** The newest notifications the inbox reads for Updates; open work is found however old it is. */
+const RECENT_SCAN = 200;
 
-type Progress = { done: boolean; acknowledge: string | null };
+/** `tracked`: there is a record that says whether the work is done, not just whether the row was read. */
+type Progress = { done: boolean; tracked: boolean; acknowledge: string | null };
 type Doc = Record<string, unknown> & { id: Id };
 
 /**
@@ -315,14 +345,13 @@ type Doc = Record<string, unknown> & { id: Id };
  * it reads as the system. A kind with nothing to check (a failed job, being
  * added to a byline) is done once it has been read.
  */
-async function progressFor(ctx: ScreenContext, rows: readonly Row[]): Promise<Map<string, Progress>> {
-  const { payload } = ctx.req;
-  const me = ctx.user.id;
+async function progressFor(req: PayloadRequest, rows: readonly Row[]): Promise<Map<string, Progress>> {
+  const { payload } = req;
   const data = (row: Row) => (row.data && typeof row.data === "object" ? row.data : {}) as Record<string, unknown>;
   const positiveId = (value: unknown) => (Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null);
   const ids = (values: Array<Id | null>) => [...new Set(values.filter((value): value is Id => value !== null))];
   const read = async (collection: "tasks" | "production-assignments" | "appointments" | "distribution-items" | "live-updates" | "story-plans", where: Where, needed: boolean): Promise<Doc[]> =>
-    needed ? ((await payload.find({ collection, where, pagination: false, ...system(ctx.req) })).docs as unknown as Doc[]) : [];
+    needed ? ((await payload.find({ collection, where, pagination: false, ...system(req) })).docs as unknown as Doc[]) : [];
   const byRecord = (source: string) => ids(rows.map((row) => { const key = assignmentKey(row.data); return key?.startsWith(`${source}-`) ? Number(key.slice(source.length + 1)) : null; }));
   const taskIds = byRecord("task"), productionIds = byRecord("production"), appointmentIds = byRecord("appointment");
   const distributionIds = ids(rows.map((row) => positiveId(data(row).distribution)));
@@ -335,22 +364,28 @@ async function progressFor(ctx: ScreenContext, rows: readonly Row[]): Promise<Ma
     read("distribution-items", { id: { in: distributionIds } }, distributionIds.length > 0),
     read("live-updates", { id: { in: liveIds } }, liveIds.length > 0),
     read("story-plans", { story: { in: storyIds } }, storyIds.length > 0),
-    storyIds.length ? payload.find({ collection: "stories", where: { and: [{ id: { in: storyIds } }, { _status: { equals: "published" } }] }, draft: false, pagination: false, select: {}, ...system(ctx.req) }) : { docs: [] },
-    storyIds.length ? payload.find({ collection: "review-runs", where: { and: [{ story: { in: storyIds } }, { status: { equals: "active" } }] }, pagination: false, ...system(ctx.req) }) : { docs: [] }
+    storyIds.length ? payload.find({ collection: "stories", where: { and: [{ id: { in: storyIds } }, { _status: { equals: "published" } }] }, draft: false, pagination: false, select: { updatedAt: true }, ...system(req) }) : { docs: [] },
+    storyIds.length ? payload.find({ collection: "review-runs", where: { and: [{ story: { in: storyIds } }, { status: { in: ["active", "routing-failed"] } }] }, pagination: false, ...system(req) }) : { docs: [] }
   ]);
   const index = (docs: readonly Doc[]) => new Map(docs.map((doc) => [String(doc.id), doc]));
   const records = { task: index(tasks), production: index(production), appointment: index(appointments), distribution: index(distribution), live: index(live) };
   const planByStory = new Map(plans.map((plan) => [String(relationId(plan.story)), plan]));
-  const liveStories = new Set((published.docs as Array<{ id: Id }>).map((story) => String(story.id)));
-  const reviewers = new Map((runs.docs as unknown as Array<{ story?: unknown; steps?: unknown }>).map((run) => [String(relationId(run.story)), reviewerIds(Array.isArray(run.steps) ? (run.steps as never) : [])]));
+  const publishedAt = new Map((published.docs as Array<{ id: Id; updatedAt?: string }>).map((story) => [String(story.id), Date.parse(String(story.updatedAt))]));
+  const openRuns = runs.docs as unknown as Array<{ story?: unknown; status?: string; steps?: unknown }>;
+  const reviewers = new Map(openRuns.filter((run) => run.status === "active").map((run) => [String(relationId(run.story)), reviewerIds(Array.isArray(run.steps) ? (run.steps as never) : [])]));
+  const unrouted = new Set(openRuns.filter((run) => run.status === "routing-failed").map((run) => String(relationId(run.story))));
 
   const result = new Map<string, Progress>();
   for (const row of rows) {
     const kind = row.kind as NotificationKind;
+    const me = relationId(row.recipient);
     const story = String(relationId(row.story));
+    // A story that was already public when the work was asked for (a rewrite) is not finished by that.
+    const publishedSince = (publishedAt.get(story) ?? 0) > Date.parse(String(row.createdAt));
     const workflow = planByStory.get(story)?.workflow;
     const key = assignmentKey(row.data);
     let done = Boolean(row.readAt);
+    let tracked = true;
     let acknowledge: string | null = null;
     if (key && kind !== "assignmentBlocked") {
       const [source, id] = key.split("-") as ["task" | "production" | "appointment", string];
@@ -367,9 +402,9 @@ async function progressFor(ctx: ScreenContext, rows: readonly Row[]): Promise<Ma
       const waitingOn = reviewers.get(story);
       done = workflow !== "editing" || (waitingOn !== undefined && !waitingOn.some((user) => String(user) === String(me)));
     } else if (kind === "storyReturned" && planByStory.has(story)) {
-      done = workflow === "editing" || workflow === "ready" || liveStories.has(story);
+      done = workflow === "editing" || workflow === "ready" || publishedSince;
     } else if (kind === "reviewRouting" && planByStory.has(story)) {
-      done = workflow !== "editing" || reviewers.has(story);
+      done = !unrouted.has(story) || workflow === "ready" || publishedSince;
     } else if (kind === "distributionApproval" && data(row).distribution) {
       const item = records.distribution.get(String(data(row).distribution));
       done = !item || item.state !== "ready" || Boolean(item.approvedAt);
@@ -378,10 +413,11 @@ async function progressFor(ctx: ScreenContext, rows: readonly Row[]): Promise<Ma
       done = !item || ["posted", "skipped"].includes(String(item.state)) || String(relationId(item.owner)) !== String(me);
     } else if (kind === "distributionFailures" && data(row).distribution) {
       done = records.distribution.get(String(data(row).distribution))?.state !== "failed";
-    } else if (kind === "storyAssignments") {
-      done = done || liveStories.has(story);
+    } else {
+      tracked = false;
+      if (kind === "storyAssignments") done = done || publishedSince;
     }
-    result.set(String(row.id), { done, acknowledge });
+    result.set(String(row.id), { done, tracked, acknowledge });
   }
   return result;
 }
@@ -408,13 +444,16 @@ export async function inbox(ctx: ScreenContext, options: { unreadOnly?: boolean;
   const limit = Math.min(Math.max(Math.trunc(options.limit ?? 20), 1), 100);
   const mine: Where[] = [{ recipient: { equals: ctx.user.id } }, { inbox: { equals: true } }];
   const unreadOnly: Where[] = options.unreadOnly ? [{ readAt: { exists: false } }] : [];
-  const [page, unread] = await Promise.all([
-    payload.find({ collection: "notifications", where: { and: [...mine, ...unreadOnly] }, sort: "-createdAt", limit: WAITING_SCAN, depth: 0, req: ctx.req, overrideAccess: false }),
+  const [page, asked, unread] = await Promise.all([
+    payload.find({ collection: "notifications", where: { and: [...mine, ...unreadOnly] }, sort: "-createdAt", limit: RECENT_SCAN, depth: 0, req: ctx.req, overrideAccess: false }),
+    // Everything that asked for something, so newer news never pushes open work out of sight.
+    payload.find({ collection: "notifications", where: { and: [...mine, ...unreadOnly, { kind: { in: [...ACTION_KINDS] } }] }, pagination: false, depth: 0, req: ctx.req, overrideAccess: false }),
     payload.count({ collection: "notifications", where: { and: [...mine, { readAt: { exists: false } }] }, req: ctx.req, overrideAccess: false })
   ]);
-  const rows = (page.docs as Row[]).filter((row) => isNotificationKind(row.kind));
+  const found = new Map([...(page.docs as Row[]), ...(asked.docs as Row[])].map((row) => [String(row.id), row]));
+  const rows = [...found.values()].filter((row) => isNotificationKind(row.kind)).sort((a, b) => Date.parse(String(b.createdAt)) - Date.parse(String(a.createdAt)));
   const asks = rows.filter((row) => asksForAction({ kind: row.kind as NotificationKind, reminder: reminderFacts(row.data) }));
-  const [{ headlines, names }, progress] = await Promise.all([nameMaps(payload, rows, ctx.req), progressFor(ctx, asks)]);
+  const [{ headlines, names }, progress] = await Promise.all([nameMaps(payload, rows, ctx.req), progressFor(ctx.req, asks)]);
   const admin = payload.config.routes.admin;
   const all = rows.map((row) => {
     const facts = factsFor(row, headlines, names);
@@ -427,9 +466,7 @@ export async function inbox(ctx: ScreenContext, options: { unreadOnly?: boolean;
       href: path === null ? null : `${admin}${path}`, items: facts.items ? [...facts.items] : [],
       waiting: state ? !state.done : false, done: state?.done ?? false, acknowledge: state?.acknowledge ?? null
     };
-    // Digests and reminders stand alone.
-    const group = facts.kind === "dueDigest" || facts.reminder ? String(row.id) : `${facts.kind}:${assignmentKey(row.data) ?? storyId ?? row.id}`;
-    return { ...item, group };
+    return { ...item, group: notificationSubject(facts, { id: row.id, storyId, data: row.data }) };
   });
   const grouped = collapse(all);
   return {
@@ -445,7 +482,7 @@ export async function inbox(ctx: ScreenContext, options: { unreadOnly?: boolean;
 export async function markNotificationsRead(ctx: ScreenContext, selection: "all" | readonly number[]): Promise<{ unread: number }> {
   const { payload } = ctx.req;
   const unread = async () => (await payload.count({ collection: "notifications", where: { and: [{ recipient: { equals: ctx.user.id } }, { inbox: { equals: true } }, { readAt: { exists: false } }] }, req: ctx.req, overrideAccess: false })).totalDocs;
-  const ids = selection === "all" ? null : selection.filter((id) => Number.isSafeInteger(id)).slice(0, WAITING_SCAN);
+  const ids = selection === "all" ? null : selection.filter((id) => Number.isSafeInteger(id)).slice(0, RECENT_SCAN);
   if (ids && !ids.length) return { unread: await unread() };
   await payload.update({
     collection: "notifications", ...system(ctx.req),
@@ -568,7 +605,7 @@ export async function sendReminder(req: PayloadRequest, input: ReminderJobInput,
     if (!when || Date.parse(input.expectedAt) <= now.getTime()) return 0;
     return notify(req, {
       kind: "dueDigest", recipients: relationIds(doc.assignees), story: doc.story, detail: doc.title, actor: null, dedupe,
-      data: { reminder: { type: "deadline", target: "task", when } }
+      data: { reminder: { type: "deadline", target: "task", when, due: input.expectedAt } }
     });
   }
 
@@ -579,7 +616,7 @@ export async function sendReminder(req: PayloadRequest, input: ReminderJobInput,
     if (!when || Date.parse(input.expectedAt) <= now.getTime()) return 0;
     return notify(req, {
       kind: "dueDigest", recipients: relationIds(doc.assignees), story: doc.story, detail: doc.title, actor: null, dedupe,
-      data: { reminder: { type: "deadline", target: "production", when } }
+      data: { reminder: { type: "deadline", target: "production", when, due: input.expectedAt } }
     });
   }
 
@@ -615,7 +652,7 @@ export async function sendReminder(req: PayloadRequest, input: ReminderJobInput,
     story: storyId,
     actor: null,
     dedupe,
-    data: { reminder: { type: "deadline", target: "story", when } }
+    data: { reminder: { type: "deadline", target: "story", when, due: input.expectedAt } }
   });
 }
 
@@ -671,10 +708,12 @@ export async function sendDueDigests(req: PayloadRequest, now = new Date(), time
     sent += await notify(req, { kind: "dueDigest", recipients: [user.id], actor: null, data: { items }, dedupe: `digest:${today}` });
   }
   const cutoff = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
-  const pruned = await payload.delete({
-    collection: "notifications", ...system(req),
-    where: { or: [{ and: [{ readAt: { exists: true } }, { createdAt: { less_than: cutoff(RETENTION_DAYS) } }] }, { createdAt: { less_than: cutoff(RETENTION_DAYS * 2) } }] }
-  });
+  const expired: Where = { or: [{ and: [{ readAt: { exists: true } }, { createdAt: { less_than: cutoff(RETENTION_DAYS) } }] }, { createdAt: { less_than: cutoff(RETENTION_DAYS * 2) } }] };
+  // Work that is still open outlives the window: it stays under "Waiting on you" until it is done.
+  const old = await payload.find({ collection: "notifications", where: { and: [expired, { inbox: { equals: true } }, { kind: { in: [...ACTION_KINDS] } }] }, pagination: false, ...system(req) });
+  const progress = await progressFor(req, (old.docs as Row[]).filter((row) => asksForAction({ kind: row.kind as NotificationKind, reminder: reminderFacts(row.data) })));
+  const open = [...progress].filter(([, state]) => state.tracked && !state.done).map(([id]) => Number(id));
+  const pruned = await payload.delete({ collection: "notifications", ...system(req), where: open.length ? { and: [expired, { id: { not_in: open } }] } : expired });
   return { sent, pruned: pruned.docs.length };
 }
 

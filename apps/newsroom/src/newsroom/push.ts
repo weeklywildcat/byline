@@ -65,8 +65,10 @@ export async function sendToDevices(
       await transport(device, message, options);
       sent += 1;
     } catch (error) {
-      if (gone(error)) await payload.delete({ collection: "push-subscriptions", where: { id: { equals: device.id } }, ...system(options.req) });
-      else failure = error;
+      if (!gone(error)) failure = error;
+      // Forgetting a dead device is tidying: failing to must not resend what the others already got.
+      else await payload.delete({ collection: "push-subscriptions", where: { id: { equals: device.id } }, ...system(options.req) })
+        .catch((cause: unknown) => payload.logger.warn({ err: cause, msg: "Could not forget a push device." }));
     }
   }
   if (!sent && failure) throw failure;

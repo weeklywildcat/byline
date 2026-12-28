@@ -335,7 +335,7 @@ export function assignmentKey(data: unknown): string | null {
  * until the work is done, however often they are read; everything else is an
  * update. A reminder is an update: the assignment it is about is already listed.
  */
-const ACTION_KINDS: ReadonlySet<NotificationKind> = new Set([
+export const ACTION_KINDS: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
   "storyAssignments", "readyForReview", "storyReturned", "mediaAssignments", "highPriorityTasks", "taskAssignments", "appointments",
   "publishingFailures", "distributionAssignments", "distributionApproval", "distributionFailures", "frontPageFailures", "reviewRouting",
   "liveDesk", "assignmentBlocked"
@@ -346,6 +346,17 @@ export const asksForAction = (facts: Pick<NotificationFacts, "kind" | "reminder"
 /** The one thing to do next, as the button or link says it. */
 export const notificationAction = (facts: NotificationFacts) => emailCopy(facts).action;
 export const notificationKicker = (facts: NotificationFacts) => emailCopy(facts).kicker;
+
+/**
+ * What a notification is about, for folding repeats into one inbox row and one
+ * push. Two reminders, or two destinations on one story, are different things.
+ */
+export function notificationSubject(facts: Pick<NotificationFacts, "kind" | "reminder">, input: { id: number | string; storyId: number | string | null; data?: unknown }): string {
+  if (facts.reminder || facts.kind === "dueDigest") return `${facts.kind}:${input.id}`;
+  const distribution = Number((input.data as { distribution?: unknown } | null | undefined)?.distribution);
+  const record = assignmentKey(input.data) ?? (Number.isSafeInteger(distribution) && distribution > 0 ? `distribution-${distribution}` : null);
+  return `${facts.kind}:${record ?? input.storyId ?? input.id}`;
+}
 
 /* ------------------------------------------------------------------- push */
 
@@ -372,7 +383,7 @@ export function pushMessage(facts: NotificationFacts, input: { id: number; story
     id: input.id,
     title: notificationKicker(facts),
     body: describeNotification(facts),
-    tag: `${facts.kind}:${assignmentKey(input.data) ?? input.storyId ?? input.id}`,
+    tag: notificationSubject(facts, input),
     url: input.path,
     unread: input.unread
   };

@@ -9,6 +9,7 @@ import {
   defaultNotificationPreferences, NOTIFICATION_KINDS, NOTIFICATION_LABELS, NOTIFICATION_PREFERENCES_KEY, resolveNotificationPreferences,
   type NotificationChannel, type NotificationKind, type NotificationPreferences
 } from "../../domain/notifications";
+import { useNewsroomTimeZone } from "./timezone";
 import type { PushState } from "./use-push";
 
 const CHANNELS: ReadonlyArray<{ key: NotificationChannel; label: string; spoken: string }> = [
@@ -20,8 +21,17 @@ const EDITOR_KINDS: ReadonlySet<NotificationKind> = new Set(["publishingFailures
 
 /** This device's push switch and the others on the account. */
 function Devices({ push }: { push: PushState }) {
-  const { support, status, endpoint, busy, blocked } = push;
+  const { support, status, endpoint, busy, blocked, failed } = push;
+  const timeZone = useNewsroomTimeZone();
   if (status && !status.configured) return <p className="text-xs text-muted-foreground">Push notifications aren't set up for this newsroom yet.</p>;
+  if (!status && failed) {
+    return (
+      <div className="flex items-center gap-2 text-sm">
+        <span className="mr-auto">Byline couldn't check push notifications.</span>
+        <Button type="button" size="sm" variant="outline" onClick={push.retry}>Try again</Button>
+      </div>
+    );
+  }
   const others = status?.devices.filter((device) => device.endpoint !== endpoint) ?? [];
   return (
     <div className="grid gap-2">
@@ -48,7 +58,7 @@ function Devices({ push }: { push: PushState }) {
         <ul className="grid gap-1" aria-label="Your other devices">
           {others.map((device) => (
             <li key={device.id} className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="mr-auto">{device.label} · added {new Date(device.addedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+              <span className="mr-auto">{device.label} · added {new Date(device.addedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone })}</span>
               <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void push.remove(device.id)}>Remove</Button>
             </li>
           ))}

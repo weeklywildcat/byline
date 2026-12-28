@@ -48,11 +48,18 @@ export async function enablePush(api: string, publicKey: string): Promise<PushSt
   return pushRequest(api, "/subscribe", { subscription: subscription.toJSON(), label: deviceLabel() });
 }
 
-/** Stops this browser's pushes, here and on the server. */
-export async function disablePush(api: string): Promise<PushStatus | null> {
+/** Stops this browser receiving, without needing the newsroom. Returns the endpoint it had. */
+export async function unsubscribeBrowser(): Promise<string | null> {
   const subscription = await currentSubscription();
   if (!subscription) return null;
-  const status = await pushRequest(api, "/unsubscribe", { endpoint: subscription.endpoint });
   await subscription.unsubscribe();
-  return status;
+  return subscription.endpoint;
+}
+
+export const forgetDevice = (api: string, endpoint: string) => pushRequest(api, "/unsubscribe", { endpoint });
+
+/** Stops this browser's pushes: here first, so it holds even if the server can't be reached. */
+export async function disablePush(api: string): Promise<PushStatus | null> {
+  const endpoint = await unsubscribeBrowser();
+  return endpoint ? forgetDevice(api, endpoint) : null;
 }

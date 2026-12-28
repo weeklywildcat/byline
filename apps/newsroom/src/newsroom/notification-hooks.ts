@@ -32,10 +32,10 @@ const sameRelations = (left: unknown, right: unknown) => {
 /** Stories: people newly added to the byline are told they are on the story. */
 export const notifyAfterStoryChange: CollectionAfterChangeHook = async ({ doc, previousDoc, req }) => {
   const people = added(doc?.contributors, previousDoc?.contributors);
-  if (people.length) await notify(req, { kind: "storyAssignments", recipients: await usersForPeople(req, people), story: doc.id, detail: "byline" });
+  if (people.length) await notify(req, { kind: "storyAssignments", recipients: () => usersForPeople(req, people), story: doc.id, detail: "byline" });
   // Set by the activity hook on the save that first makes the Story public (read, not cleared: Distribution does that).
   if (req.context?.[`bylineWentLive:${doc.id}`] === true) {
-    await notify(req, { kind: "storyPublished", recipients: await usersForPeople(req, relationIds(doc.contributors)), story: doc.id, dedupe: `published:${doc.id}` });
+    await notify(req, { kind: "storyPublished", recipients: () => usersForPeople(req, relationIds(doc.contributors)), story: doc.id, dedupe: `published:${doc.id}` });
   }
   return doc;
 };
@@ -72,9 +72,12 @@ export const notifyAfterPlanChange: CollectionAfterChangeHook = async ({ doc, pr
 async function notifyBlocked(req: PayloadRequest, doc: Record<string, unknown>, before: Record<string, unknown> | null | undefined, field: "taskId" | "productionId" | "appointmentId") {
   if (!doc.blockedReason || before?.blockedReason) return;
   const story = relationId(doc.story);
-  const plan = story === null ? null : (await req.payload.find({ collection: "story-plans", where: { story: { equals: story } }, limit: 1, depth: 0, select: { editor: true }, overrideAccess: true, req })).docs[0];
-  const responsible = [doc.createdBy, plan?.editor].filter((value) => relationId(value) !== null);
-  await notify(req, { kind: "assignmentBlocked", recipients: responsible.length ? responsible : await editorRecipients(req), story, detail: String(doc.title ?? ""), data: { [field]: doc.id } });
+  const recipients = async () => {
+    const plan = story === null ? null : (await req.payload.find({ collection: "story-plans", where: { story: { equals: story } }, limit: 1, depth: 0, select: { editor: true }, overrideAccess: true, req })).docs[0];
+    const responsible = [doc.createdBy, plan?.editor].filter((value) => relationId(value) !== null);
+    return responsible.length ? responsible : editorRecipients(req);
+  };
+  await notify(req, { kind: "assignmentBlocked", recipients, story, detail: String(doc.title ?? ""), data: { [field]: doc.id } });
 }
 
 /** High and urgent tasks tell their assignees: newly assigned, or newly made high priority. */
