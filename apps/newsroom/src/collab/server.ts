@@ -7,6 +7,7 @@ import { atLeast, requestUser, type NewsroomUser } from "../access/user";
 import { userAvatarUrls } from "../newsroom/portraits";
 import { collabRoleFor } from "./access";
 import { allowedOrigins, COLLAB_LIMITS, COLLAB_PATH } from "./config";
+import { REACHED_KEY } from "./settings";
 import { activeDocument, COLLAB_CHANNEL, collabDb, readDocument, stillActive, type CollabDocumentRow, type CollabNotice } from "./db";
 import { buildDoc, checkpointStory, storyEditor } from "./document";
 import { CLOSE, collaboratorColor, type CollabRole, type Identity, newsMessage } from "./protocol";
@@ -66,13 +67,26 @@ export class CollabServer {
     this.payload = options.payload;
     this.origins = options.origins ?? allowedOrigins();
     this.http = createServer((request, response) => {
-      if (request.url === "/healthz") {
-        response.writeHead(this.stopping ? 503 : 200, { "content-type": "text/plain" }).end(this.stopping ? "stopping" : "ok");
+      // The second path is how a browser checks that the proxy routes here.
+      if (request.url === "/healthz" || request.url === `${COLLAB_PATH}/healthz`) {
+        response.writeHead(this.stopping ? 503 : 200, { "content-type": "text/plain", "access-control-allow-origin": "*", "cache-control": "no-store" }).end(this.stopping ? "stopping" : "ok");
         return;
       }
       response.writeHead(404).end();
     });
     this.http.on("upgrade", (request, socket, head) => this.upgrade(request, socket, head));
+  }
+
+  private reached = false;
+
+  /** Once per process: two writes of the same key at once would collide. */
+  private noteReached() {
+    if (this.reached) return;
+    this.reached = true;
+    void this.payload.kv.set(REACHED_KEY, Date.now()).catch((error: unknown) => {
+      this.reached = false;
+      this.log("Could not note the connection", { error: String(error) });
+    });
   }
 
   private log(message: string, detail: Record<string, unknown> = {}) {
@@ -243,6 +257,8 @@ export class CollabServer {
       this.clients.add(client);
       ready = client;
       room.join(client, role);
+      // Proof that the proxy routes browsers here, which app tools need before they start a shared draft.
+      this.noteReached();
       for (const message of pending.splice(0)) room.receive(client, message);
     } catch (error) {
       this.log("Could not open a collaboration socket", { story: storyId, error: String(error) });

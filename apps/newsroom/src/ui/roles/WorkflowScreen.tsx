@@ -25,10 +25,11 @@ import { ArrowDown, ArrowUp, CircleAlert, GitBranch, GripVertical, Plus } from "
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { WRITING_TOGETHER_OPTIONS } from "../../collab/options";
 import { STORY_FLOW_OPTIONS, isStoryFlow } from "../../domain/story-flow";
 import { blankStep, moveStep, workflowSaveProblems } from "../../domain/role-admin";
 import { REVIEW_TARGET_LABELS, type WorkflowStep } from "../../domain/newsroom-roles";
-import { problemsOf, rememberInUrl, searchStoryHits, usePreviewRouting, useStoryFlow, useStoryFlowWrite, useWorkflowWrites, useWorkflows, type PreviewStep, type RoutingPreview, type StoryHit, type WorkflowRow, type WorkflowsOverview } from "./api";
+import { problemsOf, rememberInUrl, searchStoryHits, usePreviewRouting, useStoryFlow, useStoryFlowWrite, useWorkflowWrites, useWorkflows, useWritingTogether, useWritingTogetherWrite, type PreviewStep, type RoutingPreview, type StoryHit, type WorkflowRow, type WorkflowsOverview } from "./api";
 import { ChoicesCombobox } from "./pickers";
 import { StepSheet } from "./StepSheet";
 import { TeamNav } from "./TeamNav";
@@ -84,6 +85,45 @@ function StoryFlowCard({ api }: { api: string }) {
   );
 }
 
+const TOGETHER_HELP = {
+  on: "People can write in any story at the same time, suggest changes and comment on the words.",
+  pilot: "Choose Write together in a story’s menu to share it.",
+  off: "One person writes at a time. Stories already shared stay shared until the server retires them."
+} as const;
+
+/** Who writes together (docs/collaborative-writing.md#rollout). It saves as soon as it is chosen. */
+function WritingTogetherCard({ api }: { api: string }) {
+  const together = useWritingTogether(api);
+  const save = useWritingTogetherWrite(api);
+  const heading = useId();
+  const id = useId();
+  if (together.isPending) return <Skeleton className="h-36 rounded-xl" />;
+  if (!together.data) return <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>The writing together setting couldn’t be loaded</AlertTitle><AlertDescription>{problemsOf(together.error)[0]}</AlertDescription></Alert>;
+  const { mode, locked } = together.data;
+  return (
+    <Card role="region" aria-labelledby={heading}>
+      <CardHeader>
+        <CardTitle id={heading} role="heading" aria-level={2}>Writing together</CardTitle>
+        <CardDescription>{locked ? "Set on the server with BYLINE_COLLABORATION, so it can’t be changed here." : "Needs the collaboration process on your server. Without it, one person writes at a time."}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <RadioGroup value={mode} disabled={locked || save.isPending} aria-labelledby={heading} className="grid gap-4"
+          onValueChange={(next) => { const chosen = WRITING_TOGETHER_OPTIONS.find((option) => option.value === next)?.value; if (chosen && chosen !== mode) save.mutate(chosen, { onSuccess: () => toast.success("Saved."), onError: (error) => toast.error(problemsOf(error)[0]) }); }}>
+          {WRITING_TOGETHER_OPTIONS.map((option) => (
+            <Field key={option.value} orientation="horizontal">
+              <RadioGroupItem value={option.value} id={`${id}-${option.value}`} />
+              <FieldContent>
+                <FieldLabel htmlFor={`${id}-${option.value}`}>{option.label}</FieldLabel>
+                <FieldDescription>{TOGETHER_HELP[option.value]}</FieldDescription>
+              </FieldContent>
+            </Field>
+          ))}
+        </RadioGroup>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function WorkflowScreen() {
   const { api } = useNewsroomRoutes();
   const openFlow = useStoryFlow(api).data?.mode === "open";
@@ -115,6 +155,7 @@ export function WorkflowScreen() {
         </header>
         <TeamNav current="workflows" />
         <StoryFlowCard api={api} />
+        <WritingTogetherCard api={api} />
         {openFlow ? <p className="text-sm text-muted-foreground">The workflows below are not used while writers move their own stories. A review already in progress still finishes its steps.</p> : null}
 
         {workflows.isError ? <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>Workflows couldn’t be loaded</AlertTitle><AlertDescription>{problemsOf(workflows.error)[0]}</AlertDescription><AlertAction><Button type="button" size="xs" variant="outline" onClick={() => void workflows.refetch()}>Try again</Button></AlertAction></Alert> : null}

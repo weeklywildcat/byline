@@ -12,7 +12,7 @@
  */
 import { createLocalReq, getPayload } from "payload";
 import config from "../src/payload.config";
-import { collaborationMode } from "../src/collab/config";
+import { configuredMode } from "../src/collab/config";
 import { activeDocument, collabDb, collabDocuments, retireDocument } from "../src/collab/db";
 import { checkpointStory } from "../src/collab/document";
 import { inTransaction, lockRow } from "../src/db/locks";
@@ -28,7 +28,7 @@ if (command === "status") {
   console.log(`${active.length} active shared draft(s)`);
   for (const row of active) console.log(`  story ${row.storyId}: ${row.lastSeq - row.materializedSeq} change(s) since the last saved version`);
 } else if (command === "retire-all") {
-  if (collaborationMode() !== "off") console.warn("BYLINE_COLLABORATION is not off here. If it is on in the running newsroom, stories can be shared again behind this command.");
+  if (configuredMode() !== "off") console.warn("BYLINE_COLLABORATION is not off here. Unless the running newsroom has it off, stories can be shared again behind this command.");
   const failed = new Set<number>();
   // Two passes: a draft someone opened while the first ran is caught by the second.
   for (let pass = 0; pass < 2; pass += 1) for (const row of (await listActive()).filter((entry) => !failed.has(entry.id))) {

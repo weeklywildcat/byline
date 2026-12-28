@@ -13,6 +13,7 @@ import { storyEditor } from "../../src/collab/document";
 import { CLOSE } from "../../src/collab/protocol";
 import { CollabServer } from "../../src/collab/server";
 import { collabSession, saveCollaborativeDraft, setCollaboration } from "../../src/collab/session";
+import { saveWritingTogether, writingTogether } from "../../src/collab/settings";
 import { screenContext } from "../../src/newsroom/screen-models";
 import { restoreStoryVersion, storyVersions } from "../../src/newsroom/story-history";
 import type { Story, User } from "../../src/payload-types";
@@ -314,6 +315,26 @@ describe("collaborative writing server", () => {
     await a.conn.whenSaved();
     const b = browser("Editor", storyId, session.generation);
     await until(() => b.text() === "Before restart. Stored. After.");
+  });
+
+  it("is on by default, is chosen by editors, and never shares a Story the browser can't connect to", async () => {
+    delete process.env.BYLINE_COLLABORATION;
+    try {
+      expect(await writingTogether((await ctxFor("Writer")).req)).toEqual({ mode: "on", locked: false });
+      const storyId = await newStory("Writer", "Default story.");
+      expect(await collabSession(await ctxFor("Writer"), storyId, false)).toMatchObject({ enabled: false, available: true });
+      expect((await collabSession(await ctxFor("Writer"), storyId)).enabled).toBe(true);
+      await expect(saveWritingTogether(await ctxFor("Writer"), "off")).rejects.toMatchObject({ status: 403 });
+      expect(await saveWritingTogether(await ctxFor("Editor"), "off")).toEqual({ mode: "off", locked: false });
+      expect((await collabSession(await ctxFor("Writer"), await newStory("Writer", "Off story."))).enabled).toBe(false);
+      process.env.BYLINE_COLLABORATION = "pilot";
+      expect(await writingTogether((await ctxFor("Writer")).req)).toEqual({ mode: "pilot", locked: true });
+      await expect(saveWritingTogether(await ctxFor("Editor"), "on")).rejects.toMatchObject({ status: 409 });
+    } finally {
+      delete process.env.BYLINE_COLLABORATION;
+      await saveWritingTogether(await ctxFor("Editor"), "on");
+      process.env.BYLINE_COLLABORATION = "on";
+    }
   });
 
   it("turning collaboration off saves the shared draft first, then retires it", async () => {

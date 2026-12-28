@@ -22,7 +22,7 @@ import { WEB_APP_ICON_BASE, WEB_APP_MANIFEST_PATH } from "./newsroom/web-app-man
 import { atLeast, newsroomUser } from "./access/user";
 import { googleEndpoints } from "./auth/google-endpoints";
 import { addModernAuthTables } from "./auth/modern-db";
-import { collaborationMode } from "./collab/config";
+import { collaborationUrl } from "./collab/config";
 import { addCollabTables } from "./collab/db";
 import { addWritingTables } from "./writing/db";
 import { hideCollaborativeLocks } from "./collab/guard";
@@ -210,8 +210,8 @@ export default buildConfig({
     // Read by Byline's client screens: dates show in the newsroom's timezone, never the browser's.
     custom: {
       newsroomTimeZone: newsroomTimeZone(),
-      // Whether Stories here may be written together: the Story screen holds typing until it knows if this one is (ui/collab/StoryCollab.tsx).
-      collaboration: collaborationMode() !== "off",
+      // Where the Story screen checks that writing together can be reached (ui/collab/StoryCollab.tsx).
+      collaborationUrl: collaborationUrl(),
       // The repository's story presentations as plain identities, for the Story header's status (the
       // components themselves never enter the admin bundle). Fixtures (story IDs 6 and 10) are development only.
       storyPresentations: describeStoryPresentations(storyPresentationRegistry({ fixtures: process.env.BYLINE_STORY_PRESENTATION_FIXTURES === "1" && process.env.NODE_ENV !== "production" })),

@@ -7,7 +7,7 @@ import { APIError, type PayloadRequest } from "payload";
 import { relationId } from "../access/user";
 import { actorFor, attributionData } from "../activity/attribution";
 import { collabRoleFor } from "../collab/access";
-import { collaborationMode } from "../collab/config";
+import { collaborationReached, writingTogether } from "../collab/settings";
 import { activeDocument, collabDb, notifyNews, type Drizzle } from "../collab/db";
 import { latestVersionId, openStoryDocument } from "../collab/document";
 import type { CollabRole } from "../collab/protocol";
@@ -313,7 +313,7 @@ export async function createChangeset(ctx: ScreenContext, storyId: number, input
     await lockRow(ctx.req, "stories", storyId);
     const db = await collabDb(ctx.req.payload, ctx.req);
     // An app may suggest before anyone has opened the story in a newsroom where every story is shared.
-    if (!(await activeDocument(db, storyId)) && collaborationMode() === "on") await openStoryDocument(ctx.req, storyId);
+    if (!(await activeDocument(db, storyId)) && (await writingTogether(ctx.req)).mode === "on" && await collaborationReached(ctx.req)) await openStoryDocument(ctx.req, storyId);
     const draft = await openDraft(ctx, storyId);
     if (input.expectedRevision && input.expectedRevision !== draft.revision) throw staleRevision(draft, "suggesting changes");
     const changes = input.edits.map((edit) => settleOnDraft(draft, editToChange(draft, edit)));

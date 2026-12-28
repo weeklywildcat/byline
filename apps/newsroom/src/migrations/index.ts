@@ -49,6 +49,7 @@ import * as migration_20261208_034247_historical_activity from './20261208_03424
 import * as migration_20261227_234644_web_push from './20261227_234644_web_push';
 import * as migration_20261228_033555_story_flow from './20261228_033555_story_flow';
 import * as migration_20261228_041709_collaborative_writing from './20261228_041709_collaborative_writing';
+import * as migration_20261228_173059_writing_together_setting from './20261228_173059_writing_together_setting';
 
 export const migrations = [
   {
@@ -304,6 +305,11 @@ export const migrations = [
   {
     up: migration_20261228_041709_collaborative_writing.up,
     down: migration_20261228_041709_collaborative_writing.down,
-    name: '20261228_041709_collaborative_writing'
+    name: '20261228_041709_collaborative_writing',
+  },
+  {
+    up: migration_20261228_173059_writing_together_setting.up,
+    down: migration_20261228_173059_writing_together_setting.down,
+    name: '20261228_173059_writing_together_setting'
   },
 ];
