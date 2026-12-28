@@ -57,6 +57,15 @@ async function select(page: Page, words: string, collapse: "start" | "end" | nul
   }, { words, collapse });
   await page.waitForTimeout(100);
 }
+/** Undo until `words` are back. A pause while typing starts a new undo step, so a slow machine needs more than one. */
+async function undoTo(page: Page, words: string): Promise<number> {
+  for (let steps = 1; steps <= 30; steps++) {
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForTimeout(150);
+    if ((await editor(page).innerText()).includes(words)) return steps;
+  }
+  throw new Error(`Undo never brought back “${words}”`);
+}
 async function mode(page: Page, name: "writing" | "suggesting" | "viewing") {
   await page.locator("[data-collab-menu]").click();
   await page.locator(`[data-collab-mode="${name}"]`).click();
@@ -100,7 +109,7 @@ test("two people write at once, and a dropped connection loses nothing", async (
     await saved(person.page);
   }
   // Undo takes back your own typing, never someone else's.
-  await maya.page.keyboard.press("ControlOrMeta+z");
+  await undoTo(maya.page, OPENING);
   for (const person of [maya, jordan]) {
     await expect(editor(person.page)).toContainText(OPENING);
     await expect(editor(person.page)).toContainText("at the main branch and at Eastside.");
@@ -131,10 +140,10 @@ test("a suggestion stays out of the draft until someone accepts it", async ({ br
   await expect(editor(jordan.page).locator('span[style*="--byline-suggested"]')).toHaveText("Tuesday");
   await stored(jordan, info, story, 1);
   expect(await draft(maya, info, story)).toContain(OPENING);
-  await jordan.page.keyboard.press("ControlOrMeta+z");
+  const steps = await undoTo(jordan.page, OPENING);
   await expect(editor(jordan.page).locator('span[style*="--byline-suggested"]')).toHaveCount(0);
   await expect(editor(jordan.page)).toContainText(OPENING);
-  await jordan.page.keyboard.press("ControlOrMeta+Shift+z");
+  for (let step = 0; step < steps; step++) await jordan.page.keyboard.press("ControlOrMeta+Shift+z");
   await stored(jordan, info, story, 1);
 
   await openStory(maya, story, "view=write&panel=suggestions");
