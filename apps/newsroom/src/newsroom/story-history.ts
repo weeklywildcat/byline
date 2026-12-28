@@ -6,6 +6,7 @@ import { scheduledPublicationsForStories } from "./scheduled-publication";
 import type { ScreenContext } from "./screen-models";
 import { storedAttribution } from "../activity/attribution";
 import { staffPeople } from "../activity/feed";
+import { STORY_LIVE_PREVIEW_DEPTH } from "../preview/config";
 
 type Version = TypeWithVersion<Story> & { autosave?: boolean };
 const options = (ctx: ScreenContext) => ({ req: ctx.req, overrideAccess: false as const, depth: 0 });
@@ -35,6 +36,25 @@ async function versionFor(ctx: ScreenContext, story: number, version: number) {
   const row = await ctx.req.payload.findVersionByID({ collection: "stories", id: String(version), ...options(ctx) });
   if (!sameId(row.parent, story)) throw new APIError("This version does not belong to this story.", 404);
   return row;
+}
+
+/** A saved article for the private preview renderer, never the working draft.
+ * The version belongs to the requested Story and Payload enforces readVersions
+ * with the caller's own access. Only article fields go to the preview client.
+ * Relationships are populated as they exist now; versions don't archive files.
+ */
+export async function previewStoryVersion(ctx: ScreenContext, story: number, version: number) {
+  const row = await ctx.req.payload.findVersionByID({
+    collection: "stories", id: String(version), ...options(ctx), depth: STORY_LIVE_PREVIEW_DEPTH,
+    select: { parent: true, updatedAt: true, version: {
+      headline: true, deck: true, kicker: true, slug: true, publishedAt: true, updatedAt: true,
+      section: true, topics: true, contributors: true, featuredMedia: true, featuredCaption: true,
+      contentFormat: true, body: true, legacyHtml: true, format: true, video: true, presentation: true,
+      immersiveAlignment: true, featureWidth: true, splitImageSide: true, siteNavigation: true, reportingNote: true
+    } }
+  });
+  if (!sameId(row.parent, story)) throw new APIError("This version does not belong to this story.", 404);
+  return { at: row.updatedAt, doc: { ...row.version, id: story } };
 }
 
 const compare = {
