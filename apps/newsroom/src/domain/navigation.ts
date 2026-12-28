@@ -127,7 +127,7 @@ export function primaryLocationFor(pathname: string, adminRoute: string): Primar
   }
   if (path === REVIEW_WORKFLOWS_PATH) return { key: null, parent: { label: "People", path: "/site?tab=people" } };
   if (/^\/staff\/\d+$/.test(path)) return { key: null, parent: { label: "Activity", path: ACTIVITY_PATH } };
-  if (destination || path === "/profile" || path === "/security" || path === "/connected-apps" || path === "/site" || path === "/people" || path === SYSTEM_ADMINISTRATION_PATH) {
+  if (destination || path === "/profile" || path === "/security" || path === "/connected-apps" || path === "/appearance" || path === "/site" || path === "/people" || path === SYSTEM_ADMINISTRATION_PATH) {
     return { key: null, parent: HOME_PARENT };
   }
   return null;
@@ -245,6 +245,7 @@ export function locationFor(pathname: string, adminRoute: string): Crumb[] {
   if (path === "/profile") return [{ label: "My profile" }];
   if (path === "/security") return [{ label: "Account security" }];
   if (path === "/connected-apps") return [{ label: "Connected apps" }];
+  if (path === "/appearance") return [{ label: "Appearance" }];
   return [];
 }
 

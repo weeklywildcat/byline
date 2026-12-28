@@ -250,6 +250,7 @@ export default buildConfig({
         reviewWorkflows: { Component: "/components/BylineWorkflows#BylineWorkflows", path: REVIEW_WORKFLOWS_PATH, exact: true, meta: { title: "Review workflows" } },
         security: { Component: "/components/BylineSecurity#BylineSecurity", path: "/security", exact: true, meta: { title: "Account security" } },
         connectedApps: { Component: "/components/BylineConnectedApps#BylineConnectedApps", path: "/connected-apps", exact: true, meta: { title: "Connected apps" } },
+        appearance: { Component: "/components/BylineAppearance#BylineAppearance", path: "/appearance", exact: true, meta: { title: "Appearance" } },
         profile: { Component: "/components/BylineProfile#BylineProfile", path: "/profile", exact: true, meta: { title: "My profile" } },
         contentHealth: { Component: "/components/BylineContentHealth#BylineContentHealth", path: "/content-health", exact: true, meta: { title: "Content Health" } },
         site: { Component: "/components/BylineSite#BylineSite", path: "/site", exact: true, meta: { title: "Site" } },
