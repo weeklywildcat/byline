@@ -5,7 +5,7 @@ import { SourceDialog } from "@byline/newsroom-screens/workspace/SourceDialog";
 import { useDialogTarget } from "@byline/newsroom-screens/workspace/dialog-target";
 import { useOptionalWorkspace } from "@byline/newsroom-screens/workspace/StoryWorkspace";
 import type { StoryAppointment, StorySource } from "@byline/newsroom-screens/workspace/workspace-types";
-import { useAnyCoarsePointer } from "@byline/newsroom-ui/lib/hooks";
+import { useTouchLayout } from "@byline/newsroom-ui/lib/hooks";
 import { cn } from "@byline/newsroom-ui/lib/utils";
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { Checkbox } from "@byline/newsroom-ui/ui/checkbox";
@@ -152,7 +152,7 @@ export function SourcesPanel({ context, data, capture, canCapture, refresh }: { 
 /** Ground rules are recorded by a person, never inferred: a line of text under the name that is also the editor. */
 function GroundRulesEditor({ context, source, canEdit, refresh }: { context: StoryScreenContext; source: ReportingSource; canEdit: boolean; refresh: () => Promise<unknown> }) {
   const [open, setOpen] = useState(false);
-  const touch = useAnyCoarsePointer();
+  const touch = useTouchLayout();
   const [rule, setRule] = useState(source.groundRules);
   const [permission, setPermission] = useState(source.recordingPermission);
   const [note, setNote] = useState(source.groundRulesNote);

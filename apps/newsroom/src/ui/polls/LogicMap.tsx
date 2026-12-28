@@ -2,7 +2,7 @@
 
 import "../polls-logic.css";
 
-import { useMediaQuery } from "@byline/newsroom-ui/lib/hooks";
+import { useMediaQuery, useTouchLayout } from "@byline/newsroom-ui/lib/hooks";
 import { cn } from "@byline/newsroom-ui/lib/utils";
 import { Badge } from "@byline/newsroom-ui/ui/badge";
 import { Button } from "@byline/newsroom-ui/ui/button";
@@ -156,7 +156,7 @@ type Props = {
 
 export function LogicMap({ definition, issues, selectedQuestion, onSelectQuestion, onEditQuestion, onChange, positions, onPositions, viewport, onViewport }: Props) {
   const wide = useMediaQuery("(min-width: 1200px)", true);
-  const coarse = useMediaQuery("(any-pointer: coarse)");
+  const coarse = useTouchLayout();
   const desktop = wide && !coarse;
   const [selectedSection, setSelectedSection] = useState<string | null>(null);
   const [request, setRequest] = useState<EditRequest | null>(null);

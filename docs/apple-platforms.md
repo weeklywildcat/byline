@@ -4,8 +4,8 @@ How the newsroom behaves on Safari, iOS, iPadOS and macOS, with a finger, Apple 
 mouse, the software keyboard, and as a Home Screen web app. This is compatibility and ergonomics, not
 an Apple look: the shadcn/Base Nova design, Geist and the navigation model are unchanged. **The 768px
 and 1200px navigation breakpoints were not touched**, and an iPad is never treated as a phone because
-it has touch. Nothing sniffs the user agent: it is CSS, feature detection, pointer capabilities and
-standard Web APIs.
+it has touch. Apple compatibility uses CSS, feature detection, pointer capabilities and standard Web APIs,
+not user-agent sniffing.
 
 ## Contracts
 
@@ -34,7 +34,7 @@ mouse, and deliberately does not when opened by touch, so the software keyboard 
 unasked.
 
 **Hybrid input.** `any-pointer: coarse` sizes touch targets (44×44pt); fine hover enables optional hover
-extras; a device can be both. Raw small controls use the `touch-hit` utility, which extends the hit
+extras; a device can be both. On ChromeOS, Byline starts compact and switches to the touch presentation after actual touch or pen contact; mouse/trackpad movement, clicks or scrolling return it to compact. Changes wait for the gesture and open popups to finish. The existing advisory ChromeOS hint only opts the admin into this behavior; actual input determines the layout, and touch-only devices retain their capability-based layout. No preference is stored and navigation breakpoints are unchanged. Raw small controls use the `touch-hit` utility, which extends the hit
 area to 44px on coarse pointers without changing the artwork or the layout. Apple Pencil hover is read
 from real pen `pointermove` events with no buttons down (`useFineHoverPointer`). Hover may reveal a
 preview; it never submits, moves, publishes or deletes anything. Finger touch never counts as hover.
