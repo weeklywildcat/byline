@@ -1,13 +1,14 @@
 import type { LiveCoverage } from "@byline/core";
 import { APIError, type Payload, type PayloadRequest, type Where } from "payload";
 import { scopeManages, scopeParticipates, storyScope } from "../access/story-context";
-import { atLeast, relationId, relationIds } from "../access/user";
+import { atLeast, relationId, relationIds, sameId } from "../access/user";
 import { canPublishLive, canPublishLiveNow, liveGate, resetLivePublisherStories, storyIsPublic } from "../access/live-context";
 import { LiveTransitionError, normalizeLiveSettings, transition, type CoverageAction, type CoverageState, type LiveMode, type PublishBlock } from "../domain/live-coverage";
 import { PreparedMediaCatalog } from "../public/snapshot/media";
 import { hasLiveCoverage } from "../domain/live-coverage";
 import { liveCoverageProjection, liveUpdatePeople, readLivePlans, readLiveUpdates, type LiveBylinePerson } from "../public/snapshot/live";
 import { publicPeople } from "./public-people";
+import { editorRecipients, notify } from "./notifications";
 import { recordStoryActivity } from "./story-activity";
 import { userAvatarUrls } from "./portraits";
 import { storyAccounts } from "./story-accounts";
@@ -186,8 +187,22 @@ export async function createLiveUpdate(ctx: ScreenContext, storyId: number, inpu
       pinned: input.pinned === true && publish, state: publish ? "published" : "draft", ...(input.clientKey ? { clientKey: input.clientKey } : {})
     }
   });
+  if (!publish) await notifyLiveDesk(ctx, storyId, Number(created.id));
   await recordStoryActivity(ctx.req, storyId, !publish ? "live-submitted" : input.queued ? "live-queued-sent" : input.source === "field" ? "live-published-from-field" : "live-published", created.id);
   return { id: created.id, status: publish ? "posted" : "sent-to-desk", ...(deskReason ? { reason: deskReason } : {}) };
+}
+
+/** A draft at the desk tells the Story's editor, or every editor when nobody else is. */
+async function notifyLiveDesk(ctx: ScreenContext, storyId: number, liveUpdateId: number) {
+  const recipients = async () => {
+    const plan = (await ctx.req.payload.find({ collection: "story-plans", where: { story: { equals: storyId } }, limit: 1, depth: 0, select: { editor: true }, overrideAccess: true, req: ctx.req })).docs[0];
+    const editor = relationId(plan?.editor);
+    return editor !== null && !sameId(editor, ctx.user.id) ? [editor] : editorRecipients(ctx.req);
+  };
+  await notify(ctx.req, {
+    kind: "liveDesk", recipients,
+    story: storyId, data: { tab: "live", liveUpdateId }, dedupe: `live-desk:${liveUpdateId}`
+  });
 }
 
 export async function postLiveUpdate(ctx: ScreenContext, storyId: number, input: LiveUpdateInput): Promise<LivePostResult> {

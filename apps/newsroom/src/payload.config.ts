@@ -2,9 +2,10 @@ import { StoryNotes } from "./collections/StoryNotes";
 import { ContentHealth } from "./collections/ContentHealth";
 import { VideoFacts } from "./collections/VideoFacts";
 import { Notifications } from "./collections/Notifications";
+import { PushSubscriptions } from "./collections/PushSubscriptions";
 import { DonationWaitlist } from "./collections/DonationWaitlist";
 import { deliverMcpEventsTask } from "./mcp/events";
-import { deliverNotificationTask, sendDueDigestTask, withFailureNotice } from "./newsroom/notifications";
+import { deliverNotificationTask, deliverPushTask, sendDueDigestTask, withFailureNotice } from "./newsroom/notifications";
 import { refreshVideoFactsTask } from "./newsroom/video-facts";
 import { contentHealthTask } from "./newsroom/health/content-health";
 import { StoryActivity } from "./collections/StoryActivity";
@@ -103,6 +104,7 @@ const collections: CollectionConfig[] = [
   ContentHealth,
   VideoFacts,
   Notifications,
+  PushSubscriptions,
   DonationWaitlist,
   People,
   Media,
@@ -280,7 +282,7 @@ export default buildConfig({
       withFailureNotice(preparePublicationMediaTask, "Media preparation"),
       withFailureNotice(preparePublicSnapshotTask, "Public snapshot preparation"),
       withFailureNotice(deployPublicSiteTask, "Public site deployment"),
-      advancePublicRevisionTask, contentHealthTask, refreshVideoFactsTask, deliverNotificationTask, sendDueDigestTask, deliverMcpEventsTask,
+      advancePublicRevisionTask, contentHealthTask, refreshVideoFactsTask, deliverNotificationTask, deliverPushTask, sendDueDigestTask, deliverMcpEventsTask,
       withFailureNotice(activateFrontPageTask, "Front Page activation")
     ]
   },

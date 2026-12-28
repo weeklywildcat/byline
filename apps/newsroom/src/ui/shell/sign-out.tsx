@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@byline/newsroom-ui/ui/alert-dialog";
 import { forgetAccount, readRemembered } from "../../auth/remembered-account";
 import { useShellNavigation } from "./navigation";
+import { forgetDevice, unsubscribeBrowser } from "./push";
 
 /**
  * Signing out is one action. When this device remembers the account for the
@@ -13,6 +14,8 @@ import { useShellNavigation } from "./navigation";
  * the menu or sheet that asked closing first.
  */
 type Target = { logoutUrl: string; loginHref: string };
+/** Longest sign-out waits for the newsroom to forget this device. */
+const PUSH_WAIT_MS = 2000;
 type State = { asking: Target | null; signingOut: boolean };
 
 let state: State = { asking: null, signingOut: false };
@@ -32,6 +35,11 @@ async function endSession(target: Target, forget: boolean) {
   // Forgetting happens first, so on a shared device it holds even if the request fails.
   if (forget) forgetAccount();
   try {
+    // A signed-out browser stops getting this account's notifications (the logout URL is under the API route).
+    const api = target.logoutUrl.replace(/\/users\/logout.*$/, "");
+    const endpoint = await unsubscribeBrowser().catch(() => null);
+    // Only the server's tidying is timed: a device it still lists is dropped at the next send.
+    if (endpoint) await Promise.race([forgetDevice(api, endpoint).catch(() => null), new Promise((resolve) => window.setTimeout(resolve, PUSH_WAIT_MS))]);
     await fetch(target.logoutUrl, { method: "POST", credentials: "include" });
   } finally {
     window.location.assign(target.loginHref);

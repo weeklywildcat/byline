@@ -1,4 +1,4 @@
-import type { CollectionAfterChangeHook } from "payload";
+import type { CollectionAfterChangeHook, PayloadRequest } from "payload";
 import { relationId, relationIds, sameId } from "../access/user";
 import {
   editorRecipients,
@@ -32,7 +32,11 @@ const sameRelations = (left: unknown, right: unknown) => {
 /** Stories: people newly added to the byline are told they are on the story. */
 export const notifyAfterStoryChange: CollectionAfterChangeHook = async ({ doc, previousDoc, req }) => {
   const people = added(doc?.contributors, previousDoc?.contributors);
-  if (people.length) await notify(req, { kind: "storyAssignments", recipients: await usersForPeople(req, people), story: doc.id, detail: "byline" });
+  if (people.length) await notify(req, { kind: "storyAssignments", recipients: () => usersForPeople(req, people), story: doc.id, detail: "byline" });
+  // Set by the activity hook on the save that first makes the Story public (read, not cleared: Distribution does that).
+  if (req.context?.[`bylineWentLive:${doc.id}`] === true) {
+    await notify(req, { kind: "storyPublished", recipients: () => usersForPeople(req, relationIds(doc.contributors)), story: doc.id, dedupe: `published:${doc.id}` });
+  }
   return doc;
 };
 
@@ -61,6 +65,21 @@ export const notifyAfterPlanChange: CollectionAfterChangeHook = async ({ doc, pr
   return doc;
 };
 
+/**
+ * Work that just became blocked tells whoever can unblock it: who asked for the
+ * task and the Story's editor, or every editor when there is neither.
+ */
+async function notifyBlocked(req: PayloadRequest, doc: Record<string, unknown>, before: Record<string, unknown> | null | undefined, field: "taskId" | "productionId" | "appointmentId") {
+  if (!doc.blockedReason || before?.blockedReason) return;
+  const story = relationId(doc.story);
+  const recipients = async () => {
+    const plan = story === null ? null : (await req.payload.find({ collection: "story-plans", where: { story: { equals: story } }, limit: 1, depth: 0, select: { editor: true }, overrideAccess: true, req })).docs[0];
+    const responsible = [doc.createdBy, plan?.editor].filter((value) => relationId(value) !== null);
+    return responsible.length ? responsible : editorRecipients(req);
+  };
+  await notify(req, { kind: "assignmentBlocked", recipients, story, detail: String(doc.title ?? ""), data: { [field]: doc.id } });
+}
+
 /** High and urgent tasks tell their assignees: newly assigned, or newly made high priority. */
 export const notifyAfterTaskChange: CollectionAfterChangeHook = async ({ doc, previousDoc, operation, req }) => {
   const before = operation === "create" ? null : previousDoc;
@@ -74,6 +93,7 @@ export const notifyAfterTaskChange: CollectionAfterChangeHook = async ({ doc, pr
     // Any other task someone else gives you (notify() never tells the actor about their own change).
     await notify(req, { kind: "taskAssignments", recipients: newlyAssigned, story: doc.story, detail: doc.title, data: { taskId: doc.id } });
   }
+  await notifyBlocked(req, doc, before, "taskId");
   if (!before || doc.due !== before.due || doc.state !== before.state || !sameRelations(doc.assignees, before.assignees)) await scheduleTaskDueReminder(req, doc);
   return doc;
 };
@@ -82,7 +102,8 @@ export const notifyAfterTaskChange: CollectionAfterChangeHook = async ({ doc, pr
 export const notifyAfterProductionChange: CollectionAfterChangeHook = async ({ doc, previousDoc, operation, req }) => {
   const before = operation === "create" ? null : previousDoc;
   const recipients = added(doc?.assignees, before?.assignees);
-  if (recipients.length) await notify(req, { kind: "mediaAssignments", recipients, story: doc.story, detail: doc.title });
+  if (recipients.length) await notify(req, { kind: "mediaAssignments", recipients, story: doc.story, detail: doc.title, data: { productionId: doc.id } });
+  await notifyBlocked(req, doc, before, "productionId");
   if (!before || doc.deadline !== before.deadline || doc.status !== before.status || !sameRelations(doc.assignees, before.assignees)) await scheduleProductionDueReminder(req, doc);
   return doc;
 };
@@ -91,7 +112,8 @@ export const notifyAfterProductionChange: CollectionAfterChangeHook = async ({ d
 export const notifyAfterAppointmentChange: CollectionAfterChangeHook = async ({ doc, previousDoc, operation, req }) => {
   const before = operation === "create" ? null : previousDoc;
   const recipients = added(doc?.assignees, before?.assignees);
-  if (recipients.length) await notify(req, { kind: "appointments", recipients, story: doc.story, detail: doc.title });
+  if (recipients.length) await notify(req, { kind: "appointments", recipients, story: doc.story, detail: doc.title, data: { appointmentId: doc.id } });
+  await notifyBlocked(req, doc, before, "appointmentId");
   if (!before || doc.startAt !== before.startAt || doc.scheduleMode !== before.scheduleMode || doc.status !== before.status || !sameRelations(doc.assignees, before.assignees)) await scheduleAppointmentReminder(req, doc);
   return doc;
 };
