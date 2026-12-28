@@ -1,6 +1,7 @@
 /**
  * Server-controlled switches for collaborative writing
- * (docs/collaborative-writing.md#rollout). Off unless the operator turns it on.
+ * (docs/collaborative-writing.md#rollout). On by default; editors change it on
+ * the Review workflows screen, and BYLINE_COLLABORATION overrides them.
  *
  * - `off`: every Story uses Payload's lock and autosave, as before.
  * - `pilot`: only Stories whose plan has collaboration turned on.
@@ -8,9 +9,9 @@
  */
 export type CollaborationMode = "off" | "pilot" | "on";
 
-export function collaborationMode(env: NodeJS.ProcessEnv = process.env): CollaborationMode {
+export function configuredMode(env: NodeJS.ProcessEnv = process.env): CollaborationMode | null {
   const value = env.BYLINE_COLLABORATION?.trim().toLowerCase();
-  return value === "on" || value === "pilot" ? value : "off";
+  return value === "on" || value === "pilot" || value === "off" ? value : null;
 }
 
 /** Where browsers connect. Defaults to the newsroom's own origin, routed to the collaboration process by the proxy. */

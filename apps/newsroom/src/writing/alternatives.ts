@@ -7,7 +7,8 @@ import { APIError } from "payload";
 import { relationId } from "../access/user";
 import { attributionData } from "../activity/attribution";
 import { collabRoleFor } from "../collab/access";
-import { collaborationMode, collaborationUrl } from "../collab/config";
+import { collaborationUrl } from "../collab/config";
+import { collaborationReached, writingTogether } from "../collab/settings";
 import { activeDocument, collabDb, notifyNews, retireDocument, type Drizzle } from "../collab/db";
 import { checkpointStory, openStoryDocument } from "../collab/document";
 import { COLLAB_FIELDS, readPath, TEXT_FIELDS } from "../collab/fields";
@@ -72,7 +73,8 @@ export async function storyAlternativeList(ctx: ScreenContext, storyId: number) 
   const role = await roleOn(ctx, storyId);
   const db = await collabDb(ctx.req.payload, ctx.req);
   const rows = await db.select().from(storyAlternatives).where(eq(storyAlternatives.storyId, storyId)).orderBy(desc(storyAlternatives.updatedAt)).limit(100);
-  return { available: collaborationMode() !== "off", canCreate: role !== "view" && collaborationMode() !== "off", alternatives: await views(ctx, rows, role) };
+  const on = (await writingTogether(ctx.req)).mode !== "off" && await collaborationReached(ctx.req);
+  return { available: on, canCreate: role !== "view" && on, alternatives: await views(ctx, rows, role) };
 }
 
 /** Start another take from the draft as it is now. The version it starts from is kept for as long as it is. */
@@ -81,7 +83,7 @@ export async function createAlternative(ctx: ScreenContext, storyId: number, inp
   if (!name) throw new APIError("Give the alternative draft a name.", 400);
   const role = await roleOn(ctx, storyId);
   if (role === "view") throw new APIError("You can read this draft but not start another.", 403);
-  if (collaborationMode() === "off") throw new APIError("Alternative drafts need writing together, which isn't turned on for this newsroom.", 409);
+  if ((await writingTogether(ctx.req)).mode === "off" || !(await collaborationReached(ctx.req))) throw new APIError("Alternative drafts need writing together, which isn't turned on for this newsroom.", 409);
   return inTransaction(ctx.req, async () => {
     await lockRow(ctx.req, "stories", storyId);
     await checkpointStory(ctx.req, storyId);

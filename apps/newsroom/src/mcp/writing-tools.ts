@@ -1,7 +1,7 @@
 import { passageLabel } from "@byline/editor/passages";
 import { APIError } from "payload";
 import { z } from "zod";
-import { collaborationMode } from "../collab/config";
+import { collaborationReached, writingTogether } from "../collab/settings";
 import { activeDocument, collabDb } from "../collab/db";
 import { LIMITS } from "../domain/vocabulary";
 import type { ScreenContext } from "../newsroom/screen-models";
@@ -40,7 +40,7 @@ export async function passagesGet(ctx: ScreenContext, input: z.output<typeof pas
   const page = draft.passages.slice(input.offset, input.offset + input.limit);
   return {
     storyId: input.storyId, revision: draft.revision, writtenTogether: draft.shared,
-    canEdit: role === "write", canSuggest: role !== "view" && (draft.shared || collaborationMode() === "on"),
+    canEdit: role === "write", canSuggest: role !== "view" && (draft.shared || ((await writingTogether(ctx.req)).mode === "on" && await collaborationReached(ctx.req))),
     headline: draft.fields.headline ?? null, deck: draft.fields.deck ?? null, total: draft.passages.length, hasMore: input.offset + page.length < draft.passages.length,
     // Text is whole here, never cut: an edit has to quote it exactly.
     passages: page.map(({ id: passage, passage: said }) => ({ id: passage, type: passageLabel(said), text: said.text, editable: said.kind !== "block" }))

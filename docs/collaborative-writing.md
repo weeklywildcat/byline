@@ -2,7 +2,7 @@
 
 Several people can write in one Story at the same time, suggest changes instead of making them, comment on exact words, keep named versions, compare any two, and work on an alternative draft that is merged back later.
 
-Status: built, and off by default behind `BYLINE_COLLABORATION`. Merging this code changes nothing until an operator turns it on; start with `pilot`. Why it is built this way: [ADR 0001](adr/0001-collaborative-editing.md). What was asked for: [the brief](collaborative-writing-brief.md).
+Status: on by default. Editors choose who writes together on the Review workflows screen; `BYLINE_COLLABORATION`, when set, overrides them. Stories are only shared once the collaboration process and its proxy route are running ([rollout](#rollout)). Why it is built this way: [ADR 0001](adr/0001-collaborative-editing.md). What was asked for: [the brief](collaborative-writing-brief.md).
 
 ## How it works
 
@@ -120,7 +120,7 @@ The script resets that throwaway database and says how to sign in. Then run `npm
 
 | Setting | Default | |
 | --- | --- | --- |
-| `BYLINE_COLLABORATION` | `off` | `pilot` shares only Stories someone turned on; `on` shares every Story as it is opened for writing |
+| `BYLINE_COLLABORATION` | unset | Unset: editors choose under Review workflows → Writing together (default Every story). `off`, `pilot` or `on` fixes it and locks the setting |
 | `BYLINE_COLLAB_PORT` | `3012` | Where the collaboration process listens |
 | `BYLINE_COLLAB_URL` | same origin | Public address, when it isn't `/api/byline/collab` on the newsroom's own |
 | `BYLINE_COLLAB_ALLOWED_ORIGINS` | the newsroom | Extra origins allowed to connect |
@@ -128,9 +128,9 @@ The script resets that throwaway database and says how to sign in. Then run `npm
 1. Back up the database and run the migration (`20261228_041709_collaborative_writing`). It only adds tables and columns.
 2. Run one collaboration process from the newsroom image with `npm run collab`, the newsroom's environment, and a restart policy. `GET /healthz` answers `ok`, or 503 while it is stopping. Give it at least 30 seconds to stop: it saves open drafts first.
 3. Route `/api/byline/collab` to it in the reverse proxy, with WebSocket upgrades, cookies and `Origin` passed through, and an idle timeout over a minute.
-4. Set `BYLINE_COLLABORATION=pilot` for both processes and restart them.
-5. Turn on one unpublished Story (**Write together**). With two people: type at once, go offline and return, suggest and accept, submit, and check the saved version in History.
-6. Leave it in `pilot` for a few issues before `on`.
+4. Editors choose Every story, Only stories you choose, or Off on the Review workflows screen. Until a browser can reach the process (`/api/byline/collab/healthz`), Stories keep Payload's lock and autosave.
+5. Open an unpublished Story. With two people: type at once, go offline and return, suggest and accept, submit, and check the saved version in History.
+
 
 Run one process. A second is safe (they tell each other about changes through PostgreSQL) but isn't needed for one newsroom.
 

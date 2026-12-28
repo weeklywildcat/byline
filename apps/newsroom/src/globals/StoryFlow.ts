@@ -1,5 +1,6 @@
 import type { GlobalConfig } from "payload";
 import { atLeast, editorsOnly, newsroomUser } from "../access/user";
+import { WRITING_TOGETHER_OPTIONS } from "../collab/options";
 import { STORY_FLOW_OPTIONS } from "../domain/story-flow";
 
 /**
@@ -14,5 +15,5 @@ export const StoryFlowSettings: GlobalConfig = {
   label: "Story flow",
   admin: { group: "System", hidden: ({ user }) => !atLeast(newsroomUser(user), "administrator") },
   access: { read: editorsOnly, update: editorsOnly },
-  fields: [{ name: "mode", type: "select", required: true, defaultValue: "guided", options: [...STORY_FLOW_OPTIONS] }]
+  fields: [{ name: "mode", type: "select", required: true, defaultValue: "guided", options: [...STORY_FLOW_OPTIONS] }, { name: "writingTogether", type: "select", required: true, defaultValue: "on", options: [...WRITING_TOGETHER_OPTIONS] }]
 };

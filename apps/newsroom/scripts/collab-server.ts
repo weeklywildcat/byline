@@ -5,11 +5,11 @@
  */
 import { getPayload } from "payload";
 import config from "../src/payload.config";
-import { collaborationMode, collaborationPort } from "../src/collab/config";
+import { configuredMode, collaborationPort } from "../src/collab/config";
 import { CollabServer } from "../src/collab/server";
 
 const payload = await getPayload({ config });
-if (collaborationMode() === "off") payload.logger.warn("[collab] BYLINE_COLLABORATION is off: no story will open a shared document, but the server will serve any that are already active.");
+if (configuredMode() === "off") payload.logger.warn("[collab] BYLINE_COLLABORATION is off: no story will open a shared document, but the server will serve any that are already active.");
 
 const server = new CollabServer({ payload, port: collaborationPort() });
 const port = await server.start();

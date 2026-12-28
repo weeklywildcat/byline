@@ -13,6 +13,7 @@ import { commandSearch } from "./command-search";
 import { changeCorrection, storyCorrections } from "./story-corrections";
 import { restoreStoryVersion, storyVersion, storyVersions } from "./story-history";
 import { collabSession, saveCollaborativeDraft, setCollaboration } from "../collab/session";
+import { saveWritingTogether, writingTogether } from "../collab/settings";
 import { changeAlternative, createAlternative, discardAlternative, mergeAlternative, mergePreview, openAlternative, storyAlternativeList } from "../writing/alternatives";
 import { nameVersion } from "../writing/checkpoints";
 import { compareDrafts, restorePassage, versionCounts } from "../writing/compare";
@@ -647,7 +648,7 @@ export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/stories/:id/corrections", method: "post", handler: handle(async (ctx, req) => changeCorrection(ctx, idParam(req), null, await body(req))) },
   { path: "/byline/stories/:id/corrections/:correction", method: "patch", handler: handle(async (ctx, req) => changeCorrection(ctx, idParam(req), idParam(req, "correction"), await body(req))) },
   { path: "/byline/stories/:id/corrections/:correction", method: "delete", handler: handle(async (ctx, req) => changeCorrection(ctx, idParam(req), idParam(req, "correction"), await body(req), true)) },
-  { path: "/byline/stories/:id/collab", method: "get", handler: handle((ctx, req) => collabSession(ctx, idParam(req))) },
+  { path: "/byline/stories/:id/collab", method: "get", handler: handle((ctx, req) => collabSession(ctx, idParam(req), req.query?.reachable !== "0")) },
   { path: "/byline/stories/:id/collab", method: "post", handler: handle(async (ctx, req) => setCollaboration(ctx, idParam(req), (await body<{ enabled?: unknown }>(req)).enabled === true)) },
   { path: "/byline/stories/:id/collab/save", method: "post", handler: handle((ctx, req) => saveCollaborativeDraft(ctx, idParam(req))) },
   // Suggestions, named versions, comparing and alternative drafts (docs/collaborative-writing.md).
@@ -685,6 +686,8 @@ export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/roles/:id/assignments/:assignment", method: "patch", handler: handle(async (ctx, req) => saveAssignment(ctx, idParam(req), idParam(req, "assignment"), await body<AssignmentInput>(req))) },
   { path: "/byline/roles/:id/assignments/:assignment", method: "delete", handler: handle((ctx, req) => removeAssignment(ctx, idParam(req, "assignment"))) },
   { path: "/byline/review-workflows", method: "get", handler: handle((ctx) => workflowsOverview(ctx)) },
+  { path: "/byline/writing-together", method: "get", handler: handle((ctx) => writingTogether(ctx.req)) },
+  { path: "/byline/writing-together", method: "patch", handler: handle(async (ctx, req) => saveWritingTogether(ctx, (await body<{ mode?: unknown }>(req)).mode)) },
   { path: "/byline/story-flow", method: "get", handler: handle(async (ctx) => ({ mode: await storyFlow(ctx.req) })) },
   { path: "/byline/story-flow", method: "patch", handler: handle(async (ctx, req) => saveStoryFlow(ctx, (await body<{ mode?: unknown }>(req)).mode)) },
   { path: "/byline/review-workflows", method: "post", handler: handle(async (ctx, req) => saveWorkflow(ctx, null, await body<WorkflowInput>(req))) },

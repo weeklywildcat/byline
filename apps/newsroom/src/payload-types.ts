@@ -3700,6 +3700,7 @@ export interface AnalyticsIntegration {
 export interface StoryFlow {
   id: number;
   mode: 'guided' | 'open';
+  writingTogether: 'on' | 'pilot' | 'off';
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -3929,6 +3930,7 @@ export interface AnalyticsIntegrationSelect<T extends boolean = true> {
  */
 export interface StoryFlowSelect<T extends boolean = true> {
   mode?: T;
+  writingTogether?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

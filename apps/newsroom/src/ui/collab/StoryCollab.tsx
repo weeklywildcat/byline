@@ -120,12 +120,25 @@ function createLiveStore() {
   };
 }
 
-export function StoryCollabProvider({ api, storyId, userId, readOnly, possible, panel = null, onPanel, children }: { api: string; storyId: number | null; userId: number | null; readOnly: boolean; /** Writing together is available in this newsroom. */ possible: boolean; panel?: WritingPanel | null; onPanel?: (panel: WritingPanel | null) => void; children: ReactNode }) {
+/**
+ * Whether this browser gets through to the collaboration process. A newsroom
+ * without it, or without the proxy route, keeps writing one person at a time.
+ */
+async function canReach(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${url.replace(/^ws/, "http")}/healthz`, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(4_000) });
+    return response.ok && (await response.text()) === "ok";
+  } catch {
+    return false;
+  }
+}
+
+export function StoryCollabProvider({ api, storyId, socket, userId, readOnly, possible, panel = null, onPanel, children }: { api: string; storyId: number | null; userId: number | null; readOnly: boolean; /** Writing together is available in this newsroom. */ possible: boolean; /** Where the collaboration process is reached. */ socket: string; panel?: WritingPanel | null; onPanel?: (panel: WritingPanel | null) => void; children: ReactNode }) {
   const queries = useQueryClient();
   const key = useMemo(() => ["story-collab", storyId], [storyId]);
   const query = useQuery({
     queryKey: key,
-    queryFn: () => getJson<CollabSession>(api, `/byline/stories/${storyId}/collab`),
+    queryFn: async () => getJson<CollabSession>(api, `/byline/stories/${storyId}/collab${(await canReach(socket)) ? "" : "?reachable=0"}`),
     enabled: storyId != null,
     staleTime: Infinity,
     retry: 1
