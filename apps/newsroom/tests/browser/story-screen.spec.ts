@@ -519,17 +519,30 @@ test("old links land where they meant: Reporting and Production in Plan, Live in
   await expect(page.getByRole("tablist", { name: "Story workspace" })).toBeVisible();
 });
 
-test("Standard and Live are a Write setting, and switching tabs leaves the mode alone", async ({ page }) => {
+test("Standard and Live are set in Story details, and switching tabs leaves the mode alone", async ({ page }) => {
   await open(page, draftId, "?view=write");
   const mode = page.getByRole("group", { name: "Story mode" });
+  const openDetails = async () => {
+    await page.getByRole("button", { name: "More story actions" }).click();
+    await page.getByRole("menuitem", { name: "Story details" }).click();
+  };
+  const header = page.locator("[data-story-header]");
+  await expect(mode).toHaveCount(0);
+  await openDetails();
   await mode.getByRole("button", { name: "Live", exact: true }).click();
   // Live coverage has its own setup; this Story isn't published, so set it up for later.
-  await page.getByRole("dialog", { name: "Set up live coverage" }).getByRole("button", { name: "Set up for later" }).click();
-  await expect(page.locator("[data-story-mode=live]")).toBeVisible();
+  await page.getByRole("dialog", { name: "Set up live coverage" }).getByRole("button", { name: "Set up without publishing" }).click();
+  // Details closed ahead of the setup dialog; the header says the Story is Live.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(header.getByText("Live · not started")).toBeVisible();
   await tab(page, "Plan").click();
   await tab(page, "Write").click();
+  await expect(header.getByText("Live · not started")).toBeVisible();
+  await openDetails();
   await expect(page.locator("[data-story-mode=live]")).toBeVisible();
   await mode.getByRole("button", { name: "Standard", exact: true }).click();
+  await expect(header.getByText("Live · not started")).toHaveCount(0);
+  await openDetails();
   await expect(page.locator("[data-story-mode=standard]")).toBeVisible();
 });
 

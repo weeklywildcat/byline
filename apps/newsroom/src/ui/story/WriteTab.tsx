@@ -2,21 +2,20 @@
 
 import { Alert, AlertDescription, AlertTitle } from "@byline/newsroom-ui/ui/alert";
 import { Button } from "@byline/newsroom-ui/ui/button";
-import { FieldGroup } from "@byline/newsroom-ui/ui/field";
+import { Field, FieldError } from "@byline/newsroom-ui/ui/field";
 import { Input } from "@byline/newsroom-ui/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@byline/newsroom-ui/ui/select";
-import { Separator } from "@byline/newsroom-ui/ui/separator";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@byline/newsroom-ui/ui/input-group";
 import { Textarea } from "@byline/newsroom-ui/ui/textarea";
 import { parseYouTubeVideoId } from "@byline/core";
 import { BylineEditorHostProvider } from "@byline/editor/client";
 import { RenderFields } from "@payloadcms/ui";
-import { Plus } from "lucide-react";
+import { FileText, Newspaper, Plus, Tag, UserRound, Video } from "lucide-react";
 import type { ClientField, SanitizedFieldPermissions } from "payload";
 import { useMemo, useState, type KeyboardEvent } from "react";
 import { STORY_FORMAT_OPTIONS } from "../../domain/vocabulary";
 
 import { LiveCoverageSection } from "../live/LiveCoverageSection";
-import { StoryModeControl } from "../live/LiveModeControl";
+import { LiveLoadError } from "../live/LiveModeControl";
 import { SharedStoryFields } from "../collab/SharedFields";
 import { useStoryCollab } from "../collab/StoryCollab";
 import { WritingSurface } from "../collab/WritingSurface";
@@ -24,9 +23,9 @@ import { ArticleCanvas } from "./ArticleCanvas";
 import { useNewsroomEditorHost } from "./editor-host";
 import { childField, relationIdsOf, useStoryField } from "./form";
 import { LeadImage } from "./LeadImage";
-import { Property, SectionHeading } from "./parts";
+import { SectionHeading } from "./parts";
 import { QuickCreateRelation } from "./QuickCreateRelation";
-import { MultiPicker, useOptions } from "./RelationPickers";
+import { ChipSelect, MultiPicker, useOptions } from "./RelationPickers";
 import { StoryBylineField, StorySectionField } from "./StoryAssignmentFields";
 import type { StoryScreenContext } from "./StoryScreen";
 import type { Id } from "./types";
@@ -60,28 +59,6 @@ function PayloadField({ paths, name, readOnly }: { paths: ChildPaths; name: stri
   );
 }
 
-function ChoiceSelect<T extends string>({ label, options, value, onChange, disabled }: {
-  label: string;
-  options: ReadonlyArray<{ value: T; label: string }>;
-  value: T;
-  onChange: (next: T) => void;
-  disabled: boolean;
-}) {
-  const items = options.map((option) => ({ value: option.value, label: option.label }));
-  return (
-    <Select items={items} value={value} disabled={disabled} onValueChange={(next) => {
-      if (next) onChange(next as T);
-    }}>
-      <SelectTrigger aria-label={label} size="sm" className="-ml-2 max-w-full border-transparent bg-transparent px-2 font-normal hover:bg-muted">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false} align="start">
-        {items.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
-      </SelectContent>
-    </Select>
-  );
-}
-
 /** Enter in a one-line input must not submit Payload's document form. */
 const noSubmit = (event: KeyboardEvent<HTMLInputElement>) => {
   if (event.key === "Enter") event.preventDefault();
@@ -89,9 +66,9 @@ const noSubmit = (event: KeyboardEvent<HTMLInputElement>) => {
 
 /**
  * Write is deliberately the reader-facing article plus the few properties a
- * writer needs constantly. Publishing, presentation, URL and live-coverage
- * controls live in Story details in the document header instead of below the
- * copy.
+ * writer needs constantly, on one line under the deck. Publishing,
+ * presentation, URL and Story mode live in Story details in the document
+ * header instead of around the copy.
  */
 export function WriteTab({ context, paths }: { context: StoryScreenContext; paths: ChildPaths }) {
   const collab = useStoryCollab();
@@ -165,41 +142,40 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
               className="min-h-0 resize-none border-transparent bg-transparent px-0 text-lg text-muted-foreground shadow-none focus-visible:ring-0"
             />
 
-            <FieldGroup className="gap-0.5 pt-1" data-writing-metadata="">
-              <Property label="Byline">
-                <StoryBylineField context={context} />
-              </Property>
-              <div id="byline-story-section">
-                <Property label="Section">
-                  <StorySectionField context={context} />
-                </Property>
-              </div>
-              <Property label="Topics">
+            <div className="flex flex-col gap-2" data-writing-metadata="">
+              {/* One wrapping line, like the byline readers see, so the article starts right under it. */}
+              <div role="group" aria-label="Byline, section, type and topics" className="flex flex-wrap items-center gap-1.5">
+                <StoryBylineField context={context} icon={UserRound} />
+                <div id="byline-story-section" className="max-w-full">
+                  <StorySectionField context={context} icon={Newspaper} />
+                </div>
+                <ChipSelect
+                  label="Story type"
+                  icon={FileText}
+                  items={FORMAT_OPTIONS}
+                  value={(format.value ?? "standard") as (typeof STORY_FORMAT_OPTIONS)[number]["value"]}
+                  onChange={(next) => format.setValue(next)}
+                  disabled={readOnly}
+                />
                 <MultiPicker
                   label="Topics"
                   placeholder="Add topics"
+                  icon={Tag}
+                  shown={2}
                   options={topicOptions}
                   value={relationIdsOf(topics.value)}
                   onChange={(ids) => topics.setValue(ids)}
                   disabled={readOnly}
                   footer={!readOnly ? <QuickCreateRelation context={context} kind="topic" onCreated={(id) => topics.setValue([...relationIdsOf(topics.value), id])} /> : null}
                 />
-              </Property>
-              <Property label="Story type">
-                <ChoiceSelect
-                  label="Story type"
-                  options={FORMAT_OPTIONS}
-                  value={(format.value ?? "standard") as (typeof STORY_FORMAT_OPTIONS)[number]["value"]}
-                  onChange={(next) => format.setValue(next)}
-                  disabled={readOnly}
-                />
-              </Property>
-              <StoryModeControl />
+              </div>
               {format.value === "video" ? (
-                <Property label="YouTube video" htmlFor="story-video-url">
-                  <div className="flex max-w-lg flex-col gap-1">
-                    <Input
-                      id="story-video-url"
+                <Field data-invalid={videoProblem ? true : undefined}>
+                  <InputGroup>
+                    <InputGroupAddon><Video aria-hidden="true" /></InputGroupAddon>
+                    <InputGroupInput
+                      aria-label="YouTube video"
+                      aria-describedby={videoProblem ? "story-video-problem" : undefined}
                       onKeyDown={noSubmit}
                       type="url"
                       inputMode="url"
@@ -211,15 +187,14 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
                       onChange={(event) => videoUrl.setValue(event.target.value)}
                       disabled={readOnly}
                       aria-invalid={videoProblem ? true : undefined}
-                      className="h-7"
                     />
-                    {videoProblem ? <p className="text-xs text-destructive">{videoProblem}</p> : null}
-                  </div>
-                </Property>
+                  </InputGroup>
+                  {videoProblem ? <FieldError id="story-video-problem">{videoProblem}</FieldError> : null}
+                </Field>
               ) : null}
-            </FieldGroup>
+            </div>
+            <LiveLoadError />
 
-            <Separator className="mt-2" />
             <section aria-label="Lead image" className="flex flex-col gap-2">
               <LeadImage readOnly={readOnly} />
             </section>

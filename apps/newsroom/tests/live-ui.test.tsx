@@ -9,7 +9,7 @@ vi.mock("../src/ui/shell/navigation", () => ({ ShellLink: ({ href, children, ...
 
 const { LiveDeliveryButtons } = await import("../src/ui/live/LiveDelivery");
 const { LiveCoverageValue } = await import("../src/ui/live/LiveCoverageProvider");
-const { StoryModeControl } = await import("../src/ui/live/LiveModeControl");
+const { LiveLoadError, StoryModeControl } = await import("../src/ui/live/LiveModeControl");
 const { LiveCoverageSection } = await import("../src/ui/live/LiveCoverageSection");
 const { LiveTimeline } = await import("../src/ui/live/LiveTimeline");
 const { parseRoute, readRoute } = await import("../src/ui/field/FieldApp");
@@ -57,6 +57,12 @@ describe("Story mode control", () => {
     expect(html).toContain("Try again");
     // Still loading, no error: nothing yet.
     expect(render(undefined, <StoryModeControl />)).toBe("");
+  });
+
+  it("shows the same failure in Write, where the Live coverage section would be missing, and nothing otherwise", () => {
+    expect(render(undefined, <LiveLoadError />, { error: new Error("The live desk is unavailable.") })).toContain("The live desk is unavailable.");
+    expect(render(undefined, <LiveLoadError />)).toBe("");
+    expect(render(desk(), <LiveLoadError />)).toBe("");
   });
 
   it("is a labelled Standard/Live group that reflects the real mode", () => {
