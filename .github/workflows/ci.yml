@@ -214,6 +214,44 @@ jobs:
           # Keep one worker per shard to avoid concurrent auth mutations.
           npm run test:login:browser --workspace @byline/newsroom -- --fully-parallel --shard=${{ matrix.shard }}/3 --workers=1 --grep "Chromebook privacy|Chromebook Immediate UI|Modern personal-device sign-in|the staff entrance opens Byline Home|Remembered account|Login layout"
 
+  newsroom-writing-together:
+    name: Newsroom writing together browser tests (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit, touch]
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      options: --ipc=host
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: byline
+          POSTGRES_PASSWORD: byline
+          POSTGRES_DB: postgres
+        options: >-
+          --health-cmd "pg_isready -U byline -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Write, suggest, comment, compare and merge with several people at once
+        env:
+          BYLINE_COLLAB_BROWSERS: ${{ matrix.browser }}
+          BYLINE_COLLAB_BROWSER_DATABASE_URL: postgres://byline:byline@postgres:5432/byline_newsroom_test_collab_browser
+          BYLINE_COLLAB_BROWSER_WORKERS: "2"
+        # The seed creates the database and applies every migration.
+        run: npm run test:collab:browser --workspace @byline/newsroom
+
   newsroom-image:
     name: Build and smoke-test newsroom image
     runs-on: ubuntu-latest
@@ -322,7 +360,7 @@ jobs:
     name: Newsroom (Payload + PostgreSQL)
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [newsroom-unit, newsroom-types, newsroom-integration, newsroom-parity, newsroom-login, newsroom-image, validate, public-browser, cloudflare-scoped-build]
+    needs: [newsroom-unit, newsroom-types, newsroom-integration, newsroom-parity, newsroom-login, newsroom-writing-together, newsroom-image, validate, public-browser, cloudflare-scoped-build]
     if: ${{ !cancelled() }}
     permissions:
       contents: read

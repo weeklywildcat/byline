@@ -10,6 +10,7 @@ import {
 } from "../access/collection-context";
 import { administratorsOnly, atLeast, editorsOnly, editorsOnlyField, newsroomUser, relationId, relationIds, requestUser, sameId, signedIn } from "../access/user";
 import { dateOnly, normalizeAppointmentTiming, TimingError } from "../domain/schedule";
+import { eventProducer } from "../mcp/event-producers";
 import { recordActivity } from "../newsroom/story-activity";
 import { isSlug, slugify } from "../domain/slug";
 import {
@@ -257,6 +258,7 @@ export const Collections: CollectionConfig = {
   hooks: {
     beforeChange: [normalizeCollection],
     afterChange: [
+      eventProducer("project"),
       async ({ doc, previousDoc, operation, req }) => {
         if (operation === "create" || !sameId(doc.lead, previousDoc?.lead) || !idsEqual(doc.members, previousDoc?.members)) resetCollectionScope(req);
         await projectActivity(req, doc, operation === "create" ? null : previousDoc);

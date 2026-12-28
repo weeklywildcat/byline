@@ -135,15 +135,50 @@ export const REPORTING_FILE_MIME_TYPES = [
   "application/pdf", "text/plain", "text/vtt", "application/x-subrip",
   "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv",
-  "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"
+  "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/rtf", "text/rtf", "text/markdown", "application/zip",
+  "video/mp4", "video/quicktime",
+  "image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"
 ] as const;
 
 export function reportingFileKind(mimeType: string): ReportingFileKind {
   const type = mimeType.toLowerCase();
   if (type.startsWith("audio/") || type === "video/webm") return "audio";
   if (type.startsWith("image/")) return "image";
-  if (type === "application/pdf" || type.startsWith("text/") || type.includes("word") || type.includes("excel") || type.includes("spreadsheet") || type === "application/x-subrip") return "document";
+  if (type === "application/pdf" || type.startsWith("text/") || type.includes("word") || type.includes("excel") || type.includes("spreadsheet") || type.includes("powerpoint") || type.includes("presentation") || type === "application/rtf" || type === "application/x-subrip") return "document";
   return "other";
+}
+
+/** The type a dropped file is sent as, by extension, when the browser reports none or one it made up (all in the list above). */
+const FILE_EXTENSION_TYPES: Record<string, string> = {
+  mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", wav: "audio/wav", webm: "audio/webm", ogg: "audio/ogg", oga: "audio/ogg",
+  pdf: "application/pdf", txt: "text/plain", md: "text/markdown", vtt: "text/vtt", srt: "application/x-subrip", rtf: "application/rtf", csv: "text/csv",
+  doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ppt: "application/vnd.ms-powerpoint", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", zip: "application/zip",
+  mp4: "video/mp4", mov: "video/quicktime",
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", heic: "image/heic", heif: "image/heif"
+};
+
+const extensionOf = (name: string) => name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
+
+/**
+ * The type to send a file dropped into a Story's Files as: the browser's own
+ * when the collection keeps it, otherwise what its extension implies. `null`
+ * when Byline can't keep it. The server's MIME list still decides.
+ */
+export function reportingMimeType(name: string, type: string): string | null {
+  const mime = type.toLowerCase().split(";")[0].trim();
+  if ((REPORTING_FILE_MIME_TYPES as readonly string[]).includes(mime)) return mime;
+  return FILE_EXTENSION_TYPES[extensionOf(name)] ?? null;
+}
+
+/** Why a file can't go in a Story's Files, or `null` when it can. Said before the upload starts, not after. */
+export function reportingUploadProblem(name: string, type: string, bytes: number): string | null {
+  if (!reportingMimeType(name, type)) return "Byline can't keep this kind of file. Save it as a PDF, or add a link to it instead.";
+  if (bytes === 0) return "This file is empty.";
+  if (bytes > REPORTING_LIMITS.fileBytes) return `This file is larger than ${Math.round(REPORTING_LIMITS.fileBytes / 1_048_576)} MB. Add a link to it instead.`;
+  return null;
 }
 
 /** The type an uploaded interview recording is sent as when the browser reports none, by extension (all in the list above). */
@@ -161,7 +196,7 @@ export function recordingMimeType(name: string, type: string): string | null {
   const mime = type.toLowerCase().split(";")[0].trim();
   if ((REPORTING_FILE_MIME_TYPES as readonly string[]).includes(mime)) return reportingFileKind(mime) === "audio" ? mime : null;
   if (mime !== "" && mime !== "application/octet-stream") return null;
-  return RECORDING_EXTENSION_TYPES[name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? ""] ?? null;
+  return RECORDING_EXTENSION_TYPES[extensionOf(name)] ?? null;
 }
 
 /**
@@ -276,9 +311,9 @@ export type StoryMaterialKind = StoryMaterialItem["kind"];
 
 /** The lightweight filters: views over one feed, never filing destinations. */
 export const MATERIAL_FILTERS = [
-  { value: "all", label: "All" },
+  { value: "all", label: "Everything" },
   { value: "audio", label: "Audio" },
-  { value: "documents", label: "Documents" },
+  { value: "documents", label: "Documents and links" },
   { value: "photos", label: "Photos" },
   { value: "notes", label: "Notes" }
 ] as const;
@@ -307,23 +342,12 @@ export function materialMatchesSearch(item: StoryMaterialItem, query: string): b
   return haystack.includes(needle);
 }
 
+/** Whether a filter would show anything: the filter menu lists only the kinds a Story has. */
+export function materialFiltersFor(items: StoryMaterialItem[]): Array<(typeof MATERIAL_FILTERS)[number]> {
+  return MATERIAL_FILTERS.filter((filter) => filter.value === "all" || items.some((item) => materialMatchesFilter(item, filter.value)));
+}
+
 /** Newest first, ties broken by key so the feed never reshuffles. */
 export function sortMaterial(items: StoryMaterialItem[]): StoryMaterialItem[] {
   return [...items].sort((a, b) => (a.occurredAt === b.occurredAt ? a.key.localeCompare(b.key) : a.occurredAt < b.occurredAt ? 1 : -1));
-}
-
-/** Groups the feed under the newsroom day it happened ("Today", "Yesterday", or the date). */
-export function materialDayGroups(items: StoryMaterialItem[], timeZone: string, now = new Date()): Array<{ label: string; items: StoryMaterialItem[] }> {
-  const day = (iso: string | Date) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
-  const today = day(now);
-  const yesterday = day(new Date(now.getTime() - 86_400_000));
-  const groups: Array<{ label: string; items: StoryMaterialItem[] }> = [];
-  for (const item of items) {
-    const key = day(item.occurredAt);
-    const label = key === today ? "Today" : key === yesterday ? "Yesterday" : new Intl.DateTimeFormat("en-US", { timeZone, month: "short", day: "numeric", year: key.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric" }).format(new Date(item.occurredAt));
-    const last = groups.at(-1);
-    if (last?.label === label) last.items.push(item);
-    else groups.push({ label, items: [item] });
-  }
-  return groups;
 }

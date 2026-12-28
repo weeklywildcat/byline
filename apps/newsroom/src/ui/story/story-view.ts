@@ -7,7 +7,7 @@
  *
  * Review, History, Performance and a Transcript are focused views reached
  * deliberately (the header's Review action or status, the overflow menu, a
- * transcript in Plan's Reporting), each with a way back to the workspace.
+ * transcript in Plan's Files), each with a way back to the workspace.
  * They are never tabs. Performance is a published Story's audience
  * (docs/google-analytics.md); Plan and Write stay the only workspaces.
  *
@@ -18,12 +18,13 @@
  * | --- | --- |
  * | `?view=plan` / `?view=write` | that workspace |
  * | `?view=plan&section=reporting` | Plan, at a section |
+ * | `?view=write&panel=suggestions` | Write, with a panel open beside the article |
  * | `?view=review` / `?view=history` / `?view=performance` | the focused view |
  * | `?transcript=<id>` | the transcript, focused, over Plan |
  * | (none) | the default workspace for this Story (`defaultWorkspace`) |
  *
  * Older links keep working: `?view=reporting`, `?tab=reporting`,
- * `?appointment=` and `?capture=` open Plan at Reporting; `?tab=plan` opens
+ * `?appointment=` and `?capture=` open Plan at Files; `?tab=plan` opens
  * Plan; `?tab=production` opens Plan at To do (where media assignments now
  * live); `?tab=write`, `?tab=live` and `?tab=publish` open Write;
  * `?tab=history` opens History.
@@ -36,13 +37,21 @@ export type StoryWorkspace = (typeof STORY_WORKSPACES)[number];
 export const STORY_MODES = ["review", "history", "performance", "transcript"] as const;
 export type StoryMode = (typeof STORY_MODES)[number];
 
-/** Plan's sections, in reading order: what the jump links and old links can name. */
-export const PLAN_SECTIONS = ["brief", "reporting", "todo", "activity"] as const;
+/**
+ * Plan's sections, in reading order: what the jump links and old links can
+ * name. On screen `activity` is Comments and `reporting` is Files; the keys
+ * stay because notifications and saved links use them.
+ */
+export const PLAN_SECTIONS = ["brief", "activity", "todo", "reporting"] as const;
 export type PlanSection = (typeof PLAN_SECTIONS)[number];
 
-/** What a capture shortcut asks Plan's Reporting to open. */
+/** What a capture shortcut asks Plan's Files to open. */
 export const CAPTURE_INTENTS = ["note", "record", "file", "photo", "link", "transcript"] as const;
 export type CaptureIntent = (typeof CAPTURE_INTENTS)[number];
+
+/** What can be open beside the article when a Story is written together. */
+export const WRITING_PANELS = ["suggestions", "comments", "drafts"] as const;
+export type WritingPanel = (typeof WRITING_PANELS)[number];
 
 export type StoryLocation = {
   /** The workspace the address names, or `null` when it names none (the Story's default applies). */
@@ -52,9 +61,10 @@ export type StoryLocation = {
   capture: CaptureIntent | null;
   transcript: number | null;
   appointment: string;
+  panel: WritingPanel | null;
 };
 
-export type StoryPlace = { workspace?: StoryWorkspace | null; mode?: StoryMode | null; section?: PlanSection | null; capture?: CaptureIntent | null; transcript?: number | null; appointment?: string | null };
+export type StoryPlace = { workspace?: StoryWorkspace | null; mode?: StoryMode | null; section?: PlanSection | null; capture?: CaptureIntent | null; transcript?: number | null; appointment?: string | null; panel?: WritingPanel | null };
 
 const pick = <T extends string>(values: readonly T[], value: string | null): T | null => (value !== null && (values as readonly string[]).includes(value) ? (value as T) : null);
 
@@ -71,7 +81,7 @@ export function parseStoryLocation(search: string): StoryLocation {
   let mode: StoryMode | null = view === "review" || view === "history" || view === "performance" ? view : null;
 
   if (!workspace && !mode) {
-    // Reporting is Plan's Reporting section now; every way that used to open it still does.
+    // Reporting is Plan's Files section now; every way that used to open it still does.
     if (view === "reporting" || legacy === "reporting" || capture || appointment) { workspace = "plan"; section ??= "reporting"; }
     else if (legacy === "history") mode = "history";
     else if (legacy === "plan") workspace = "plan";
@@ -82,7 +92,8 @@ export function parseStoryLocation(search: string): StoryLocation {
   if (transcript !== null && !mode) { mode = "transcript"; workspace = "plan"; section ??= "reporting"; }
   // A section only means something in Plan.
   if (section && !workspace && !mode) workspace = "plan";
-  return { workspace, mode, section, capture, transcript, appointment };
+  const panel = workspace === "write" && !mode ? pick(WRITING_PANELS, params.get("panel")) : null;
+  return { workspace, mode, section, capture, transcript, appointment, panel };
 }
 
 /**
@@ -93,7 +104,7 @@ export function parseStoryLocation(search: string): StoryLocation {
  */
 export function storyLocationSearch(search: string, next: StoryPlace): string {
   const params = new URLSearchParams(search);
-  for (const key of ["tab", "view", "section", "capture", "transcript", "appointment"]) params.delete(key);
+  for (const key of ["tab", "view", "section", "capture", "transcript", "appointment", "panel"]) params.delete(key);
   if (next.mode === "review" || next.mode === "history" || next.mode === "performance") params.set("view", next.mode);
   else if (next.mode === "transcript" && next.transcript) params.set("transcript", String(next.transcript));
   else if (next.workspace) params.set("view", next.workspace);
@@ -101,6 +112,7 @@ export function storyLocationSearch(search: string, next: StoryPlace): string {
   if (plan && next.section) params.set("section", next.section);
   if (plan && next.capture) params.set("capture", next.capture);
   if (plan && next.appointment) params.set("appointment", next.appointment);
+  if (!next.mode && next.workspace === "write" && next.panel) params.set("panel", next.panel);
   const text = params.toString();
   return text ? `?${text}` : "";
 }

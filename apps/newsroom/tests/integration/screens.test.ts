@@ -1,10 +1,13 @@
 import { createLocalReq, getPayload, type Payload, type PayloadRequest } from "payload";
+import { sql } from "@payloadcms/db-postgres";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newsroomEndpoints } from "../../src/newsroom/endpoints";
 import { homeBootstrap, screenContext, storyWorkspace } from "../../src/newsroom/screen-models";
 import { scheduledPublicationsForStories } from "../../src/newsroom/scheduled-publication";
 import { changeStoryNote, storyNotes } from "../../src/newsroom/story-notes";
+import { previewStoryVersion, storyVersions } from "../../src/newsroom/story-history";
+import { plainTextToLexical, lexicalToPlainText } from "../../src/newsroom/live-text";
 import type { User } from "../../src/payload-types";
 
 /**
@@ -376,6 +379,29 @@ describe("native publication and History actions", () => {
     expect((await scheduledPublicationsForStories(await ctxAs("editor"), [story.id])).size).toBe(0);
   });
 
+  it("previews only the requested saved article without restoring or leaking a version", async () => {
+    const story = await payload.create({ collection: "stories", draft: true, data: {
+      headline: "Original headline", deck: "Original deck", body: plainTextToLexical("Original body.") as never
+    }, req: await reqAs("alice"), overrideAccess: false });
+    const original = await storyVersions(await ctxAs("alice"), story.id);
+    const version = Number(original.latest);
+    await payload.update({ collection: "stories", id: story.id, draft: true, data: {
+      headline: "Revised headline", body: plainTextToLexical("Revised body.") as never
+    }, req: await reqAs("alice"), overrideAccess: false });
+
+    const before = await storyVersions(await ctxAs("editor"), story.id);
+    const saved = await previewStoryVersion(await ctxAs("alice"), story.id, version);
+    expect(saved.doc).toMatchObject({ id: story.id, headline: "Original headline", deck: "Original deck" });
+    expect(lexicalToPlainText(saved.doc.body)).toBe("Original body.");
+    expect(saved.doc).not.toHaveProperty("versionActor");
+    await expect(previewStoryVersion(await ctxAs("carol"), story.id, version)).rejects.toThrow();
+    await expect(previewStoryVersion(await ctxAs("editor"), storyId, version)).rejects.toThrow("This version does not belong to this story.");
+    expect(await storyVersions(await ctxAs("editor"), story.id)).toEqual(before);
+    const current = await payload.findByID({ collection: "stories", id: story.id, draft: true });
+    expect(current.headline).toBe("Revised headline");
+    expect(lexicalToPlainText(current.body)).toBe("Revised body.");
+  });
+
   it("lists native versions, records their authors and restores a draft without publishing it", async () => {
     const section = await payload.create({ collection: "sections", data: { name: "History test section", slug: "history-test-section" } });
     const story = await payload.create({ collection: "stories", draft: true, data: { headline: "First version", section: section.id }, req: await reqAs("alice"), overrideAccess: false });
@@ -417,6 +443,9 @@ describe("native publication and History actions", () => {
 describe("protected newsroom workflows", () => {
   it("shows meaningful activity, reads edits from versions (never logs autosaves) and keeps notes on the team", async () => {
     const story = await payload.create({ collection: "stories", draft: true, data: { headline: "Private reporting notes fixture" }, req: await reqAs("alice"), overrideAccess: false });
+    // Reproduce Payload's intermittent timestamp skew on the initial version.
+    // This is still a creation, not an edit, even when the nested timestamps differ.
+    await payload.db.drizzle.execute(sql`UPDATE "_stories_v" SET "version_updated_at" = "version_created_at" + interval '1 millisecond' WHERE "parent_id" = ${story.id}`);
     const params = { id: String(story.id) };
     await payload.update({ collection: "stories", id: story.id, draft: true, autosave: true, data: { headline: "Changed private reporting notes fixture" }, req: await reqAs("alice"), overrideAccess: false });
     const path = "/byline/stories/:id";

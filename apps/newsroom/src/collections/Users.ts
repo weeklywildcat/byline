@@ -92,6 +92,7 @@ export const Users: CollectionConfig = {
       await db.execute(sql`delete from byline_dbsc_sessions where user_id = ${id}`);
       // A person's notifications go with their account (their inbox is private to them; nobody else reads it).
       await req.payload.db.deleteMany({ collection: "notifications", where: { recipient: { equals: id } }, req });
+      await req.payload.db.deleteMany({ collection: "push-subscriptions", where: { user: { equals: id } }, req });
     }],
     beforeLogin: [
       ({ user }) => {

@@ -1,6 +1,7 @@
 import { DefaultTemplate } from "@payloadcms/next/templates";
 import type { AdminViewServerProps } from "payload";
-import { AdminRoot } from "@byline/newsroom-ui/components/admin-root";
+import { AccountPage } from "../ui/account/AccountTabs";
+import { linkedPerson } from "../ui/shell/account-server";
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@byline/newsroom-ui/ui/card";
 import { requestUser } from "../access/user";
@@ -13,6 +14,7 @@ export async function BylineConnectedApps({ initPageResult, params, searchParams
   const { req, locale, permissions, visibleEntities } = initPageResult;
   redirectIfSignedOut({ req, params, searchParams });
   const user = requestUser(req);
+  const person = user ? await linkedPerson(req.payload, req.user ?? undefined, user.linkedPerson) : null;
   const config = mcpConfig();
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(searchParams ?? {})) {
@@ -27,17 +29,17 @@ export async function BylineConnectedApps({ initPageResult, params, searchParams
   const ticket = auth && user ? consentTicket(auth, user.id, req.payload.secret) : null;
   return (
     <DefaultTemplate i18n={req.i18n} locale={locale} params={params} payload={req.payload} permissions={permissions} req={req} searchParams={searchParams} user={req.user ?? undefined} visibleEntities={visibleEntities}>
-      <AdminRoot toaster={false}>
-        <main className="mx-auto grid w-full max-w-3xl min-w-0 gap-4 px-4 py-6 md:px-8">
+      <AccountPage current="connected-apps" hasProfile={person?.exists ?? false}>
           <div className="grid gap-1"><h1 className="text-2xl font-semibold">Connected apps</h1><p className="text-sm text-muted-foreground">Manage external access to your Byline account.</p></div>
           {!user || !config ? <Card><CardContent className="py-4 text-sm text-muted-foreground">External connections are unavailable. Ask your newsroom administrator.</CardContent></Card> : <>
             {auth && ticket && client ? <Card>
-              <CardHeader><CardTitle>Connect {client.name}?</CardTitle><CardDescription>This app will be able to read the newsroom planning information your account can access, including unpublished story titles, assignments and appointment timing. {write ? "It may also read and edit authorized article drafts and private story briefs, create pitches, manage plans and collections, assign work, edit media metadata, and participate in editorial review. Changes can notify newsroom staff. Additional capabilities are listed below." : "It cannot change or publish stories, or read article bodies, sources, notes, resource links or transcripts."}</CardDescription></CardHeader>
+              <CardHeader><CardTitle>Connect {client.name}?</CardTitle><CardDescription>This app will be able to read the newsroom planning information your account can access, including unpublished story titles, assignments, meeting agendas, Project milestones, coverage plans and appointment timing. {write ? "It may also read and edit authorized article drafts and private story briefs, create pitches, manage coverage plans, Projects and meetings, create action items, assign and update work, upload selected files to the shared Media Library, edit media metadata, and participate in editorial review. Changes can notify newsroom staff. Additional capabilities are listed below." : "It cannot change or publish stories, or read article bodies, sources, notes, resource links or transcripts."}</CardDescription></CardHeader>
               <CardContent className="grid gap-4">
                 {flags.publishEnabled && <p className="text-sm">Publishing access: approve reviews, publish or schedule articles, and make public corrections and live updates, manage the homepage, and coordinate distribution.</p>}
-                {flags.reportingEnabled && <p className="text-sm">Reporting access: read and edit authorized source records, reporting notes, interviews and story resources, and read authorized transcript text and private file metadata, including confidential material where your account permits. Never share with unauthorized parties.</p>}
+                {flags.reportingEnabled && <p className="text-sm">Reporting access: read and edit authorized source records, reporting notes, interviews, meeting notes and decisions, coverage plan notes, Project decisions and story resources, upload selected private reporting files and import transcript documents, and read authorized transcript text and private file metadata, including confidential material where your account permits. Never share with unauthorized parties.</p>}
                 {flags.pollsEnabled && <p className="text-sm">Poll Studio access: read authorized poll definitions, create and edit drafts, publish and close surveys, manage collection settings and fieldwork. Does not grant access to respondent answers or pairing credentials.</p>}
                 {flags.pollResultsEnabled && <p className="text-sm">Poll results access: read authorized aggregate survey statistics with small-group suppression. No individual responses, written answers, or kiosk credentials.</p>}
+                {flags.eventsEnabled && <p className="text-sm">Events access: send signed notifications about authorized newsroom changes to this app, even while you are offline. Notifications contain record identifiers and timestamps, not story text, task details, meeting notes, or planning notes. Disconnecting stops event delivery.</p>}
                 {flags.manageEnabled && <p className="text-sm">Management access: trash articles (including public articles), cancel their schedules, and permanently remove certain newsroom records where your role permits it.</p>}
                 <p className="break-all text-sm text-muted-foreground">Return address: {auth.redirect_uri}</p>
                 <form action="/mcp/authorize" method="post" className="flex flex-wrap gap-2">
@@ -64,8 +66,7 @@ export async function BylineConnectedApps({ initPageResult, params, searchParams
               </CardContent>
             </Card>
           </>}
-        </main>
-      </AdminRoot>
+      </AccountPage>
     </DefaultTemplate>
   );
 }

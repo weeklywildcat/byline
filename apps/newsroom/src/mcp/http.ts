@@ -174,7 +174,7 @@ export async function handleMcp(payload: Payload, request: Request, config: McpC
 async function serve(request: Request, server: () => ReturnType<typeof createBylineServer>) {
   const handler = createMcpHandler(server, { maxRequestBodySize: 64 * 1024, maxSubscriptions: 0, responseMode: "json" });
   const result = await handler.fetch(request);
-  // Disallow long-lived subscriptions; the catalog contains only finite tools.
+  // No streaming subscriptions; MCP Events use verified outbound webhooks.
   const headers = new Headers(result.headers);
   for (const [key, value] of Object.entries(PRIVATE)) headers.set(key, value);
   return new Response(result.body, { status: result.status, headers });

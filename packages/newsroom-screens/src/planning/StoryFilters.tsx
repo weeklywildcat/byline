@@ -7,7 +7,7 @@ import { Checkbox } from "@byline/newsroom-ui/ui/checkbox";
 import { Field, FieldGroup, FieldLabel } from "@byline/newsroom-ui/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@byline/newsroom-ui/ui/input-group";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle, DrawerTrigger } from "@byline/newsroom-ui/ui/drawer";
-import { useAnyCoarsePointer, useElementWidth } from "@byline/newsroom-ui/lib/hooks";
+import { useTouchLayout, useElementWidth } from "@byline/newsroom-ui/lib/hooks";
 import { Popover, PopoverContent, PopoverTrigger } from "@byline/newsroom-ui/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@byline/newsroom-ui/ui/select";
 import { EMPTY_PLANNING_FILTERS, normalizePlanningFilters, type PlanningFilters, type PlanningPerson, type PlanningWorkflowStatus } from "../planning/planning-model";
@@ -47,6 +47,7 @@ function moreFilterChips(filters: PlanningFilters): Array<{ key: string; label: 
   if (filters.visualStatus) chips.push({ key: "visual", label: `Visuals: ${VISUAL_STATUSES.find((item) => item.value === filters.visualStatus)?.label || filters.visualStatus}`, clear: { visualStatus: "" } });
   if (filters.deadlineFrom || filters.deadlineTo) chips.push({ key: "deadline", label: `Deadline ${filters.deadlineFrom || "…"} – ${filters.deadlineTo || "…"}`, clear: { deadlineFrom: "", deadlineTo: "" } });
   if (filters.plannedFrom || filters.plannedTo) chips.push({ key: "planned", label: `Planned ${filters.plannedFrom || "…"} – ${filters.plannedTo || "…"}`, clear: { plannedFrom: "", plannedTo: "" } });
+  if (filters.starred) chips.push({ key: "starred", label: "Starred", clear: { starred: false } });
   if (filters.mine) chips.push({ key: "mine", label: "Mine", clear: { mine: false } });
   if (filters.unassigned) chips.push({ key: "unassigned", label: "Unassigned", clear: { unassigned: false } });
   if (filters.overdue) chips.push({ key: "overdue", label: "Overdue", clear: { overdue: false } });
@@ -76,7 +77,7 @@ export type StoryFiltersProps = {
 export function StoryFilters({ filters, onChange, statuses, writers, editors, showPublished, today }: StoryFiltersProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [frameRef, width] = useElementWidth<HTMLDivElement>();
-  const touch = useAnyCoarsePointer();
+  const touch = useTouchLayout();
   const compact = width > 0 && width < 720;
   const update = (patch: Partial<PlanningFilters>) => onChange(normalizePlanningFilters({ ...filters, ...patch }));
   const chips = [...moreFilterChips(filters), ...(showPublished?.value ? [{ key: "published", label: "Showing published", clear: {} as Partial<PlanningFilters> }] : [])];

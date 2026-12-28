@@ -2,7 +2,10 @@
 
 import type { ArticleMediaAsset, MediaId, PublicEventReference, PublicStoryReference } from "@byline/article-body";
 import { mediaKey } from "@byline/article-body";
+import type { SuggestingSession } from "../collab/suggesting";
 import type { DataProjectChoice } from "../data-project";
+import type { ProposedChange } from "../passages";
+import type { StoryCanvas } from "./story-canvas";
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 /**
@@ -76,15 +79,50 @@ export type BylineEditorHost = {
   timeZone?: string;
   locale?: string;
   /**
-   * Receives the canvas's block inserter when the editor mounts (null when it
-   * unmounts), so newsroom surfaces outside the canvas (the Reporting sheet's
-   * "Insert quote") insert through the same Lexical command as the slash menu.
+   * Writing together (docs/collaborative-writing.md). When present, the
+   * canvas binds to a shared document instead of its stored value. The host
+   * owns the connection; the editor only binds to what it is given.
+   * "pending" while the host is still finding out whether the Story is
+   * shared: nothing may be typed yet, because the shared draft would replace it.
    */
-  registerInserter?: (insert: StoryBlockInserter | null) => void;
+  collaboration?: EditorCollaboration | "pending" | null;
 };
 
-/** Inserts one Byline block with initial fields where the writer is; false when the editor is read-only. */
-export type StoryBlockInserter = (type: "reportedQuote", fields: Record<string, unknown>) => boolean;
+/** One editor mount's share of a collaborative document. */
+export type CollaborationHandle = {
+  doc: import("yjs").Doc;
+  provider: import("@lexical/yjs").Provider;
+  /** May the writer type now (connected, synced and allowed to write)? */
+  editable: () => boolean;
+  subscribe: (listener: () => void) => () => void;
+  /** This writer's cursor label (the server replaces it with the account's own). */
+  name: string;
+  color: string;
+  /** Connect, once the editor is bound to the document (so it sees everything that arrives). */
+  start: () => void;
+  /** Has the whole draft arrived? */
+  synced: () => boolean;
+  /** Suggesting: the editor gets a private copy, and hands over what it changes. */
+  suggesting?: {
+    initial: readonly ProposedChange[];
+    onSession: (session: SuggestingSession | null) => void;
+    /** Something that can't be suggested was put back. */
+    onRefused: () => void;
+  };
+  /** What is on the canvas, for comments and suggestions beside it. */
+  onCanvas?: (canvas: StoryCanvas | null) => void;
+  /** Called when the editor unmounts. */
+  close: () => void;
+};
+
+export type EditorCollaboration = {
+  /** Open a share for one editor mount (Payload remounts the editor after some saves). */
+  open: () => CollaborationHandle;
+  /** Only words can change: tools that insert blocks are put away. */
+  wordsOnly?: boolean;
+  /** Start a comment on the selected words. */
+  onComment?: () => void;
+};
 
 export type { DataProjectChoice, DataProjectPublication } from "../data-project";
 

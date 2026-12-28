@@ -38,4 +38,5 @@ export const getJson = <T,>(api: string, path: string) => request<T>(api, path);
 
 export const postJson = <T,>(api: string, path: string, data: unknown) => request<T>(api, path, { method: "POST", body: JSON.stringify(data) });
 export const patchJson = <T,>(api: string, path: string, data: unknown) => request<T>(api, path, { method: "PATCH", body: JSON.stringify(data) });
+export const putJson = <T,>(api: string, path: string, data: unknown) => request<T>(api, path, { method: "PUT", body: JSON.stringify(data) });
 export const deleteJson = <T,>(api: string, path: string, data: unknown) => request<T>(api, path, { method: "DELETE", body: JSON.stringify(data) });

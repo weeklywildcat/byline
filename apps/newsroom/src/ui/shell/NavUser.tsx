@@ -5,7 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@byline/newsroom-ui/ui/avat
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@byline/newsroom-ui/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@byline/newsroom-ui/ui/sidebar";
 import { cn } from "@byline/newsroom-ui/lib/utils";
-import { ChevronsUpDown, Compass, Keyboard, LogOut, NotebookPen, Plug, ShieldCheck, UserRound, UserX, Wrench } from "lucide-react";
+import { ChevronsUpDown, Compass, Keyboard, LogOut, NotebookPen, Settings, UserRound, Wrench } from "lucide-react";
 import { ShellLink } from "./navigation";
 import { initials } from "../person-name";
 import { useSignOut } from "./sign-out";
@@ -37,10 +37,12 @@ function Identity({ user, compact = false }: { user: ShellUser; compact?: boolea
 }
 
 /**
- * The account menu in the sidebar footer. System administration (the raw
- * Payload maintenance screens) lives here, for administrators only, so it
- * never reads as part of the newsroom's navigation. My profile uses the same
- * guarded navigation as the sidebar. `compact` (the Story workspace's icon
+ * The account menu in the sidebar footer, kept short: My profile (which holds
+ * sign-in security and connected apps as tabs), the personal tools, one
+ * administration entry and one Sign out. Administrators get System
+ * administration, which opens on Site; editors, who manage only People, get
+ * Site. Neither ever reads as part of the newsroom's navigation. Links use the
+ * same guarded navigation as the sidebar. `compact` (the Story workspace's icon
  * rail) shows only the avatar, with the name as its tooltip, whatever state
  * the sidebar around it is in; the menu is the same.
  */
@@ -49,7 +51,7 @@ export function NavUser({ user, systemHref, logoutUrl, loginHref, compact = fals
   const canManagePeople = account?.role === "editor" || account?.role === "administrator";
   const { admin } = useNewsroomRoutes();
   const { isMobile, state } = useSidebar();
-  const { signingOut, signOut, signOutAndForget } = useSignOut(logoutUrl, loginHref);
+  const { signingOut, signOut } = useSignOut(logoutUrl, loginHref);
   const { openHelp } = useBylineShortcuts();
   const { replayWelcome } = useOnboarding();
 
@@ -68,24 +70,18 @@ export function NavUser({ user, systemHref, logoutUrl, loginHref, compact = fals
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            {user.profileHref ? <DropdownMenuItem render={<ShellLink href={user.profileHref} />}><UserRound aria-hidden="true" />My profile</DropdownMenuItem> : null}
-            <DropdownMenuItem render={<ShellLink href={`${admin}/security`} />}><ShieldCheck aria-hidden="true" />Account security</DropdownMenuItem>
-            <DropdownMenuItem render={<ShellLink href={`${admin}/connected-apps`} />}><Plug aria-hidden="true" />Connected apps</DropdownMenuItem>
+            {/* My profile holds Security and Connected apps as tabs; an account with no staff profile opens on Security. */}
+            <DropdownMenuItem render={<ShellLink href={user.profileHref ?? `${admin}/security`} />}><UserRound aria-hidden="true" />My profile</DropdownMenuItem>
             {/* Field Mode: the reporter's phone-first capture screen (its own shell, docs/field-mode.md). */}
             <DropdownMenuItem render={<ShellLink href={`${admin}/field`} />}><NotebookPen aria-hidden="true" />Field Mode</DropdownMenuItem>
             <DropdownMenuItem onClick={openHelp}><Keyboard aria-hidden="true" />Keyboard shortcuts<DropdownMenuShortcut>?</DropdownMenuShortcut></DropdownMenuItem>
             <DropdownMenuItem onClick={replayWelcome}><Compass aria-hidden="true" />Take the Byline tour</DropdownMenuItem>
             <DropdownMenuSeparator />
-            {canManagePeople ? (
-              <>
-                <DropdownMenuGroup>
-                  <DropdownMenuItem render={<ShellLink href={`${admin}/site`} />}>Site</DropdownMenuItem>
-                  {systemHref ? <DropdownMenuItem render={<ShellLink href={systemHref} />}><Wrench aria-hidden="true" />System administration</DropdownMenuItem> : null}
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-              </>
+            {systemHref ? (
+              <DropdownMenuItem render={<ShellLink href={`${admin}/site`} />}><Wrench aria-hidden="true" />System administration</DropdownMenuItem>
+            ) : canManagePeople ? (
+              <DropdownMenuItem render={<ShellLink href={`${admin}/site`} />}><Settings aria-hidden="true" />Site</DropdownMenuItem>
             ) : null}
-            <DropdownMenuItem onClick={signOutAndForget} disabled={signingOut}><UserX aria-hidden="true" />Sign out and forget this account</DropdownMenuItem>
             <DropdownMenuItem onClick={signOut} disabled={signingOut}><LogOut aria-hidden="true" />{signingOut ? "Signing out…" : "Sign out"}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

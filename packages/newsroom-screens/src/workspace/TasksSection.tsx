@@ -13,7 +13,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, Con
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@byline/newsroom-ui/ui/empty";
 import { Field, FieldLabel } from "@byline/newsroom-ui/ui/field";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@byline/newsroom-ui/ui/item";
-import { WorkspaceDialog } from "./dialog-shell";
+import { RemoveControl, WorkspaceDialog } from "./dialog-shell";
 import { AddButton, SectionFailed } from "./parts";
 import { TASK_PRIORITY_OPTIONS, TaskQuickFields, type TaskQuickUpdate } from "../story/TaskQuickFields";
 import { useDialogTarget } from "./dialog-target";
@@ -53,12 +53,14 @@ type TaskDialogProps = {
   task: EditorialTask | null;
   onClose: () => void;
   finalFocus: () => HTMLElement | null;
-  /** "checklist": the Story Context's wording for the same record (docs/story-screen.md#checklist). */
-  wording?: "task" | "checklist";
+  /** "todo": Plan's wording for the same record (docs/story-screen.md#plan). */
+  wording?: "task" | "todo";
 };
 
 export function TaskDialog({ open, task, onClose, finalFocus, wording = "task" }: TaskDialogProps) {
-  const noun = wording === "checklist" ? "item" : "task";
+  const noun = wording === "todo" ? "to-do" : "task";
+  const added = wording === "todo" ? "To-do added." : "Task added.";
+  const saved = wording === "todo" ? "To-do saved." : "Task saved.";
   const { storyId, editorial, data, timezone, caps, currentUserId, announce } = useWorkspace();
   const cache = useWorkspaceCache();
   const people = peopleOptions(data.people);
@@ -73,8 +75,8 @@ export function TaskDialog({ open, task, onClose, finalFocus, wording = "task" }
     mutationFn: () => editorial.createTask({ title: title.trim(), storyId, assigneeId: Number(assignee?.id) || (caps.assign ? null : currentUserId || null), dueAt, priority }),
     onSuccess: (response) => {
       cache.write((current) => appendNewTasks(current, response.tasks));
-      announce(wording === "checklist" ? "Checklist item added." : "Task added.");
-      toast.success(wording === "checklist" ? "Checklist item added." : "Task added.");
+      announce(added);
+      toast.success(added);
       onClose();
     },
     onError: (failure) => setError(describeEditorialError(failure, "The task couldn't be added. Try again.")),
@@ -82,15 +84,27 @@ export function TaskDialog({ open, task, onClose, finalFocus, wording = "task" }
   });
   const edit = useMutation({
     mutationFn: () => editorial.updateTask(task!.id, { title: title.trim(), dueAt, priority, ...(caps.assign ? { assigneeId: Number(assignee?.id) || null } : {}) }),
-    onSuccess: (updated) => { cache.write((current) => applyTask(current, updated)); announce("Task saved."); toast.success("Task saved."); onClose(); },
+    onSuccess: (updated) => { cache.write((current) => applyTask(current, updated)); announce(saved); toast.success(saved); onClose(); },
     onError: (failure) => setError(describeEditorialError(failure, "The task couldn't be saved. Try again.")),
     onSettled: () => { void cache.invalidate(); }
   });
 
-  const pending = create.isPending || edit.isPending;
+  const remove = useMutation({
+    mutationFn: () => editorial.deleteTask(task!.id),
+    onSuccess: () => {
+      cache.write((current) => (current ? { ...current, tasks: current.tasks.filter((item) => String(item.id) !== String(task!.id)) } : current));
+      const removed = wording === "todo" ? "To-do removed." : "Task removed.";
+      announce(removed); toast.success(removed); onClose();
+    },
+    onError: (failure) => setError(describeEditorialError(failure, `The ${noun} couldn't be removed. Try again.`)),
+    onSettled: () => { void cache.invalidate(); }
+  });
+
+  const pending = create.isPending || edit.isPending || remove.isPending;
   const dirty = task ? title.trim() !== task.title || (task.dueAt || null) !== dueAt || task.priority !== priority || (caps.assign && Number(task.assigneeId || task.assignee?.id || 0) !== Number(assignee?.id || 0)) : Boolean(title.trim() || dueAt || priority !== "normal");
 
-  return <WorkspaceDialog open={open} onClose={onClose} finalFocus={finalFocus} title={wording === "checklist" ? (task ? "Edit checklist item" : "Add checklist item") : task ? "Edit task" : "Add task"} description={wording === "checklist" ? "Something small to confirm or check before the story runs." : "Work that has to happen before this story can run."} submitLabel={task ? `Save ${noun}` : `Add ${noun}`} pendingLabel={task ? "Saving…" : "Adding…"} pending={pending} dirty={dirty} error={error} onSubmit={() => { setAttempted(true); setError(""); if (title.trim()) task ? edit.mutate() : create.mutate(); }}>
+  return <WorkspaceDialog open={open} onClose={onClose} finalFocus={finalFocus} title={task ? `Edit ${noun}` : `Add ${noun}`} description="Work that has to happen before this story can run." submitLabel={task ? `Save ${noun}` : `Add ${noun}`} pendingLabel={task ? "Saving…" : "Adding…"} pending={pending} dirty={dirty} error={error} onSubmit={() => { setAttempted(true); setError(""); if (title.trim()) task ? edit.mutate() : create.mutate(); }}
+    secondary={task && caps.addTask ? <RemoveControl label={`Remove ${noun}`} title={`Remove this ${noun}?`} description="This can't be undone." confirmLabel="Remove" pending={pending} onStart={() => setError("")} onConfirm={() => remove.mutate()} /> : null}>
     <TextField label="What needs doing?" value={title} onChange={setTitle} maxLength={240} error={attempted && !title.trim() ? "Add a title." : undefined} />
     <div className="grid gap-4 sm:grid-cols-2">
       {caps.assign ? <Field><FieldLabel htmlFor="ws-task-assignee">Assigned to</FieldLabel><AssigneePicker id="ws-task-assignee" people={people} value={assignee} onChange={setAssignee} disabled={pending} /></Field> : null}

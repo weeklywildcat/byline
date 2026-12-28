@@ -155,6 +155,7 @@ export function PersonEditor({
   onWorkChange,
   accessPanel,
   previewStyle,
+  toolbarStart,
 }: {
   api: PeopleApi;
   detail: PersonDetail;
@@ -169,6 +170,8 @@ export function PersonEditor({
   onWorkChange: (work: PersonWork | null) => void;
   accessPanel?: ReactNode;
   previewStyle?: CSSProperties;
+  /** My profile only: what leads the toolbar in place of its caption (the account's tabs). */
+  toolbarStart?: ReactNode;
 }) {
   const [saved, setSaved] = useState(detail);
   const [draft, setDraft] = useState(() => clonePerson(detail.person));
@@ -349,6 +352,8 @@ export function PersonEditor({
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
+        ) : toolbarStart ? (
+          <div className="min-w-0 flex-1">{toolbarStart}</div>
         ) : (
           <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
             Your public profile

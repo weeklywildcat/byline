@@ -56,11 +56,11 @@ export function MediaDialog({ open, assignment, onClose, finalFocus }: MediaDial
 
   const handlers = (message: string) => ({
     onSuccess: (response: MediaAssignmentsResponse) => { cache.write((current) => applyMedia(current, response)); toast.success(message); onClose(); },
-    onError: (failure: unknown) => setError(workspaceError(failure, "The assignment couldn't be saved. Try again.")),
+    onError: (failure: unknown) => setError(workspaceError(failure, "The to-do couldn't be saved. Try again.")),
     onSettled: () => { void cache.invalidate(); }
   });
-  const save = useMutation({ mutationFn: () => client.saveMediaAssignment(storyId, mediaFormToInput(form, assignment ?? undefined, { manage, assign: caps.assignMedia }, timezone), assignment?.id), ...handlers(assignment ? "Assignment saved." : "Assignment added.") });
-  const remove = useMutation({ mutationFn: () => client.deleteMediaAssignment(storyId, assignment!.id), ...handlers("Assignment removed.") });
+  const save = useMutation({ mutationFn: () => client.saveMediaAssignment(storyId, mediaFormToInput(form, assignment ?? undefined, { manage, assign: caps.assignMedia }, timezone), assignment?.id), ...handlers(assignment ? "To-do saved." : "To-do added.") });
+  const remove = useMutation({ mutationFn: () => client.deleteMediaAssignment(storyId, assignment!.id), ...handlers("To-do removed.") });
   const pending = save.isPending || remove.isPending;
   const dirty = JSON.stringify(form) !== JSON.stringify(initialForm);
 
@@ -86,8 +86,8 @@ export function MediaDialog({ open, assignment, onClose, finalFocus }: MediaDial
   const reloadAndClose = async () => { await reload(); onClose(); };
   const assigneeName = assignee?.name || assignment?.assignee?.name || "Unassigned";
 
-  return <WorkspaceDialog open={open} onClose={onClose} finalFocus={finalFocus} modal={!picking} title={assignment ? "Edit assignment" : "Add assignment"} description={manage ? "Photo, graphics, video and audio work for this story." : "You can update the status, notes and files of your assignment."} submitLabel={assignment ? "Save assignment" : "Add assignment"} pending={pending} dirty={dirty} error={error?.message} onReload={error?.conflict ? () => void reloadAndClose() : undefined} onSubmit={submit}
-    secondary={assignment && manage ? <RemoveControl label="Remove assignment" title="Remove this assignment?" description="Files stay in the Media Library." confirmLabel="Remove" pending={pending} onStart={() => setError(null)} onConfirm={() => remove.mutate()} /> : null}>
+  return <WorkspaceDialog open={open} onClose={onClose} finalFocus={finalFocus} modal={!picking} title={assignment ? "Edit to-do" : "Add to-do"} description={manage ? "This one needs media, so it is on the Media desk too." : "You can update the status, notes and files."} submitLabel={assignment ? "Save to-do" : "Add to-do"} pending={pending} dirty={dirty} error={error?.message} onReload={error?.conflict ? () => void reloadAndClose() : undefined} onSubmit={submit}
+    secondary={assignment && manage ? <RemoveControl label="Remove to-do" title="Remove this to-do?" description="Files stay in the Media Library." confirmLabel="Remove" pending={pending} onStart={() => setError(null)} onConfirm={() => remove.mutate()} /> : null}>
     {manage ? <>
       <TextField label="Title" value={form.title} onChange={(title) => patch({ title })} error={errors.title} maxLength={160} optional placeholder={`${MEDIA_TYPE_LABELS[form.type]} for this story`} />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -102,7 +102,7 @@ export function MediaDialog({ open, assignment, onClose, finalFocus }: MediaDial
       </div>
     </> : <>
       <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm [&>dt]:text-muted-foreground">
-        <dt>Assignment</dt><dd>{assignment?.title}</dd>
+        <dt>To-do</dt><dd>{assignment?.title}</dd>
         <dt>Type</dt><dd>{labelFor(MEDIA_TYPE_LABELS, form.type)}</dd>
         <dt>Assigned to</dt><dd>{assigneeName}</dd>
       </dl>

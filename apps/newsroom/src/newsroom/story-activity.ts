@@ -1,6 +1,10 @@
 import type { CollectionAfterChangeHook, CollectionBeforeChangeHook, PayloadRequest } from "payload";
+import { COLLAB_WRITE, type CollabWriteContext } from "../collab/context";
 import { relationChanged, relationId, relationIds } from "../access/user";
 import { actAsScheduledJob, actorFor, attributionData, attributionFor } from "../activity/attribution";
+import { inTransaction } from "../db/locks";
+import { enqueueEvent } from "../mcp/event-outbox";
+import { isStoryEvent, isProjectEvent } from "../mcp/events-catalog";
 import { ACTIVITY_CATALOG, type LoggedAction } from "../activity/catalog";
 
 /**
@@ -28,7 +32,7 @@ export async function recordActivity(req: PayloadRequest, input: ActivityInput) 
   const project = positive(input.project);
   if (story === null && project === null && !input.subject) return;
   const { onBehalfOf } = attributionFor(req);
-  await req.payload.create({
+  const writeActivity = () => req.payload.create({
     collection: "story-activity",
     data: {
       story, project, action: input.action, recordId: positive(input.record), recordKey: input.recordKey?.slice(0, 64) ?? null,
@@ -36,6 +40,14 @@ export async function recordActivity(req: PayloadRequest, input: ActivityInput) 
     } as never,
     req, depth: 0, overrideAccess: true
   });
+  const resourceId = isStoryEvent(input.action) ? story : isProjectEvent(input.action) ? project : null;
+  if (resourceId !== null && (isStoryEvent(input.action) || isProjectEvent(input.action))) {
+    const name = input.action;
+    await inTransaction(req, async () => {
+      const activity = await writeActivity();
+      await enqueueEvent(req, name, resourceId, activity.id, new Date(activity.createdAt));
+    });
+  } else await writeActivity();
 }
 
 export async function recordStoryActivity(req: PayloadRequest, story: unknown, action: LoggedAction, record?: unknown) {
@@ -74,6 +86,9 @@ export const stampStoryVersion: CollectionBeforeChangeHook = async ({ data, req,
   data.versionActor = actorFor(req);
   data.versionOrigin = origin;
   data.versionApplication = application;
+  // A checkpoint of a shared draft names everyone who wrote since the last one; any other version, its one actor.
+  const collab = req.context?.[COLLAB_WRITE] as CollabWriteContext | undefined;
+  data.versionContributors = collab ? collab.contributors : data.versionActor ? [data.versionActor] : [];
   return data;
 };
 

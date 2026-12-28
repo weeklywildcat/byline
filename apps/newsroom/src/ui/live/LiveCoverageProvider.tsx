@@ -11,7 +11,7 @@ import { LiveSetupDialog } from "./LiveSetup";
 /**
  * One owner of a Story's live coverage controls in the Story screen: the desk query (mode, coverage state,
  * permissions, timeline), every confirmation (set up, switch to Standard, end coverage) and the one place that
- * changes coverage through the server. Write's mode control, the live section and the header all use it, so
+ * changes coverage through the server. Story details' mode control, the live section and the header all use it, so
  * they can never disagree. The server is authoritative (editor-only, and never live unless the Story is
  * public); this only offers the right controls.
  */

@@ -291,14 +291,20 @@ export async function updatePlan(ctx: ScreenContext, id: number, input: PlanInpu
 }
 
 /** An editor has seen the event's move or cancellation: stop flagging it. */
-export async function acknowledgeChange(ctx: ScreenContext, id: number): Promise<PlannedEventDetail> {
+export async function acknowledgeChange(ctx: ScreenContext, id: number, expected?: { startAt: string; cancelled: boolean }): Promise<PlannedEventDetail> {
   if (!atLeast(ctx.user, "editor")) throw new APIError("Only editors can acknowledge an event change.", 403);
   await inTransaction(ctx.req, async () => {
     await lockRow(ctx.req, "event_plans", id);
     const plan = await readPlan(ctx, id);
     const eventId = Number(relationId(plan.event));
     if (!(eventId > 0)) throw new APIError("Private events don't change on their own.", 400);
+    await lockRow(ctx.req, "events", eventId);
     const event = await ctx.req.payload.findByID({ collection: "events", id: eventId, ...asUser(ctx) });
+    // An MCP client may have read the event before a second reschedule. Fence
+    // the state being acknowledged as well as the plan's own revision.
+    if (expected && (event._status !== "published" || Date.parse(expected.startAt) !== Date.parse(event.startAt) || expected.cancelled !== (event.eventStatus === "canceled") || !eventChange(event, { startAt: plan.seenStartAt ?? null, status: plan.seenStatus ?? null }))) {
+      throw new APIError("The event changed or no longer needs acknowledgment. Read it again.", 409);
+    }
     await ctx.req.payload.update({ collection: "event-plans", id, data: { seenStartAt: event.startAt, seenStatus: event.eventStatus ?? "scheduled" } as never, ...asUser(ctx) });
   });
   return plannedEventDetail(ctx, `plan-${id}`);

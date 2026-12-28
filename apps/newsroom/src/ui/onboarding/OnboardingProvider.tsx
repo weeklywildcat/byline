@@ -70,24 +70,36 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const modeRef = useRef<Mode>(null);
   modeRef.current = mode;
   const runs = useRef(0);
+  const mounted = useRef(true);
   const requestedAt = normalizeInstant(user?.welcomeOnboardingRequestedAt);
   const onBylineScreen = primaryLocationFor(pathname, routes.admin) !== null;
 
   // Where focus goes back to when onboarding ends.
   const returnFocus = useRef<() => HTMLElement | null>(() => null);
+  const pendingFocus = useRef<(() => void) | null>(null);
+  const cancelFocusRestore = useCallback(() => {
+    pendingFocus.current?.();
+    pendingFocus.current = null;
+  }, []);
   const restoreFocus = useCallback(() => {
+    cancelFocusRestore();
     // A closing dialog keeps the page inert for its exit animation: try again until focus can land.
     const attempt = (left: number) => {
+      pendingFocus.current = null;
+      if (!mounted.current) return;
       const preferred = returnFocus.current();
       const heading = document.querySelector<HTMLElement>("main h1");
       const into = preferred && isTourTargetVisible(preferred) ? preferred : heading;
       if (!into) return;
       if (into === heading && !heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
       into.focus({ preventScroll: true });
-      if (document.activeElement !== into && left > 0) window.setTimeout(() => attempt(left - 1), 60);
+      if (mounted.current && document.activeElement !== into && left > 0) {
+        const timer = window.setTimeout(() => attempt(left - 1), 60);
+        pendingFocus.current = () => window.clearTimeout(timer);
+      }
     };
-    afterFrame(() => attempt(10));
-  }, []);
+    pendingFocus.current = afterFrame(() => attempt(10));
+  }, [cancelFocusRestore]);
 
   const record = useCallback(async (outcome: OnboardingOutcome) => {
     clearTourHandoff();
@@ -137,13 +149,17 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 
   // Once per page load and account, on a Byline screen: resume a tour that was crossing screens, or greet if due.
   const decided = useRef<string | null>(null);
-  const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      cancelFocusRestore();
     };
-  }, []);
+  }, [cancelFocusRestore]);
+  // A newly opened tour/welcome owns focus; a previous close must not steal it.
+  useEffect(() => {
+    if (mode) cancelFocusRestore();
+  }, [mode, cancelFocusRestore]);
   useEffect(() => {
     if (!account || mode || !onBylineScreen) return;
     const key = String(account.id);

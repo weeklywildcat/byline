@@ -9,11 +9,11 @@ import type { Role } from "../../domain/vocabulary";
  * "Ready for review". Everything else (workflow, writer, dates, Published,
  * On hold, saved views) belongs on the full Stories screen.
  */
-export type StorySwitcherQueueId = "mine" | "review" | "all";
+export type StorySwitcherQueueId = "mine" | "starred" | "review" | "all";
 
 export const STORY_SWITCHER_DEFAULT_QUEUE: StorySwitcherQueueId = "mine";
 
-const QUEUE_ORDER: readonly StorySwitcherQueueId[] = ["mine", "review", "all"];
+const QUEUE_ORDER: readonly StorySwitcherQueueId[] = ["mine", "starred", "review", "all"];
 
 /** Reviewing is an editor's job, so staff do not get "Ready for review". */
 export function storySwitcherQueues(role: Role): BuiltInStoryView[] {
@@ -38,9 +38,9 @@ export function storySwitcherFilters(queue: StorySwitcherQueueId, query: string)
  * the default (deadline) order, without finished published stories, which
  * reappear when searched for by name.
  */
-export function storySwitcherRows(stories: PlanningStory[], filters: PlanningFilters, currentUserId: number | null): PlanningStory[] {
-  const matching = sortPlanningStories(filterPlanningStories(stories, filters, currentUserId ?? undefined), DEFAULT_PLANNING_SORT);
-  return hideFinishedPublished(matching, { showPublished: Boolean(filters.query) });
+export function storySwitcherRows(stories: PlanningStory[], filters: PlanningFilters, currentUserId: number | null, starredIds?: ReadonlySet<number>): PlanningStory[] {
+  const matching = sortPlanningStories(filterPlanningStories(stories, filters, currentUserId ?? undefined, new Date(), starredIds), DEFAULT_PLANNING_SORT);
+  return hideFinishedPublished(matching, { showPublished: Boolean(filters.query || filters.starred) });
 }
 
 /** The open story, shown above the queue when the queue does not include it, so it never disappears from the list. */

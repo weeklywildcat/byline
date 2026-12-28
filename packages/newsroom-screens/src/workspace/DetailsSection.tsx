@@ -121,7 +121,7 @@ export function DetailsSection() {
  * The editor, deadline and publication target as editable rows (editors only; everyone else reads them).
  * The Story screen's details panel uses these in place of the old Plan tab's Details card.
  */
-export function PlanningProperties({ compact = false }: { compact?: boolean } = {}) {
+export function PlanningProperties({ layout = "rows" }: { /** `stacked`: label over value, laid out by the caller's own grid. */ layout?: "rows" | "stacked" } = {}) {
   const { data, timezone, now, caps, reload, client } = useWorkspace();
   const { story } = data;
   const people = peopleOptions(data.people);
@@ -130,23 +130,25 @@ export function PlanningProperties({ compact = false }: { compact?: boolean } = 
   const busy = update.isPending;
   const overdue = Boolean(story.deadline) && !story.publicationState.isPublished && dateLabel(story.deadline, timezone, now).endsWith("overdue");
   const editor = story.editor ? people.find((person) => Number(person.id) === story.editor!.id) ?? { id: story.editor.id, kind: "user" as const, name: story.editor.name } : null;
-  return <>
-    <FieldGroup className="gap-2">
-      <Property compact={compact} label="Editor">
+  const Fact = layout === "stacked" ? StackedProperty : Property;
+  const facts = <>
+      <Fact label="Editor">
         {caps.assign ? <AssigneePicker appearance="value" label="Editor" placeholder="No editor" people={people} value={editor} onChange={(person) => save({ editorId: person ? Number(person.id) : null })} disabled={busy} hints={hints} /> : story.editor?.name || "None"}
-      </Property>
-      <Property compact={compact} label="Story deadline">
+      </Fact>
+      <Fact label="Story deadline">
         {/* The date and its Overdue flag share a line when they fit, and line up when they wrap. */}
         <span className="flex flex-wrap items-center gap-x-1">
           {caps.assign ? <DatePicker appearance="value" label="Story deadline" dateOnly value={story.deadline} timezone={timezone} disabled={busy} onChange={(deadline) => save({ deadline })} /> : <>{exactDate(story.deadline, timezone)}</>}
           {overdue ? <span className="text-xs font-medium text-warning">Overdue</span> : null}
         </span>
-      </Property>
-      <Property compact={compact} label="Publication target">
+      </Fact>
+      <Fact label="Publication target">
         {caps.assign ? <DatePicker appearance="value" label="Publication target" value={story.plannedPublication} timezone={timezone} disabled={busy} onChange={(plannedPublishAt) => save({ plannedPublishAt })} /> : <>{exactDate(story.plannedPublication, timezone)}</>}
-      </Property>
-    </FieldGroup>
-    {update.isError && update.error && workspaceError(update.error).conflict ? <InlineAlert className="mt-3" onAction={() => void reload()} actionLabel="Reload">{workspaceError(update.error).message}</InlineAlert> : null}
+      </Fact>
+  </>;
+  return <>
+    {layout === "stacked" ? facts : <FieldGroup className="gap-2">{facts}</FieldGroup>}
+    {update.isError && update.error && workspaceError(update.error).conflict ? <InlineAlert className="col-span-full mt-3" onAction={() => void reload()} actionLabel="Reload">{workspaceError(update.error).message}</InlineAlert> : null}
   </>;
 }
 
@@ -201,12 +203,16 @@ function FormatProperties() {
   </>;
 }
 
-/** A story fact as a native horizontal Field: a muted label column, then the value or its control. */
-function Property({ label, children, compact = false }: { label: string; children: React.ReactNode; compact?: boolean }) {
-  if (compact) return <Field orientation="horizontal" aria-label={label} className="min-h-8 items-center! gap-2">
-    <FieldTitle className="w-28 flex-none! font-normal text-muted-foreground">{label}</FieldTitle>
-    <FieldContent className="min-w-0 text-sm [overflow-wrap:anywhere]">{children}</FieldContent>
+/** A story fact with its label above the value, for a grid of facts (Plan's brief). */
+export function StackedProperty({ label, children }: { label: string; children: React.ReactNode }) {
+  return <Field aria-label={label} className="min-w-0 gap-0.5">
+    <FieldTitle className="text-xs font-normal text-muted-foreground">{label}</FieldTitle>
+    <FieldContent className="min-h-7 min-w-0 justify-center text-sm [overflow-wrap:anywhere]">{children}</FieldContent>
   </Field>;
+}
+
+/** A story fact as a native horizontal Field: a muted label column, then the value or its control. */
+function Property({ label, children }: { label: string; children: React.ReactNode }) {
   return <Field orientation="responsive" aria-label={label} className="min-h-7 @md/field-group:items-center!">
     <FieldTitle className="font-normal text-muted-foreground @md/field-group:w-36 @md/field-group:flex-none!">{label}</FieldTitle>
     <FieldContent className="min-w-0 text-sm [overflow-wrap:anywhere]">{children}</FieldContent>

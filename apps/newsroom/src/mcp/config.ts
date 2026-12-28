@@ -3,6 +3,7 @@ import { z } from "zod";
 import { validatedNewsroomOrigin } from "../auth/config";
 import { APPLICATION_ICONS } from "../activity/attribution";
 
+export const MCP_EVENTS_SCOPE = "byline:events";
 export const MCP_SCOPE = "byline:read";
 export const MCP_WRITE_SCOPE = "byline:write";
 export const MCP_READ_WRITE = `${MCP_SCOPE} ${MCP_WRITE_SCOPE}` as const;
@@ -13,14 +14,14 @@ export const MCP_POLLS_SCOPE = "byline:polls";
 export const MCP_POLL_RESULTS_SCOPE = "byline:poll-results";
 export const advancedScopes = [MCP_PUBLISH_SCOPE, MCP_REPORTING_SCOPE, MCP_MANAGE_SCOPE, MCP_POLLS_SCOPE, MCP_POLL_RESULTS_SCOPE] as const;
 export type AdvancedScope = typeof advancedScopes[number];
-export type ScopeFlags = { writeEnabled: boolean; publishEnabled?: boolean; reportingEnabled?: boolean; manageEnabled?: boolean; pollsEnabled?: boolean; pollResultsEnabled?: boolean };
+export type ScopeFlags = { writeEnabled: boolean; publishEnabled?: boolean; reportingEnabled?: boolean; manageEnabled?: boolean; pollsEnabled?: boolean; pollResultsEnabled?: boolean; eventsEnabled?: boolean };
 export const scopesFor = (write: boolean, flags?: ScopeFlags) => [
   MCP_SCOPE, ...(write ? [MCP_WRITE_SCOPE, ...(flags?.publishEnabled ? [MCP_PUBLISH_SCOPE] : []),
-    ...(flags?.reportingEnabled ? [MCP_REPORTING_SCOPE] : []), ...(flags?.manageEnabled ? [MCP_MANAGE_SCOPE] : []), ...(flags?.pollsEnabled ? [MCP_POLLS_SCOPE] : []), ...(flags?.pollResultsEnabled ? [MCP_POLL_RESULTS_SCOPE] : [])] : [])
+    ...(flags?.reportingEnabled ? [MCP_REPORTING_SCOPE] : []), ...(flags?.manageEnabled ? [MCP_MANAGE_SCOPE] : []), ...(flags?.pollsEnabled ? [MCP_POLLS_SCOPE] : []), ...(flags?.pollResultsEnabled ? [MCP_POLL_RESULTS_SCOPE] : [])] : []), ...(flags?.eventsEnabled ? [MCP_EVENTS_SCOPE] : [])
 ];
 export const flagsFor = (scopes: readonly string[] = []) => ({
   writeEnabled: scopes.includes(MCP_WRITE_SCOPE), publishEnabled: scopes.includes(MCP_PUBLISH_SCOPE),
-  reportingEnabled: scopes.includes(MCP_REPORTING_SCOPE), manageEnabled: scopes.includes(MCP_MANAGE_SCOPE), pollsEnabled: scopes.includes(MCP_POLLS_SCOPE), pollResultsEnabled: scopes.includes(MCP_POLL_RESULTS_SCOPE)
+  reportingEnabled: scopes.includes(MCP_REPORTING_SCOPE), manageEnabled: scopes.includes(MCP_MANAGE_SCOPE), pollsEnabled: scopes.includes(MCP_POLLS_SCOPE), pollResultsEnabled: scopes.includes(MCP_POLL_RESULTS_SCOPE), eventsEnabled: scopes.includes(MCP_EVENTS_SCOPE)
 });
 export function normalizedScopes(scope: string | undefined): string | null {
   if (scope === undefined) return MCP_SCOPE;
@@ -30,7 +31,7 @@ export function normalizedScopes(scope: string | undefined): string | null {
   return values.length === canonical.length && canonical.every((value) => values.includes(value)) ? canonical.join(" ") : null;
 }
 export function clientScopes(client: RegisteredClient) {
-  return scopesFor(client.allowWrite === true, { writeEnabled: client.allowWrite === true, publishEnabled: client.allowPublish, reportingEnabled: client.allowReporting, manageEnabled: client.allowManage, pollsEnabled: client.allowPolls, pollResultsEnabled: client.allowPollResults });
+  return scopesFor(client.allowWrite === true, { writeEnabled: client.allowWrite === true, publishEnabled: client.allowPublish, reportingEnabled: client.allowReporting, manageEnabled: client.allowManage, pollsEnabled: client.allowPolls, pollResultsEnabled: client.allowPollResults, eventsEnabled: client.allowEvents });
 }
 export function supportedScopes(config: McpConfig) {
   return [...new Set(config.clients.flatMap(clientScopes))];
@@ -50,6 +51,7 @@ const clientSchema = z.strictObject({
   name: z.string().trim().min(1).max(100),
   redirectUris: z.array(redirectUri).min(1).max(10),
   secret: z.string().regex(/^[\x21-\x7e]{32,256}$/).optional(),
+  allowEvents: z.boolean().optional(),
   allowWrite: z.boolean().optional(),
   allowPublish: z.boolean().optional(),
   allowReporting: z.boolean().optional(),
@@ -61,7 +63,7 @@ const clientSchema = z.strictObject({
 });
 export const CHATGPT_CLIENT_ID = "https://chatgpt.com/oauth/client.json";
 const chatgptSchema = clientSchema.pick({
-  allowWrite: true, allowPublish: true, allowReporting: true, allowManage: true, allowPolls: true, allowPollResults: true
+  allowEvents: true, allowWrite: true, allowPublish: true, allowReporting: true, allowManage: true, allowPolls: true, allowPollResults: true
 }).extend({ metadataUrl: z.string().max(100).regex(/^https:\/\/chatgpt\.com\/oauth\/(?:[A-Za-z0-9_-]+\/)?client\.json$/).default(CHATGPT_CLIENT_ID) });
 export type RegisteredClient = z.infer<typeof clientSchema> & { metadataUrl?: string };
 
@@ -77,6 +79,10 @@ export function mcpConfig(env: Record<string, string | undefined> = process.env)
     }
     if (!clients.length) return null;
     if (new Set(clients.map((client) => client.id)).size !== clients.length) return null;
+    // Events require a dedicated encryption key; never advertise a capability we cannot safely store.
+    if ((env.BYLINE_INTEGRATIONS_SECRET?.length ?? 0) < 32) {
+      for (const client of clients) client.allowEvents = false;
+    }
     return { origin: origin.origin, resource: new URL(MCP_PATH, origin).href, clients };
   } catch { return null; }
 }

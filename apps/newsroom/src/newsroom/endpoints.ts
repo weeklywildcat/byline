@@ -2,6 +2,7 @@ import { body, handle, idParam, json } from "./http";
 import { relatedSuggestions } from "./related-suggestions";
 import { changeStoryNote, storyNotePreviews, storyNotes } from "./story-notes";
 import { inbox, markNotificationsRead } from "./notifications";
+import { pushStatus, removeSubscription, saveSubscription, sendTestPush } from "./push";
 import { changeLiveCoverage, changeLiveUpdate, deleteLiveUpdate, liveCandidates, liveDesk, postLiveUpdate } from "./live-coverage";
 import { forgetPublicLive, publicLiveEndpoints } from "./public-live";
 import { postingAsPeople } from "./posting-as";
@@ -11,6 +12,12 @@ import { publicationSettings, savePublicationSettings, saveSiteRow, sectionImpac
 import { commandSearch } from "./command-search";
 import { changeCorrection, storyCorrections } from "./story-corrections";
 import { restoreStoryVersion, storyVersion, storyVersions } from "./story-history";
+import { collabSession, saveCollaborativeDraft, setCollaboration } from "../collab/session";
+import { saveWritingTogether, writingTogether } from "../collab/settings";
+import { changeAlternative, createAlternative, discardAlternative, mergeAlternative, mergePreview, openAlternative, storyAlternativeList } from "../writing/alternatives";
+import { nameVersion } from "../writing/checkpoints";
+import { compareDrafts, restorePassage, versionCounts } from "../writing/compare";
+import { decideSuggestions, noteSuggestion, saveOwnSuggestions, settleSuggestion, storySuggestionList, suggestionConflict } from "../writing/suggestions";
 import { storyReadiness } from "./story-readiness";
 import { setScheduledPublication, trashStory } from "./scheduled-publication";
 import { storyURLContext } from "./story-url";
@@ -93,7 +100,8 @@ function milestoneParam(req: PayloadRequest): string {
 }
 import { activateYear, discardYear, planYear, previewRollover, yearsOverview } from "./school-years";
 import type { AssignmentInput } from "../domain/role-admin";
-import { addReviewComment, cancelOpenRun, changeReviewComment, claimReview, decideReview, reviewState, submitForReview, submittedVersion } from "./review";
+import { addReviewComment, cancelOpenRun, changeReviewComment, claimReview, decideReview, reviewState, submitForReview, submittedVersion, type ReviewState, type SubmissionProblem } from "./review";
+import { saveStoryFlow, storyFlow } from "./story-flow";
 import { relationId, sameId } from "../access/user";
 import { parsePreviewContextQuery, storyPreviewContext } from "../preview/context";
 import { createPerson, ownProfile, peopleList, personDetail, restartPersonOnboarding, savePersonAccess, updatePerson } from "./people";
@@ -299,6 +307,19 @@ async function workflowReadModel(ctx: ScreenContext, id: number): Promise<Editor
   };
 }
 
+/** Review chosen as a stage (Board, List, menus), where there is no form to show problems in: each refusal is one plain sentence. */
+async function sendToEditor(ctx: ScreenContext, storyId: number): Promise<void> {
+  let state: ReviewState;
+  try {
+    state = await submitForReview(ctx, storyId);
+  } catch (error) {
+    const problems = error instanceof APIError ? (error.data as { problems?: SubmissionProblem[] } | null)?.problems : undefined;
+    if (problems?.length) throw new APIError(`Before this story can be reviewed: ${problems.map((problem) => problem.message.toLowerCase()).join(", ")}.`, 422, { problems });
+    throw error;
+  }
+  if (state.run?.status === "routing-failed") throw new APIError(`This story couldn't be sent for review. ${state.run.failure ?? ""}`.trim(), 409);
+}
+
 async function updateWorkflow(ctx: ScreenContext, req: PayloadRequest): Promise<EditorialWorkflowPayload> {
   const storyId = idParam(req);
   const input = await body<{ status?: string; deadline?: string | null; plannedPublishAt?: string | null; plannedPublication?: string | null; editorId?: number | null; expectedRevision?: number }>(req);
@@ -307,16 +328,20 @@ async function updateWorkflow(ctx: ScreenContext, req: PayloadRequest): Promise<
     throw new APIError("Someone else changed this story's plan. Reload to see the newer version.", 409);
   }
   const data: Record<string, unknown> = {};
+  const open = (await storyFlow(req)) === "open";
+  let sendForReview = false;
   if (input.status !== undefined) {
     // Phase ids (drafting, review…) and the older stage ids (writing, editing…) both mean a phase.
     const stored = workflowToStore(input.status);
     if (!stored) throw new APIError("Choose a valid stage.", 400);
     // Review and Ready come from the review engine: a reporter submits, they never pick the stage.
     // Editors keep a manual override for exceptions (docs/story-lifecycle.md#override).
-    if ((stored === "editing" || stored === "ready") && !atLeast(ctx.user, "editor")) {
+    // In the open flow choosing Review is submitting, for everyone: an editor is always told (docs/story-lifecycle.md#flow).
+    sendForReview = open && stored === "editing";
+    if (!sendForReview && (stored === "editing" || stored === "ready") && !atLeast(ctx.user, "editor")) {
       throw new APIError(stored === "editing" ? "Use Submit for review to send this story to an editor." : "Only an editor can mark a story Ready.", 403);
     }
-    data.workflow = stored;
+    if (!sendForReview) data.workflow = stored;
   }
   if (input.deadline !== undefined) data.deadline = input.deadline ? String(input.deadline).slice(0, 10) : null;
   const planned = input.plannedPublishAt !== undefined ? input.plannedPublishAt : input.plannedPublication;
@@ -325,9 +350,18 @@ async function updateWorkflow(ctx: ScreenContext, req: PayloadRequest): Promise<
   // Field access silently keeps fields a person may not change; refuse instead, so nobody thinks it saved.
   const editor = atLeast(ctx.user, "editor");
   if (!editor && ("deadline" in data || "plannedPublication" in data || "editor" in data)) throw new APIError("Only editors set deadlines, publication plans and editors.", 403);
-  const updated = await req.payload.update({ collection: "story-plans", id: plan.id, data, ...asUser(ctx) });
-  // An editor's manual stage change is an override: an open review closes and says so in Activity.
-  if (data.workflow !== undefined && data.workflow !== plan.workflow) await cancelOpenRun(req, storyId, "review-override");
+  // A writer taking their own Story back is not an editor returning it, so nobody is told it was sent back.
+  const takenBack = open && !editor && data.workflow !== undefined;
+  let updated = Object.keys(data).length || !sendForReview ? await req.payload.update({ collection: "story-plans", id: plan.id, data, ...asUser(ctx), ...(takenBack ? { context: { bylineReview: true } } : {}) }) : plan;
+  if (data.workflow !== undefined && data.workflow !== plan.workflow) {
+    // An editor's manual stage change is an override: an open review closes and says so in Activity.
+    // In the open flow, moving between working stages keeps feedback a writer is still answering; only leaving Review, or going to Ready, closes it.
+    if (!open || plan.workflow === "editing" || data.workflow === "ready" || data.workflow === "on-hold" || data.workflow === "dropped") await cancelOpenRun(req, storyId, takenBack ? "review-cancelled" : "review-override");
+  }
+  if (sendForReview) {
+    await sendToEditor(ctx, storyId);
+    updated = await planFor(ctx, storyId);
+  }
   const story = await req.payload.findByID({ collection: "stories", id: storyId, draft: true, depth: 0, select: { _status: true, headline: true }, ...asUser(ctx) });
   const published = story._status === "published";
   return {
@@ -583,13 +617,17 @@ export const newsroomEndpoints: Endpoint[] = [
   // Public, read-only, published-only: what a reader's browser polls while coverage is live, and the photos it names. No credentials, no cookies.
   ...publicLiveEndpoints,
   { path: "/byline/notifications", method: "get", handler: handle((ctx, req) => inbox(ctx, { unreadOnly: req.searchParams.get("unread") === "1", limit: Number(req.searchParams.get("limit")) || 20 })) },
+  { path: "/byline/push", method: "get", handler: handle((ctx) => pushStatus(ctx)) },
+  { path: "/byline/push/subscribe", method: "post", handler: handle(async (ctx, req) => saveSubscription(ctx, await body(req))) },
+  { path: "/byline/push/unsubscribe", method: "post", handler: handle(async (ctx, req) => removeSubscription(ctx, await body(req))) },
+  { path: "/byline/push/test", method: "post", handler: handle((ctx) => sendTestPush(ctx)) },
   { path: "/byline/notifications/read", method: "post", handler: handle(async (ctx, req) => {
     const input = await body<{ ids?: unknown; all?: unknown }>(req);
     if (input.all === true) return markNotificationsRead(ctx, "all");
     if (!Array.isArray(input.ids)) throw new APIError("Choose notifications to mark read.", 400);
     return markNotificationsRead(ctx, input.ids.map(Number));
   }) },
-  { path: "/byline/stories/:id/notes", method: "get", handler: handle((ctx, req) => storyNotes(ctx, idParam(req), req.searchParams.get("resolved") === "1", Math.max(1, Number(req.searchParams.get("page")) || 1))) },
+  { path: "/byline/stories/:id/notes", method: "get", handler: handle((ctx, req) => storyNotes(ctx, idParam(req), req.searchParams.get("resolved") === "1", Math.max(1, Number(req.searchParams.get("page")) || 1), { onDraft: req.searchParams.get("draft") === "1" })) },
   { path: "/byline/stories/:id/notes/previews", method: "get", handler: handle((ctx, req) => storyNotePreviews(ctx, idParam(req))) },
   { path: "/byline/stories/:id/notes", method: "post", handler: handle(async (ctx, req) => changeStoryNote(ctx, idParam(req), null, await body(req))) },
   { path: "/byline/stories/:id/notes/:note", method: "patch", handler: handle(async (ctx, req) => changeStoryNote(ctx, idParam(req), idParam(req, "note"), await body(req))) },
@@ -610,6 +648,27 @@ export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/stories/:id/corrections", method: "post", handler: handle(async (ctx, req) => changeCorrection(ctx, idParam(req), null, await body(req))) },
   { path: "/byline/stories/:id/corrections/:correction", method: "patch", handler: handle(async (ctx, req) => changeCorrection(ctx, idParam(req), idParam(req, "correction"), await body(req))) },
   { path: "/byline/stories/:id/corrections/:correction", method: "delete", handler: handle(async (ctx, req) => changeCorrection(ctx, idParam(req), idParam(req, "correction"), await body(req), true)) },
+  { path: "/byline/stories/:id/collab", method: "get", handler: handle((ctx, req) => collabSession(ctx, idParam(req), req.query?.reachable !== "0")) },
+  { path: "/byline/stories/:id/collab", method: "post", handler: handle(async (ctx, req) => setCollaboration(ctx, idParam(req), (await body<{ enabled?: unknown }>(req)).enabled === true)) },
+  { path: "/byline/stories/:id/collab/save", method: "post", handler: handle((ctx, req) => saveCollaborativeDraft(ctx, idParam(req))) },
+  // Suggestions, named versions, comparing and alternative drafts (docs/collaborative-writing.md).
+  { path: "/byline/stories/:id/suggestions", method: "get", handler: handle((ctx, req) => storySuggestionList(ctx, idParam(req), { status: req.searchParams.get("status") })) },
+  { path: "/byline/stories/:id/suggestions", method: "put", handler: handle(async (ctx, req) => saveOwnSuggestions(ctx, idParam(req), await body(req))) },
+  { path: "/byline/stories/:id/suggestions/decision", method: "post", handler: handle(async (ctx, req) => decideSuggestions(ctx, idParam(req), await body(req))) },
+  { path: "/byline/stories/:id/suggestions/:suggestion/settle", method: "get", handler: handle((ctx, req) => suggestionConflict(ctx, idParam(req), idParam(req, "suggestion"))) },
+  { path: "/byline/stories/:id/suggestions/:suggestion/settle", method: "post", handler: handle(async (ctx, req) => settleSuggestion(ctx, idParam(req), idParam(req, "suggestion"), await body(req))) },
+  { path: "/byline/stories/:id/suggestions/:suggestion", method: "patch", handler: handle(async (ctx, req) => noteSuggestion(ctx, idParam(req), idParam(req, "suggestion"), (await body<{ note?: unknown }>(req)).note)) },
+  { path: "/byline/stories/:id/compare", method: "get", handler: handle((ctx, req) => compareDrafts(ctx, idParam(req), { from: req.searchParams.get("from"), to: req.searchParams.get("to") })) },
+  { path: "/byline/stories/:id/restore-passage", method: "post", handler: handle(async (ctx, req) => restorePassage(ctx, idParam(req), await body(req))) },
+  { path: "/byline/stories/:id/version-name", method: "post", handler: handle(async (ctx, req) => nameVersion(ctx, idParam(req), await body(req))) },
+  { path: "/byline/stories/:id/version-counts", method: "get", handler: handle((ctx, req) => versionCounts(ctx, idParam(req), (req.searchParams.get("ids") ?? "").split(","))) },
+  { path: "/byline/stories/:id/alternatives", method: "get", handler: handle((ctx, req) => storyAlternativeList(ctx, idParam(req))) },
+  { path: "/byline/stories/:id/alternatives", method: "post", handler: handle(async (ctx, req) => createAlternative(ctx, idParam(req), await body(req))) },
+  { path: "/byline/stories/:id/alternatives/:alternative", method: "patch", handler: handle(async (ctx, req) => changeAlternative(ctx, idParam(req), idParam(req, "alternative"), await body(req))) },
+  { path: "/byline/stories/:id/alternatives/:alternative", method: "delete", handler: handle((ctx, req) => discardAlternative(ctx, idParam(req), idParam(req, "alternative"))) },
+  { path: "/byline/stories/:id/alternatives/:alternative/open", method: "post", handler: handle((ctx, req) => openAlternative(ctx, idParam(req), idParam(req, "alternative"))) },
+  { path: "/byline/stories/:id/alternatives/:alternative/merge", method: "get", handler: handle((ctx, req) => mergePreview(ctx, idParam(req), idParam(req, "alternative"))) },
+  { path: "/byline/stories/:id/alternatives/:alternative/merge", method: "post", handler: handle(async (ctx, req) => mergeAlternative(ctx, idParam(req), idParam(req, "alternative"), await body(req))) },
   { path: "/byline/stories/:id/versions", method: "get", handler: handle((ctx, req) => storyVersions(ctx, idParam(req))) },
   { path: "/byline/stories/:id/versions/:version", method: "get", handler: handle((ctx, req) => storyVersion(ctx, idParam(req), idParam(req, "version"))) },
   { path: "/byline/stories/:id/restore-version", method: "post", handler: handle(async (ctx, req) => restoreStoryVersion(ctx, idParam(req), await body(req))) },
@@ -627,6 +686,10 @@ export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/roles/:id/assignments/:assignment", method: "patch", handler: handle(async (ctx, req) => saveAssignment(ctx, idParam(req), idParam(req, "assignment"), await body<AssignmentInput>(req))) },
   { path: "/byline/roles/:id/assignments/:assignment", method: "delete", handler: handle((ctx, req) => removeAssignment(ctx, idParam(req, "assignment"))) },
   { path: "/byline/review-workflows", method: "get", handler: handle((ctx) => workflowsOverview(ctx)) },
+  { path: "/byline/writing-together", method: "get", handler: handle((ctx) => writingTogether(ctx.req)) },
+  { path: "/byline/writing-together", method: "patch", handler: handle(async (ctx, req) => saveWritingTogether(ctx, (await body<{ mode?: unknown }>(req)).mode)) },
+  { path: "/byline/story-flow", method: "get", handler: handle(async (ctx) => ({ mode: await storyFlow(ctx.req) })) },
+  { path: "/byline/story-flow", method: "patch", handler: handle(async (ctx, req) => saveStoryFlow(ctx, (await body<{ mode?: unknown }>(req)).mode)) },
   { path: "/byline/review-workflows", method: "post", handler: handle(async (ctx, req) => saveWorkflow(ctx, null, await body<WorkflowInput>(req))) },
   { path: "/byline/review-workflows/preview", method: "post", handler: handle(async (ctx, req) => previewRouting(ctx, await body(req))) },
   { path: "/byline/review-workflows/:id", method: "patch", handler: handle(async (ctx, req) => saveWorkflow(ctx, idParam(req), await body<WorkflowInput>(req))) },

@@ -3,6 +3,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { newsroomEndpoints } from "../../src/newsroom/endpoints";
 import {
   deliverNotification,
+  deliverPush,
+  inbox,
+  notify,
   dueItemsFor,
   scheduleAppointmentReminder,
   scheduleProductionDueReminder,
@@ -13,6 +16,8 @@ import {
   withFailureNotice
 } from "../../src/newsroom/notifications";
 import type { User } from "../../src/payload-types";
+import { createLiveUpdate } from "../../src/newsroom/live-coverage";
+import { screenContext } from "../../src/newsroom/screen-models";
 import { NOTIFICATION_PREFERENCES_KEY, defaultNotificationPreferences } from "../../src/domain/notifications";
 
 /**
@@ -341,7 +346,7 @@ describe("future reminders", () => {
     expect(await sendReminder(req, { reminderTarget: "task", recordId: task.id, expectedAt: due }, dayBefore)).toBe(0);
     const [deadline] = await received("bob", "dueDigest");
     expect(deadline).toMatchObject({ detail: "Verify final figures" });
-    expect((deadline.data as { reminder?: unknown }).reminder).toEqual({ type: "deadline", target: "task", when: "tomorrow" });
+    expect((deadline.data as { reminder?: unknown }).reminder).toEqual({ type: "deadline", target: "task", when: "tomorrow", due });
     expect((await call("get", "/byline/notifications", "bob")).body.items[0].text).toBe("“Verify final figures” is due tomorrow");
 
     await payload.update({ collection: "tasks", id: task.id, data: { due: "2026-11-13T20:00:00.000Z" }, ...editor });
@@ -425,5 +430,175 @@ describe("deleting an account", () => {
     const left = await payload.find({ collection: "notifications", where: { recipient: { equals: accounts.leaver.id } }, overrideAccess: true });
     expect(left.docs).toHaveLength(0);
     expect(await received("alice", "highPriorityTasks")).toHaveLength(1);
+  });
+});
+
+describe("push", () => {
+  const noon = new Date("2026-11-10T17:00:00Z");
+  const endpoint = (name: string) => `https://web.push.apple.com/${name}`;
+  const subscribe = (key: string, name: string) => call("post", "/byline/push/subscribe", key, { data: { label: "Phone", subscription: { endpoint: endpoint(name), keys: { p256dh: "BKey_1", auth: "auth-1" } } } });
+  const devices = async (key: string) => (await call("get", "/byline/push", key)).body.devices as Array<{ id: number; endpoint: string }>;
+  const task = async (title: string, assignee: string, extra: Record<string, unknown> = {}) =>
+    payload.create({ collection: "tasks", data: { story: story.budget, title, assignees: [accounts[assignee].id], priority: "normal", ...extra }, ...(await as("editor")) });
+  const jobs = async () => (await payload.find({ collection: "payload-jobs", where: { taskSlug: { equals: "deliver-push" } }, pagination: false, overrideAccess: true })).docs;
+
+  beforeAll(() => {
+    vi.stubEnv("BYLINE_VAPID_PUBLIC_KEY", "BPublicKeyForTests");
+    vi.stubEnv("BYLINE_VAPID_PRIVATE_KEY", "private-key-for-tests");
+  });
+  afterAll(() => vi.unstubAllEnvs());
+
+  it("keeps each account's devices to itself and moves a shared browser to its newest user", async () => {
+    expect((await subscribe("alice", "alice-phone")).status).toBe(200);
+    expect(await devices("bob")).toHaveLength(0);
+    const [mine] = await devices("alice");
+    // Someone else cannot remove it by id, and it is not readable through the REST API.
+    await call("post", "/byline/push/unsubscribe", "bob", { data: { id: mine.id } });
+    expect(await devices("alice")).toHaveLength(1);
+    await expect(payload.find({ collection: "push-subscriptions", ...(await as("editor")) })).rejects.toThrow();
+    await subscribe("bob", "alice-phone");
+    expect(await devices("alice")).toHaveLength(0);
+    expect(await devices("bob")).toHaveLength(1);
+    // The browser that holds the endpoint can always turn it off.
+    await call("post", "/byline/push/unsubscribe", "alice", { data: { endpoint: endpoint("alice-phone") } });
+    expect(await devices("bob")).toHaveLength(0);
+    expect((await call("post", "/byline/push/subscribe", "alice", { data: { subscription: { endpoint: "https://internal.example/x", keys: { p256dh: "a", auth: "b" } } } })).status).toBe(400);
+  });
+
+  it("pushes once to every device, forgets dead ones and skips what was already read", async () => {
+    await clear();
+    await subscribe("alice", "one");
+    await subscribe("alice", "two");
+    await task("Get the quote", "alice");
+    const [row] = await received("alice", "taskAssignments");
+    expect(row.pushState).toBe("pending");
+    const sent: string[] = [];
+    const transport = async (device: { endpoint: string }) => {
+      if (device.endpoint === endpoint("two")) throw Object.assign(new Error("gone"), { statusCode: 410 });
+      sent.push(device.endpoint);
+    };
+    expect(await deliverPush(payload, row.id, { transport, now: noon })).toBe("sent");
+    expect(sent).toEqual([endpoint("one")]);
+    expect((await devices("alice")).map((device) => device.endpoint)).toEqual([endpoint("one")]);
+    expect(await deliverPush(payload, row.id, { transport, now: noon })).toBe("skipped");
+
+    await task("Read it first", "alice");
+    const unread = (await received("alice", "taskAssignments")).at(-1)!;
+    await call("post", "/byline/notifications/read", "alice", { data: { ids: [unread.id] } });
+    expect(await deliverPush(payload, unread.id, { transport, now: noon })).toBe("skipped");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("waits out quiet hours unless the person turned them off", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-10T04:00:00Z") });
+    try {
+      const before = (await jobs()).length;
+      await task("Overnight", "alice");
+      expect((await jobs()).slice().sort((a, b) => Number(b.id) - Number(a.id))[0]?.waitUntil).toBeTruthy();
+      expect((await jobs()).length).toBe(before + 1);
+      await savePreferences("alice", { ...defaultNotificationPreferences(), quietHours: false });
+      await task("Right now", "alice");
+      expect((await jobs()).slice().sort((a, b) => Number(b.id) - Number(a.id))[0]?.waitUntil).toBeFalsy();
+    } finally {
+      vi.useRealTimers();
+      await savePreferences("alice", defaultNotificationPreferences());
+    }
+  });
+
+  it("holds a late job until morning and says the day it is sent", async () => {
+    await clear();
+    await subscribe("alice", "late");
+    const due = "2026-11-10T22:00:00.000Z";
+    const work = await task("File the recap", "alice", { due });
+    await clear();
+    await sendReminder(await reqAs("editor"), { reminderTarget: "task", recordId: Number(work.id), expectedAt: due }, new Date("2026-11-10T01:00:00Z"));
+    const [row] = await received("alice", "dueDigest");
+    const bodies: string[] = [];
+    const transport = async (_device: unknown, message: { body: string }) => { bodies.push(message.body); };
+    const before = (await jobs()).length;
+    expect(await deliverPush(payload, row.id, { transport, now: new Date("2026-11-10T03:00:00Z") })).toBe("deferred");
+    expect((await jobs()).length).toBe(before + 1);
+    expect(bodies).toHaveLength(0);
+    expect(await deliverPush(payload, row.id, { transport, now: noon })).toBe("sent");
+    expect(bodies[0]).toMatch(/today/i);
+    expect(bodies[0]).not.toMatch(/tomorrow/i);
+  });
+
+  it("still saves when working out who to tell fails", async () => {
+    const lost = async () => { throw new Error("lookup failed"); };
+    await expect(notify(await reqAs("editor"), { kind: "liveDesk", recipients: lost, story: story.budget })).resolves.toBe(0);
+  });
+
+  it("keeps a rewrite, a routing failure and old open work waiting", async () => {
+    await clear();
+    const view = async (key: string) => inbox(screenContext(await reqAs(key), "America/New_York"), { limit: 1 });
+    const old = await task("Older than the news", "bob");
+    const writer = accounts.bob.id;
+    const news = async (count: number) => {
+      for (let i = 0; i < count; i += 1) await payload.create({ collection: "notifications", data: { recipient: writer, kind: "reviewComplete", inbox: true, emailState: "none" }, overrideAccess: true });
+    };
+    await news(201);
+    expect((await view("bob")).waiting.map((item) => item.acknowledge)).toContain(`task-${old.id}`);
+
+    // Open work also outlives the retention window; finished work does not.
+    const later = new Date(Date.now() + 200 * 86_400_000);
+    await sendDueDigests(await reqAs("editor"), later, "America/New_York");
+    expect((await received("bob", "taskAssignments"))).toHaveLength(1);
+    await payload.update({ collection: "tasks", id: old.id, data: { state: "completed" }, ...(await as("bob")) });
+    await sendDueDigests(await reqAs("editor"), later, "America/New_York");
+    expect((await received("bob", "taskAssignments"))).toHaveLength(0);
+
+    // story.budget is already published by the test above: a new request on it is still open.
+    await clear();
+    await notify(await reqAs("editor"), { kind: "storyReturned", recipients: [writer], story: story.budget });
+    expect((await view("bob")).waiting.map((item) => item.kind)).toEqual(["storyReturned"]);
+  });
+
+  it("tells two destinations on one story apart", async () => {
+    await clear();
+    const writer = accounts.bob.id;
+    for (const distribution of [901, 902]) await notify(await reqAs("editor"), { kind: "distributionFailures", recipients: [writer], story: story.budget, data: { distribution } });
+    expect((await inbox(screenContext(await reqAs("bob"), "America/New_York"))).items).toHaveLength(2);
+  });
+
+  it("tells whoever can unblock work, and the writers when their story goes live", async () => {
+    await clear();
+    const work = await task("Confirm the vote", "alice");
+    await payload.update({ collection: "tasks", id: work.id, data: { blockedReason: "Waiting on the clerk" }, ...(await as("alice")) });
+    const blocked = [...(await received("editor", "assignmentBlocked")), ...(await received("chief", "assignmentBlocked"))];
+    expect(blocked.length).toBeGreaterThan(0);
+    await payload.update({ collection: "stories", id: story.budget, data: { _status: "published" }, ...(await as("editor")) });
+    expect(await received("alice", "storyPublished")).toHaveLength(1);
+    expect(await received("editor", "storyPublished")).toHaveLength(0);
+  });
+
+  it("keeps work under Waiting on you until it is done, and collapses the live desk", async () => {
+    await clear();
+    const work = await task("File the photo list", "bob");
+    const mine = async () => inbox(screenContext(await reqAs("bob"), "America/New_York"));
+    let view = await mine();
+    expect(view.waiting).toHaveLength(1);
+    expect(view.waiting[0]).toMatchObject({ kind: "taskAssignments", acknowledge: `task-${work.id}`, waiting: true });
+    // Reading it does not finish it.
+    await call("post", "/byline/notifications/read", "bob", { data: { ids: view.waiting[0].ids } });
+    expect((await mine()).waiting).toHaveLength(1);
+    await payload.update({ collection: "tasks", id: work.id, data: { state: "completed" }, ...(await as("bob")) });
+    view = await mine();
+    expect(view.waiting).toHaveLength(0);
+    expect(view.items[0]).toMatchObject({ done: true, waiting: false });
+
+    await clear();
+    const post = async (text: string) => createLiveUpdate(screenContext(await reqAs("bob"), "America/New_York"), story.budget, { text, source: "field", wantsPublish: false });
+    const first = await post("Kickoff.");
+    await post("Touchdown.");
+    const desk = async () => inbox(screenContext(await reqAs("chief"), "America/New_York"));
+    let chief = await desk();
+    expect(chief.waiting).toHaveLength(1);
+    expect(chief.waiting[0]).toMatchObject({ kind: "liveDesk" });
+    expect(chief.waiting[0].ids).toHaveLength(2);
+    await payload.delete({ collection: "live-updates", where: { story: { equals: story.budget } }, overrideAccess: true });
+    chief = await desk();
+    expect(first.status).toBe("sent-to-desk");
+    expect(chief.waiting).toHaveLength(0);
   });
 });

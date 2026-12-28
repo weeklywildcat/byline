@@ -2,7 +2,7 @@
 
 import { createContext, useContext, type ComponentProps, type ReactElement } from "react";
 import { XIcon } from "lucide-react";
-import { useAnyCoarsePointer } from "../lib/hooks";
+import { useTouchLayout } from "../lib/hooks";
 import { cn } from "../lib/utils";
 import { Button } from "./button";
 import * as Dialog from "./dialog";
@@ -12,7 +12,7 @@ const TouchSurface = createContext(false);
 
 /** Compact forms use the same content and focus options in either modal. */
 export function DialogRoot({ children, open, onOpenChange, modal }: Pick<ComponentProps<typeof Dialog.Dialog>, "children" | "open" | "modal"> & { onOpenChange?: (open: boolean) => void }) {
-  const touch = useAnyCoarsePointer();
+  const touch = useTouchLayout();
   return <TouchSurface.Provider value={touch}>
     {touch
       ? <Drawer.Drawer open={open} onOpenChange={onOpenChange} modal={modal}>{children}</Drawer.Drawer>

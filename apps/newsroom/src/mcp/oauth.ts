@@ -18,6 +18,12 @@ export async function activeAccount(payload: Payload, id: number) {
   return account && newsroomUser(account) ? { ...account, collection: "users" as const } : null;
 }
 
+/** Use the same client-scope policy for OAuth and asynchronous event delivery. */
+export function grantScopesAllowed(config: McpConfig | null, id: string, flags: ScopeFlags) {
+  const entry = config?.clients.find((candidate) => candidate.id === id);
+  return !!entry && scopesFor(flags.writeEnabled, flags).every((scope) => clientScopes(entry).includes(scope));
+}
+
 type Model = OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshTokenModel;
 
 export function oauthServer(payload: Payload, config: McpConfig, mode: "authorize" | "token") {
@@ -26,10 +32,7 @@ export function oauthServer(payload: Payload, config: McpConfig, mode: "authoriz
     const registered = config.clients.find((candidate) => candidate.id === id);
     return registered ? { id, redirectUris: registered.redirectUris, grants: ["authorization_code", "refresh_token"] } : null;
   };
-  const validGrant = (id: string, flags: ScopeFlags) => {
-    const entry = config.clients.find((candidate) => candidate.id === id);
-    return !!entry && scopesFor(flags.writeEnabled, flags).every((scope) => clientScopes(entry).includes(scope));
-  };
+  const validGrant = (id: string, flags: ScopeFlags) => grantScopesAllowed(config, id, flags);
   const model: Model = {
     generateAuthorizationCode: token,
     generateAccessToken: token,
@@ -119,7 +122,7 @@ export function oauthServer(payload: Payload, config: McpConfig, mode: "authoriz
 }
 
 export async function connectedApps(payload: Payload, userId: number) {
-  return mcpDb(payload).select({ id: mcpGrants.id, clientId: mcpGrants.clientId, createdAt: mcpGrants.createdAt, expiresAt: mcpGrants.expiresAt, writeEnabled: mcpGrants.writeEnabled, publishEnabled: mcpGrants.publishEnabled, reportingEnabled: mcpGrants.reportingEnabled, manageEnabled: mcpGrants.manageEnabled, pollsEnabled: mcpGrants.pollsEnabled, pollResultsEnabled: mcpGrants.pollResultsEnabled })
+  return mcpDb(payload).select({ id: mcpGrants.id, clientId: mcpGrants.clientId, createdAt: mcpGrants.createdAt, expiresAt: mcpGrants.expiresAt, writeEnabled: mcpGrants.writeEnabled, publishEnabled: mcpGrants.publishEnabled, reportingEnabled: mcpGrants.reportingEnabled, manageEnabled: mcpGrants.manageEnabled, pollsEnabled: mcpGrants.pollsEnabled, pollResultsEnabled: mcpGrants.pollResultsEnabled, eventsEnabled: mcpGrants.eventsEnabled })
     .from(mcpGrants).where(and(eq(mcpGrants.userId, userId), gt(mcpGrants.expiresAt, new Date())));
 }
 export async function revokeConnection(payload: Payload, userId: number, id: string) {

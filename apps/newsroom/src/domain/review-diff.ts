@@ -1,4 +1,7 @@
+import { commonPairs, similarity, wordDiff } from "@byline/editor/passages";
 import type { ReviewBlock } from "./review-blocks";
+
+export { wordDiff };
 
 /**
  * "What changed since I last reviewed this?" (docs/review.md#changes-since):
@@ -29,60 +32,6 @@ export type VersionComparison = {
 };
 
 const textKey = (block: ReviewBlock) => `${block.kind}:${block.text}`;
-
-/** Longest common subsequence of two key lists, as index pairs. */
-function commonPairs(before: readonly string[], after: readonly string[]): Array<[number, number]> {
-  const width = after.length + 1;
-  const table = new Uint16Array((before.length + 1) * width);
-  for (let i = before.length - 1; i >= 0; i -= 1) {
-    for (let j = after.length - 1; j >= 0; j -= 1) {
-      table[i * width + j] = before[i] === after[j] ? table[(i + 1) * width + j + 1]! + 1 : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!);
-    }
-  }
-  const pairs: Array<[number, number]> = [];
-  let i = 0;
-  let j = 0;
-  while (i < before.length && j < after.length) {
-    if (before[i] === after[j]) { pairs.push([i, j]); i += 1; j += 1; }
-    else if (table[(i + 1) * width + j]! >= table[i * width + j + 1]!) i += 1;
-    else j += 1;
-  }
-  return pairs;
-}
-
-/** Words, runs of space and single punctuation marks, so "lunch." and "lunch" share the word. */
-const words = (text: string) => text.match(/\s+|[\p{L}\p{N}'’-]+|[^\s]/gu) ?? [];
-
-/** Word-by-word differences between two texts. Very long texts are shown as replaced whole. */
-export function wordDiff(before: string, after: string): WordPart[] {
-  const a = words(before);
-  const b = words(after);
-  if (a.length * b.length > 4_000_000) return [{ text: before, change: "removed" }, { text: after, change: "added" }];
-  const parts: WordPart[] = [];
-  const push = (text: string, change: WordPart["change"]) => {
-    const last = parts.at(-1);
-    if (last && last.change === change) last.text += text;
-    else parts.push({ text, change });
-  };
-  let i = 0;
-  let j = 0;
-  for (const [x, y] of [...commonPairs(a, b), [a.length, b.length] as [number, number]]) {
-    while (i < x) push(a[i++]!, "removed");
-    while (j < y) push(b[j++]!, "added");
-    if (x < a.length) { push(a[x]!, "same"); i = x + 1; j = y + 1; }
-  }
-  return parts;
-}
-
-/** How alike two texts are, 0 to 1, by the words they share. */
-function similarity(a: string, b: string): number {
-  const left = new Set(words(a).filter((word) => word.trim()));
-  const right = new Set(words(b).filter((word) => word.trim()));
-  if (!left.size && !right.size) return 1;
-  let shared = 0;
-  for (const word of left) if (right.has(word)) shared += 1;
-  return shared / (left.size + right.size - shared);
-}
 
 /** The text blocks (everything but media) compared, in order. */
 function compareText(before: readonly ReviewBlock[], after: readonly ReviewBlock[]): Pick<VersionComparison, "blocks" | "removed"> {

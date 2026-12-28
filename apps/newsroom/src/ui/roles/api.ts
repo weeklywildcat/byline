@@ -2,6 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AssignmentInput } from "../../domain/role-admin";
+import type { StoryFlow } from "../../domain/story-flow";
+import type { WritingTogether } from "../../collab/options";
 import type { PreviewStep, RoleInput, RolesOverview, RoutingPreview, WorkflowInput, WorkflowsOverview } from "../../newsroom/newsroom-roles";
 import type { RolloverPreview, YearsOverview } from "../../newsroom/school-years";
 import type { WorkloadView } from "../../newsroom/workload";
@@ -27,6 +29,24 @@ export function problemsOf(error: unknown): string[] {
 
 export const useRoles = (api: string) => useQuery({ queryKey: [...rolesKey, api], queryFn: () => getJson<RolesOverview>(api, "/byline/roles") });
 export const useWorkflows = (api: string) => useQuery({ queryKey: [...workflowsKey, api], queryFn: () => getJson<WorkflowsOverview>(api, "/byline/review-workflows") });
+export const storyFlowKey = ["byline", "story-flow"] as const;
+export const useStoryFlow = (api: string) => useQuery({ queryKey: [...storyFlowKey, api], queryFn: () => getJson<{ mode: StoryFlow }>(api, "/byline/story-flow") });
+export function useStoryFlowWrite(api: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (mode: StoryFlow) => patchJson<{ mode: StoryFlow }>(api, "/byline/story-flow", { mode }),
+    onSuccess: (saved) => client.setQueryData([...storyFlowKey, api], saved)
+  });
+}
+export const writingTogetherKey = ["byline", "writing-together"] as const;
+export const useWritingTogether = (api: string) => useQuery({ queryKey: [...writingTogetherKey, api], queryFn: () => getJson<WritingTogether>(api, "/byline/writing-together") });
+export function useWritingTogetherWrite(api: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (mode: WritingTogether["mode"]) => patchJson<WritingTogether>(api, "/byline/writing-together", { mode }),
+    onSuccess: (saved) => client.setQueryData([...writingTogetherKey, api], saved)
+  });
+}
 export const useWorkload = (api: string, enabled = true) => useQuery({ queryKey: [...workloadKey, api], queryFn: () => getJson<WorkloadView>(api, "/byline/workload"), enabled, staleTime: 30_000 });
 
 /** Every role write returns the fresh overview, which replaces the cached one. */

@@ -85,7 +85,7 @@ export async function planningResponse(ctx: ScreenContext, filters: PlanningFilt
   return {
     stories: matching,
     timezone: ctx.timeZone,
-    workflowStatuses: statusesFor(ctx).map((status) => ({ ...status, group: status.group as PlanningResponse["workflowStatuses"][number]["group"] })),
+    workflowStatuses: (await statusesFor(ctx)).map((status) => ({ ...status, group: status.group as PlanningResponse["workflowStatuses"][number]["group"] })),
     capabilities: { canMoveStories: true, canAssign: editor, canManageSavedViews: true, canManageMedia: false, canManageFeedback: false },
     currentUser: userPerson(people, ctx.user.id),
     total: matching.length,

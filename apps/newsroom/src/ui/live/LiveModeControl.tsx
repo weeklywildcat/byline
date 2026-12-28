@@ -9,25 +9,15 @@ import { useLiveCoverage } from "./LiveCoverageProvider";
 
 /**
  * Story mode: `[ Standard ] [ Live ]`, labelled, never an empty selection. Live is a mode of this Story, not a
- * second Story or a content type. It is one of the Story's properties, a row beside Section and Story type,
- * not a bar of its own above the headline. Only editor-level people can change it (the server decides too); staff see
+ * second Story or a content type. It is set once, by an editor, so it is a row in Story details rather than
+ * part of the article; the header says when a Story is Live. Only editor-level people can change it (the server decides too); staff see
  * the real state, disabled, only when the Story is in Live mode.
+ * `onChoose` runs before the change, so the panel holding this can close ahead of the setup or confirmation dialog.
  */
-export function StoryModeControl() {
+export function StoryModeControl({ onChoose }: { onChoose?: () => void }) {
   const live = useLiveCoverage();
   const desk = live?.desk;
-  // A failed load must not look like "this Story has no live controls": say so, and offer to try again.
-  if (live && !desk && live.error) {
-    return (
-      <Alert variant="destructive" className="my-1" role="alert" data-live-error="">
-        <AlertTitle>Live coverage controls couldn't load</AlertTitle>
-        <AlertDescription>
-          <p>{live.error.message || "Byline couldn't reach the live desk."}</p>
-          <Button type="button" variant="outline" size="sm" className="mt-2 max-sm:min-h-11" onClick={live.retry}>Try again</Button>
-        </AlertDescription>
-      </Alert>
-    );
-  }
+  if (live && !desk && live.error) return <LiveLoadError />;
   if (!live || !desk) return null;
   const canChange = desk.canControl && !live.readOnly;
   if (!canChange && desk.mode === "standard") return null;
@@ -44,7 +34,9 @@ export function StoryModeControl() {
           onValueChange={(next: string[]) => {
             const chosen = next[0] as LiveMode | undefined;
             // A group is never empty: pressing the selected mode again does nothing.
-            if (chosen) live.setMode(chosen);
+            if (!chosen || chosen === desk.mode) return;
+            onChoose?.();
+            live.setMode(chosen);
           }}
         >
           {LIVE_MODE_OPTIONS.map((option) => <ToggleGroupItem key={option.value} value={option.value} className="max-sm:min-h-11 max-sm:px-4">{option.label}</ToggleGroupItem>)}
@@ -56,5 +48,23 @@ export function StoryModeControl() {
         </p>
       </div>
     </Property>
+  );
+}
+
+/**
+ * A failed load must not look like "this Story has no live coverage": say so, and offer to try again. Write
+ * shows it above the article too, because its Live coverage section is missing until the desk loads.
+ */
+export function LiveLoadError() {
+  const live = useLiveCoverage();
+  if (!live || live.desk || !live.error) return null;
+  return (
+    <Alert variant="destructive" className="my-1" role="alert" data-live-error="">
+      <AlertTitle>Live coverage controls couldn't load</AlertTitle>
+      <AlertDescription>
+        <p>{live.error.message || "Byline couldn't reach the live desk."}</p>
+        <Button type="button" variant="outline" size="sm" className="mt-2 max-sm:min-h-11" onClick={live.retry}>Try again</Button>
+      </AlertDescription>
+    </Alert>
   );
 }

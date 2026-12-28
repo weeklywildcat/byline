@@ -43,7 +43,13 @@ import * as migration_20261207_220135_projects_milestones_decisions from './2026
 import * as migration_20261207_221548_meetings from './20261207_221548_meetings';
 import * as migration_20261207_230000_modern_auth from './20261207_230000_modern_auth';
 import * as migration_20261208_022329_newsroom_activity from './20261208_022329_newsroom_activity';
+import * as migration_20261208_031602_mcp_events from './20261208_031602_mcp_events';
+import * as migration_20261208_032314_mcp_event_resources from './20261208_032314_mcp_event_resources';
 import * as migration_20261208_034247_historical_activity from './20261208_034247_historical_activity';
+import * as migration_20261227_234644_web_push from './20261227_234644_web_push';
+import * as migration_20261228_033555_story_flow from './20261228_033555_story_flow';
+import * as migration_20261228_041709_collaborative_writing from './20261228_041709_collaborative_writing';
+import * as migration_20261228_173059_writing_together_setting from './20261228_173059_writing_together_setting';
 
 export const migrations = [
   {
@@ -272,8 +278,38 @@ export const migrations = [
     name: '20261208_022329_newsroom_activity',
   },
   {
+    up: migration_20261208_031602_mcp_events.up,
+    down: migration_20261208_031602_mcp_events.down,
+    name: '20261208_031602_mcp_events',
+  },
+  {
+    up: migration_20261208_032314_mcp_event_resources.up,
+    down: migration_20261208_032314_mcp_event_resources.down,
+    name: '20261208_032314_mcp_event_resources',
+  },
+  {
     up: migration_20261208_034247_historical_activity.up,
     down: migration_20261208_034247_historical_activity.down,
-    name: '20261208_034247_historical_activity'
+    name: '20261208_034247_historical_activity',
+  },
+  {
+    up: migration_20261227_234644_web_push.up,
+    down: migration_20261227_234644_web_push.down,
+    name: '20261227_234644_web_push',
+  },
+  {
+    up: migration_20261228_033555_story_flow.up,
+    down: migration_20261228_033555_story_flow.down,
+    name: '20261228_033555_story_flow',
+  },
+  {
+    up: migration_20261228_041709_collaborative_writing.up,
+    down: migration_20261228_041709_collaborative_writing.down,
+    name: '20261228_041709_collaborative_writing',
+  },
+  {
+    up: migration_20261228_173059_writing_together_setting.up,
+    down: migration_20261228_173059_writing_together_setting.down,
+    name: '20261228_173059_writing_together_setting'
   },
 ];

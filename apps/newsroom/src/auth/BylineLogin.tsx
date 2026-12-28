@@ -12,7 +12,7 @@ import { GOOGLE_BUTTON, GOOGLE_CREDENTIAL, GOOGLE_START, googleConfig, newsroomR
 import { LoginForm } from "./LoginForm";
 import { LoginPhoto } from "./LoginPhoto";
 import { DBSC, PASSKEY, dbscConfig, passkeyConfig } from "./modern-config";
-import { loginPhoto } from "./unsplash";
+import { loginPhoto, nextLoginPhoto, preferredPhoto } from "./unsplash";
 
 // The two-column layout in login.css starts here; keep the two in step.
 const PHOTO_MEDIA = "(min-width: 900px) and (orientation: landscape)";
@@ -25,7 +25,9 @@ export function BylineLogin({ initPageResult: { req }, searchParams }: AdminView
 
   const google = googleConfig(routes.api);
   const failed = searchParams?.google === "failed";
-  const photo = loginPhoto(after);
+  const photo = loginPhoto(after, preferredPhoto(req.headers.get("cookie")));
+  // Fetched once this one has loaded, so the next visit's photograph is already in the browser's cache.
+  const next = photo && nextLoginPhoto(photo);
   const chromebook = isChromebook(req.headers);
   const form = (
     <LoginForm
@@ -60,7 +62,8 @@ export function BylineLogin({ initPageResult: { req }, searchParams }: AdminView
         {/* The photograph is decoration: the page is complete without it. Where the panel is hidden the
             browser never requests it, because the picture's only source is gated on the same media query. */}
         <aside className="byline-login-art">
-          {photo && <LoginPhoto srcSet={photo.srcSet} sizes={photo.sizes} media={PHOTO_MEDIA} />}
+          {photo && <LoginPhoto srcSet={photo.srcSet} sizes={photo.sizes} media={PHOTO_MEDIA}
+            next={next ? { id: next.id, srcSet: next.srcSet, sizes: next.sizes } : undefined} />}
           {photo && <p className="byline-login-credit">
             Photo by <a href={photo.photographer} target="_blank" rel="noopener noreferrer">{photo.name}</a>
             {" on "}<a href={photo.photo} target="_blank" rel="noopener noreferrer">Unsplash</a>

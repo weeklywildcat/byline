@@ -5,6 +5,7 @@ import { atLeast, sameId } from "../access/user";
 import { inTransaction, lockRow } from "../db/locks";
 import { cancelOpenRun } from "./review";
 import { planFor, type ScreenContext } from "./screen-models";
+import { storyFlow } from "./story-flow";
 
 /**
  * Semantic lifecycle moves (docs/story-lifecycle.md): `POST
@@ -18,6 +19,7 @@ import { planFor, type ScreenContext } from "./screen-models";
  * Who may:
  * - Accept pitch, Put on hold, Drop, Resume: editors and the Story's assigned editor.
  * - Start drafting: anyone who manages the Story (its writers).
+ * - In the open flow (domain/story-flow.ts), all of them: anyone who manages the Story.
  */
 
 export type LifecycleResult = { phase: string; label: string; revision: number };
@@ -43,7 +45,7 @@ export async function moveLifecycle(ctx: ScreenContext, storyId: number, input: 
       throw new APIError("Someone else changed this story. Reload to see where it is now.", 409);
     }
     const editorial = atLeast(ctx.user, "editor") || sameId(current.editor, ctx.user.id);
-    if (EDITORIAL.has(transition) && !editorial) throw new APIError("Only the story's editor can do that.", 403);
+    if (EDITORIAL.has(transition) && !editorial && (await storyFlow(ctx.req)) !== "open") throw new APIError("Only the story's editor can do that.", 403);
 
     const phase = lifecyclePhase(current.workflow) as LifecyclePhase;
     const rule = LIFECYCLE_TRANSITIONS[transition];

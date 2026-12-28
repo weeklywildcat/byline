@@ -3,7 +3,7 @@
 import { InlineForm } from "@byline/newsroom-ui/components/inline-form";
 import { InlineAlert } from "@byline/newsroom-ui/components/inline-alert";
 import { StatusBadge } from "@byline/newsroom-ui/components/status-badge";
-import { useAnyCoarsePointer, useElementWidth } from "@byline/newsroom-ui/lib/hooks";
+import { useTouchLayout, useElementWidth } from "@byline/newsroom-ui/lib/hooks";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@byline/newsroom-ui/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle } from "@byline/newsroom-ui/ui/alert-dialog";
 import { Badge } from "@byline/newsroom-ui/ui/badge";
@@ -195,7 +195,7 @@ function TranscriptBody({ context, transcriptId, onBack, width, hideBack = false
   });
   const detailError = detailQuery.error;
   const accessLost = detailError instanceof ApiError && detailError.status >= 400 && detailError.status < 500;
-  if (detailQuery.isError && (!detail || accessLost)) return <div className="grid gap-3">{hideBack ? null : <BackButton onBack={onBack} />}<InlineAlert title="This transcript isn't available" onAction={accessLost ? onBack : () => void detailQuery.refetch()} actionLabel={accessLost ? "Back to Reporting" : "Try again"}>{(detailQuery.error as Error).message}</InlineAlert></div>;
+  if (detailQuery.isError && (!detail || accessLost)) return <div className="grid gap-3">{hideBack ? null : <BackButton onBack={onBack} />}<InlineAlert title="This transcript isn't available" onAction={accessLost ? onBack : () => void detailQuery.refetch()} actionLabel={accessLost ? "Back to Files" : "Try again"}>{(detailQuery.error as Error).message}</InlineAlert></div>;
   if (!detail) return <TranscriptSkeleton hideBack={hideBack} onBack={onBack} />;
 
   const contextPanel = <TranscriptContext context={context} detail={detail} profiles={profiles} canEdit={canEdit} seek={seek} playSample={playSample} refresh={refresh} />;
@@ -247,7 +247,7 @@ function TranscriptBody({ context, transcriptId, onBack, width, hideBack = false
           <EmptyHeader>
             <EmptyMedia variant="icon"><FileText /></EmptyMedia>
             <EmptyTitle>No transcript text</EmptyTitle>
-            <EmptyDescription>This transcript does not contain any readable passages. Replace it from the recording in Reporting.</EmptyDescription>
+            <EmptyDescription>This transcript does not contain any readable passages. Replace it from the recording in Files.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent><Button type="button" variant="outline" onClick={onBack}>Go to recording</Button></EmptyContent>
         </Empty>
@@ -329,7 +329,7 @@ function TranscriptSkeleton({ hideBack, onBack }: { hideBack: boolean; onBack: (
 }
 
 function BackButton({ onBack }: { onBack: () => void }) {
-  return <Button type="button" variant="ghost" size="sm" onClick={onBack}><ArrowLeft data-icon="inline-start" />Reporting</Button>;
+  return <Button type="button" variant="ghost" size="sm" onClick={onBack}><ArrowLeft data-icon="inline-start" />Files</Button>;
 }
 
 /** Audio stays pinned above the transcript while reviewing. */
@@ -340,7 +340,7 @@ function Player({ detail, audioRef, onTime }: { detail: TranscriptDetail; audioR
   return (
     <div className="sticky top-0 z-10 -mx-1 grid gap-2 bg-background px-1 py-2">
       <audio ref={audioRef} controls preload="metadata" src={detail.file.url} aria-label={`Recording: ${detail.file.filename}`} className="h-10 w-full" onCanPlay={() => setFailed(false)} onError={() => setFailed(true)} onTimeUpdate={(event) => onTime(event.currentTarget.currentTime * 1000)} />
-      {failed ? <Alert variant="destructive"><AlertCircle /><AlertTitle>Recording could not be loaded</AlertTitle><AlertDescription>The transcript is still available. Return to Reporting if the recording needs to be replaced.</AlertDescription></Alert> : null}
+      {failed ? <Alert variant="destructive"><AlertCircle /><AlertTitle>Recording could not be loaded</AlertTitle><AlertDescription>The transcript is still available. Return to Files if the recording needs to be replaced.</AlertDescription></Alert> : null}
     </div>
   );
 }
@@ -381,7 +381,7 @@ function TranscriptState({ detail, onBack }: { detail: TranscriptDetail; onBack:
       <Alert>
         <AlertCircle />
         <AlertTitle>This legacy transcript is incomplete</AlertTitle>
-        <AlertDescription>Automatic transcription has been retired. Upload a .txt, .srt or .vtt replacement from the recording in Reporting.</AlertDescription>
+        <AlertDescription>Automatic transcription has been retired. Upload a .txt, .srt or .vtt replacement from the recording in Files.</AlertDescription>
         <AlertAction><Button type="button" size="xs" variant="outline" onClick={onBack}>Go to recording</Button></AlertAction>
       </Alert>
     </div>
@@ -444,7 +444,7 @@ const machineKeyOf = (key: string | undefined) => (key && /^SPEAKER_\d{2,3}$/.te
 /** A speaker is edited where it is shown: this passage, or everywhere. */
 function SpeakerEditor({ segment, diarized, profiles, sourceName, canEdit, transcriptId, api, updatedAt, refresh }: { segment: TranscriptSegment; diarized: boolean; profiles: SpeakerProfile[]; sourceName: string | null; canEdit: boolean; transcriptId: number; api: string; updatedAt: string; refresh: () => Promise<unknown> }) {
   const [open, setOpen] = useState(false);
-  const touch = useAnyCoarsePointer();
+  const touch = useTouchLayout();
   const [name, setName] = useState(givenName(segment));
   useEffect(() => { if (open) setName(givenName(segment)); }, [open, segment]);
   const shown = speakerLabel(segment);
