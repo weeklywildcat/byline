@@ -45,6 +45,7 @@ import { useMediaWorkspace } from "../media/MediaWorkspaceShell";
 import type { MediaPicker } from "@byline/newsroom-screens/workspace/media-picker";
 import { PersonAccessPanel } from "./PersonAccessPanel";
 import { TeamNav } from "../roles/TeamNav";
+import { AccountTabs } from "../account/AccountTabs";
 import { useNewsroomRoutes } from "../shell/account";
 import { peopleHistory } from "./people-history";
 import { useLeaveGuard, useShellNavigation } from "../shell/navigation";
@@ -237,6 +238,7 @@ function PeopleBody({ self, embedded }: { self: boolean; embedded: boolean }) {
             previewStyle={previewStyle}
             onWorkChange={onWorkChange}
             onBack={self ? undefined : () => open(null)}
+            toolbarStart={self ? <AccountTabs current="profile" hasProfile /> : undefined}
             backHref={href(null)}
             onNavigate={navigate}
             onReload={reload}

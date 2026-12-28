@@ -35,6 +35,7 @@ export const Notifications: CollectionConfig = {
     { name: "dedupeKey", type: "text", unique: true, index: true },
     { name: "inbox", type: "checkbox", defaultValue: true, admin: { description: "Shown in the recipient's Byline inbox." } },
     { name: "readAt", type: "date", index: true },
-    { name: "emailState", type: "select", defaultValue: "none", options: ["none", "pending", "sent", "failed", "skipped"] }
+    { name: "emailState", type: "select", defaultValue: "none", options: ["none", "pending", "sent", "failed", "skipped"] },
+    { name: "pushState", type: "select", defaultValue: "none", options: ["none", "pending", "sent", "failed", "skipped"] }
   ]
 };

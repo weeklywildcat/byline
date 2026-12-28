@@ -76,12 +76,6 @@ export type BylineEditorHost = {
   timeZone?: string;
   locale?: string;
   /**
-   * Receives the canvas's block inserter when the editor mounts (null when it
-   * unmounts), so newsroom surfaces outside the canvas (the Reporting sheet's
-   * "Insert quote") insert through the same Lexical command as the slash menu.
-   */
-  registerInserter?: (insert: StoryBlockInserter | null) => void;
-  /**
    * Writing together (docs/collaborative-writing.md). When present, the
    * canvas binds to a shared document instead of its stored value. The host
    * owns the connection; the editor only binds to what it is given.
@@ -107,9 +101,6 @@ export type EditorCollaboration = {
   /** Open a share for one editor mount (Payload remounts the editor after some saves). */
   open: () => CollaborationHandle;
 };
-
-/** Inserts one Byline block with initial fields where the writer is; false when the editor is read-only. */
-export type StoryBlockInserter = (type: "reportedQuote", fields: Record<string, unknown>) => boolean;
 
 export type { DataProjectChoice, DataProjectPublication } from "../data-project";
 

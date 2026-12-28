@@ -4,9 +4,9 @@ import { Button } from "@byline/newsroom-ui/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@byline/newsroom-ui/ui/item";
 import { Kbd } from "@byline/newsroom-ui/ui/kbd";
 import { Separator } from "@byline/newsroom-ui/ui/separator";
-import { ChevronRight, Compass, Keyboard, LogOut, NotebookPen, Plug, Settings, ShieldCheck, UserRound, UserX, Wrench, type LucideIcon } from "lucide-react";
+import { ChevronRight, Compass, Keyboard, LogOut, NotebookPen, Settings, UserRound, Wrench, type LucideIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
-import { canAdministerSystem, navigationFor, SYSTEM_ADMINISTRATION_PATH, type NavItem } from "../../domain/navigation";
+import { canAdministerSystem, navigationFor, type NavItem } from "../../domain/navigation";
 import type { MoreAccount } from "./MoreNavigation";
 import { NAV_ICONS } from "./nav-items";
 import { opensElsewhere, ShellLink, useShellNavigation } from "./navigation";
@@ -38,7 +38,7 @@ export function MorePanel({ admin, role, hasProfile, loginHref, logoutUrl, after
   const { navigate } = useShellNavigation();
   const { openHelp } = useBylineShortcuts();
   const { replayWelcome } = useOnboarding();
-  const { signOut, signOutAndForget, signingOut } = useSignOut(logoutUrl, loginHref);
+  const { signOut, signingOut } = useSignOut(logoutUrl, loginHref);
   const items = navigationFor(role);
   const publishing = items.filter((item) => item.group === "publish");
   const canAdminister = canAdministerSystem(role);
@@ -58,23 +58,19 @@ export function MorePanel({ admin, role, hasProfile, loginHref, logoutUrl, after
       {publishing.length > 0 && (
         <MoreGroup title="Publishing">
           {publishing.map(link)}
-          <MoreLink href={`${admin}/site`} label="Site" icon={Settings} follow={follow} />
+          {!canAdminister && <MoreLink href={`${admin}/site`} label="Site" icon={Settings} follow={follow} />}
         </MoreGroup>
       )}
       <MoreGroup title="Account and tools">
-        {hasProfile && <MoreLink href={`${admin}/profile`} label="My profile" icon={UserRound} follow={follow} />}
-        <MoreLink href={`${admin}/security`} label="Account security" icon={ShieldCheck} follow={follow} />
-        <MoreLink href={`${admin}/connected-apps`} label="Connected apps" icon={Plug} follow={follow} />
+        <MoreLink href={`${admin}${hasProfile ? "/profile" : "/security"}`} label="My profile" icon={UserRound} follow={follow} />
         <Button type="button" variant="ghost" className="h-11 w-full justify-start gap-2.5 px-3" aria-keyshortcuts="?" onClick={() => afterClose(openHelp)}>
           <Keyboard aria-hidden="true" />Keyboard shortcuts <Kbd className="ml-auto" aria-hidden="true">?</Kbd>
         </Button>
         <Button type="button" variant="ghost" className="h-11 w-full justify-start gap-2.5 px-3" onClick={() => afterClose(replayWelcome)}>
           <Compass aria-hidden="true" />Take the Byline tour
         </Button>
-        {canAdminister && <MoreLink href={`${admin}${SYSTEM_ADMINISTRATION_PATH}`} label="System administration" icon={Wrench} follow={follow} />}
-        <Button type="button" variant="ghost" className="h-11 w-full justify-start gap-2.5 px-3" disabled={signingOut} onClick={() => afterClose(signOutAndForget)}>
-          <UserX aria-hidden="true" />Sign out and forget this account
-        </Button>
+        {/* System administration opens on Site; Payload's raw records are its other tab. */}
+        {canAdminister && <MoreLink href={`${admin}/site`} label="System administration" icon={Wrench} follow={follow} />}
         <Button type="button" variant="ghost" className="h-11 w-full justify-start gap-2.5 px-3" disabled={signingOut} onClick={() => afterClose(signOut)}>
           <LogOut aria-hidden="true" />{signingOut ? "Signing out…" : "Sign out"}
         </Button>

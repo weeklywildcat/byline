@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Check, ArrowUpRight, FilePen, FileText, MoreHorizontal, PanelRightOpen } from "lucide-react";
+import { ArrowRightLeft, Check, ArrowUpRight, FilePen, FileText, MoreHorizontal, PanelRightOpen, Star } from "lucide-react";
 import { Button, buttonVariants } from "@byline/newsroom-ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@byline/newsroom-ui/ui/dropdown-menu";
 import { ContextMenu, ContextMenuContent, ContextMenuGroup, ContextMenuItem, ContextMenuLabel, ContextMenuRadioGroup, ContextMenuRadioItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger, ContextMenuTrigger } from "@byline/newsroom-ui/ui/context-menu";
@@ -7,6 +7,7 @@ import { useAnyCoarsePointer } from "@byline/newsroom-ui/lib/hooks";
 import { cn } from "@byline/newsroom-ui/lib/utils";
 import { useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
 import { movableWorkflowStatuses, type PlanningStory, type PlanningWorkflowStatus } from "../planning/planning-model";
+import { useStoryStars } from "../story/story-stars";
 import { useStoryIntent } from "../story/StoryHoverCard";
 
 export type StoryActionsMenuProps = {
@@ -70,6 +71,9 @@ export const canMoveFromMenu = (story: PlanningStory, canMove: boolean) => canMo
  * keyboard and touch equivalent of dragging a card.
  */
 export function StoryActionsMenu({ story, statuses, canMove, disabled, onMove, workspaceUrl, className, size = "icon-sm", additionalActions }: StoryActionsMenuProps) {
+  const stars = useStoryStars();
+  const starred = stars?.ids.has(story.id) ?? false;
+  const starLabel = starred ? "Unstar story" : "Star story";
   const title = story.title || "Untitled story";
   const movable = canMoveFromMenu(story, canMove);
   const stages = movableWorkflowStatuses(statuses);
@@ -87,6 +91,7 @@ export function StoryActionsMenu({ story, statuses, canMove, disabled, onMove, w
           className={buttonVariants({ variant: "ghost", className: "w-full justify-start" })} onClick={() => setOpen(false)}>
           <Icon aria-hidden="true" />{label}{newTab ? <span className="sr-only"> (opens in a new tab)</span> : null}
         </a>)}
+        {stars ? <DrawerClose render={<Button type="button" variant="ghost" className="w-full justify-start" />} disabled={!stars.ready || stars.busy} onClick={() => stars.toggle(story.id)}><Star aria-hidden="true" className={starred ? "fill-current text-amber-600" : undefined} />{starLabel}</DrawerClose> : null}
         {additionalActions?.map((action) => <DrawerClose key={action.id} render={<Button type="button" variant="ghost" className="w-full justify-start" />} onClick={action.run}>{action.label}</DrawerClose>)}
         {movable && stages.length ? <section aria-label="Move to" className="mt-2 border-t pt-2">
           <h3 className="px-2.5 py-1 text-sm font-medium">Move to</h3>
@@ -119,6 +124,7 @@ export function StoryActionsMenu({ story, statuses, canMove, disabled, onMove, w
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       </> : null}
+      {stars ? <DropdownMenuItem disabled={!stars.ready || stars.busy} onClick={() => stars.toggle(story.id)}><Star aria-hidden="true" className={starred ? "fill-current text-amber-600" : undefined} />{starLabel}</DropdownMenuItem> : null}
       {additionalActions?.map((a) => <DropdownMenuItem key={a.id} onClick={a.run}>{a.label}</DropdownMenuItem>)}
     </DropdownMenuContent>
   </DropdownMenu>;
@@ -139,6 +145,9 @@ export type StoryContextMenuProps = StoryActionsMenuProps & {
  * hover previews are gated on a hover-capable pointer.
  */
 export function StoryContextMenu({ story, statuses, canMove, disabled, onMove, workspaceUrl, onOpenStory, children, additionalActions }: StoryContextMenuProps) {
+  const stars = useStoryStars();
+  const starred = stars?.ids.has(story.id) ?? false;
+  const starLabel = starred ? "Unstar story" : "Star story";
   const title = story.title || "Untitled story";
   const intent = useStoryIntent(story.id);
   const movable = canMoveFromMenu(story, canMove);
@@ -191,6 +200,7 @@ export function StoryContextMenu({ story, statuses, canMove, disabled, onMove, w
           </ContextMenuSubContent>
         </ContextMenuSub>
       </> : null}
+      {stars ? <ContextMenuItem disabled={!stars.ready || stars.busy} onClick={() => stars.toggle(story.id)}><Star aria-hidden="true" className={starred ? "fill-current text-amber-600" : undefined} />{starLabel}</ContextMenuItem> : null}
       {additionalActions?.map((a) => <ContextMenuItem key={a.id} onClick={a.run}>{a.label}</ContextMenuItem>)}
     </ContextMenuContent>
   </ContextMenu>;

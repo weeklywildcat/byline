@@ -10,7 +10,7 @@ or a generic Payload API proxy.
 Clients connect to `https://<newsroom>/mcp` using OAuth 2.1-style
 authorization-code exchange with S256 PKCE. Byline's existing staff sign-in
 (including Google sign-in if configured) authenticates the browser. Staff
-explicitly approve the requested access scopes, and the account menu's **Connected apps** page
+explicitly approve the requested access scopes, and the **Connected apps** tab of My profile
 lists and disconnects their own grants. No service administrator or shared
 Payload API key is used.
 
@@ -155,7 +155,7 @@ pre-registered OAuth credentials. For discovery, the resource metadata lives
 at `/.well-known/oauth-protected-resource/mcp` and the authorization metadata at
 `/.well-known/oauth-authorization-server`.
 
-In Byline, **Account → Connected apps → Disconnect** revokes the selected
+In Byline, **My profile → Connected apps → Disconnect** revokes the selected
 connection immediately. Only its owner can disconnect it. Access tokens last
 15 minutes, refresh credentials rotate on each refresh, and the overall
 connection expires 30 days after consent. Disabled/deleted accounts and removed

@@ -52,6 +52,8 @@ const nextConfig = {
     // Nothing on this host is meant for search engines.
     return [
       { source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      // The push service worker is re-checked on every load, so a fix reaches installed apps.
+      { source: "/byline-sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
       // Wildcat Polls' respondent routes (/poll, /poll/<key>, /polls/*): never cached, never framed, never leaking a referrer.
       ...["/poll", "/poll/:path*", "/polls/:path*"].map((source) => ({
         source,

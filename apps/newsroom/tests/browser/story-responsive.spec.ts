@@ -45,7 +45,7 @@ for (const [width, height] of [[390, 844], [600, 900], [820, 1180], [1024, 768],
         if (workspace === "write") {
           const measure = (await page.locator("[data-story-article] textarea[aria-label='Headline']").boundingBox())!.width;
           expect(measure).toBeGreaterThanOrEqual(Math.min(width - 72, 440));
-          await expect(page.locator("[data-reporting-reference-toggle]")).toBeInViewport();
+          await expect(page.locator("[data-reporting-reference-toggle], [data-story-context-rail]")).toHaveCount(0);
         }
         expect(await overflow(page)).toBeLessThanOrEqual(0);
         await info.attach(`${workspace}-${width}`, { body: await page.screenshot({ fullPage: false }), contentType: "image/png" });
@@ -57,15 +57,16 @@ for (const [width, height] of [[390, 844], [600, 900], [820, 1180], [1024, 768],
   });
 }
 
-test("Story Context sits beside the article on a wide screen, and Plan has the same information everywhere", async ({ page }) => {
+test("Write stays focused at wide widths and planning controls are in Plan", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto(`/admin/collections/stories/${storyId}?view=write`);
-  const rail = page.locator("[data-story-context-rail]");
-  await expect(rail).toBeVisible({ timeout: 60_000 });
-  await expect(rail.getByRole("heading", { name: "Angle" })).toBeVisible();
-  expect((await page.locator("[data-story-article] textarea[aria-label='Headline']").boundingBox())!.width).toBeGreaterThanOrEqual(700);
+  const headline = page.locator("[data-story-article] textarea[aria-label='Headline']");
+  await expect(headline).toBeVisible({ timeout: 60_000 });
+  expect((await headline.boundingBox())!.width).toBeGreaterThanOrEqual(700);
+  await expect(page.locator("[data-story-context-rail]")).toHaveCount(0);
   await page.setViewportSize({ width: 1100, height: 900 });
-  await expect(rail).toHaveCount(0);
+  await expect(headline).toBeVisible();
+  await expect(page.locator("[data-story-context-rail]")).toHaveCount(0);
   await tab(page, "Plan").click();
   await expect(page.locator("#plan-brief").getByRole("heading", { name: "Angle and assignment" })).toBeVisible();
 });
