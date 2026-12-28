@@ -16,7 +16,7 @@ import { collabSession, saveCollaborativeDraft, setCollaboration } from "../coll
 import { changeAlternative, createAlternative, discardAlternative, mergeAlternative, mergePreview, openAlternative, storyAlternativeList } from "../writing/alternatives";
 import { nameVersion } from "../writing/checkpoints";
 import { compareDrafts, restorePassage, versionCounts } from "../writing/compare";
-import { decideSuggestions, noteSuggestion, saveOwnSuggestions, settleSuggestion, storySuggestionList } from "../writing/suggestions";
+import { decideSuggestions, noteSuggestion, saveOwnSuggestions, settleSuggestion, storySuggestionList, suggestionConflict } from "../writing/suggestions";
 import { storyReadiness } from "./story-readiness";
 import { setScheduledPublication, trashStory } from "./scheduled-publication";
 import { storyURLContext } from "./story-url";
@@ -627,6 +627,7 @@ export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/stories/:id/suggestions", method: "get", handler: handle((ctx, req) => storySuggestionList(ctx, idParam(req), { status: req.searchParams.get("status") })) },
   { path: "/byline/stories/:id/suggestions", method: "put", handler: handle(async (ctx, req) => saveOwnSuggestions(ctx, idParam(req), await body(req))) },
   { path: "/byline/stories/:id/suggestions/decision", method: "post", handler: handle(async (ctx, req) => decideSuggestions(ctx, idParam(req), await body(req))) },
+  { path: "/byline/stories/:id/suggestions/:suggestion/settle", method: "get", handler: handle((ctx, req) => suggestionConflict(ctx, idParam(req), idParam(req, "suggestion"))) },
   { path: "/byline/stories/:id/suggestions/:suggestion/settle", method: "post", handler: handle(async (ctx, req) => settleSuggestion(ctx, idParam(req), idParam(req, "suggestion"), await body(req))) },
   { path: "/byline/stories/:id/suggestions/:suggestion", method: "patch", handler: handle(async (ctx, req) => noteSuggestion(ctx, idParam(req), idParam(req, "suggestion"), (await body<{ note?: unknown }>(req)).note)) },
   { path: "/byline/stories/:id/compare", method: "get", handler: handle((ctx, req) => compareDrafts(ctx, idParam(req), { from: req.searchParams.get("from"), to: req.searchParams.get("to") })) },

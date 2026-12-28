@@ -197,6 +197,12 @@ export async function retireDocument(db: Drizzle, documentId: number, reason: st
 }
 
 export const COLLAB_CHANNEL = "byline_collab";
+/** Which of these shared drafts are still in use. */
+export async function stillActive(db: Drizzle, documentIds: number[]): Promise<Set<number>> {
+  const rows = await db.select({ id: collabDocuments.id }).from(collabDocuments).where(and(inArray(collabDocuments.id, documentIds), eq(collabDocuments.state, "active")));
+  return new Set(rows.map((row) => row.id));
+}
+
 export type CollabNotice = { type: "retired"; documentId: number } | { type: "appended"; documentId: number; seq: number } | { type: "access"; storyId: number } | { type: "news"; storyId: number; news: "suggestions" | "comments" | "drafts" } | { type: "materialized"; documentId: number; seq: number; version: number | null };
 
 /** Tell everyone with this Story open that something beside the draft changed. */

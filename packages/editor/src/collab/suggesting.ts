@@ -4,13 +4,13 @@ import {
 } from "@payloadcms/richtext-lexical/lexical";
 import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
 import {
-  alreadyMade, bodyPassages, changesIn, marksBetween, pairCopy, placeChanges, stable, toPassage, wordDiff,
+  alreadyMade, bodyPassages, changesIn, marksBetween, pairCopy, placeChanges, stable, tokenStarts, toPassage, wordDiff,
   type CopiedPassage, type Passage, type PlacedPassage, type ProposedChange, type SerializedBody, type SerializedNode
 } from "../passages";
 import { bindEditor, exportBody, withoutSyncState } from "./binding";
 import { applyPassages, type TargetPassage } from "./passage-edit";
 import { sharedPassages } from "./passages";
-import { $walk, cleanText, GONE, isStruck, STRUCK, tokenStarts, type Leaf, type Walk } from "./spots";
+import { $walk, cleanText, GONE, isStruck, STRUCK, type Leaf, type Walk } from "./spots";
 
 /**
  * Suggesting mode (docs/collaborative-writing.md#suggesting).
@@ -62,6 +62,8 @@ export type SuggestingSession = {
   passages: () => Array<{ id: string; key: string }>;
   /** Take changes out of the copy (they were turned down). */
   drop: (changes: readonly ProposedChange[]) => void;
+  /** Show these changes instead of the ones there now (for reading along with everyone's suggestions). */
+  replace: (changes: readonly ProposedChange[]) => void;
   /** Bring the copy up to the draft now, rather than when typing pauses. */
   refresh: () => void;
   /** Undo and redo this person's own suggesting, never what others did. */
@@ -253,6 +255,12 @@ export async function openSuggesting(editor: LexicalEditor, accepted: Doc, optio
     marks: () => marks,
     passages: () => [...continues].map(([key, id]) => ({ id, key })),
     drop: (list) => bringUp(list),
+    replace: (list) => {
+      if (disposed) return;
+      base = readDraft();
+      show(list.filter((change) => !change.base.length || !alreadyMade([], base, change)), null);
+      announce();
+    },
     refresh: () => { if (timer) { clearTimeout(timer); timer = null; } bringUp([]); },
     redraw: () => { if (!disposed) edited(); },
     undo: () => step(done, undone),

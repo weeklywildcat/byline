@@ -1,5 +1,5 @@
 import { isArticleBlockType, isPrivilegedBlockType } from "@byline/article-body";
-import { Map as YMap, XmlElement, XmlText, type Doc } from "yjs";
+import { createAbsolutePositionFromRelativePosition, Map as YMap, XmlElement, XmlText, type AbstractType, type Doc, type RelativePosition } from "yjs";
 import { BODY_ROOT } from "./binding";
 
 /**
@@ -37,6 +37,15 @@ export function sharedPassages(doc: Doc): SharedPassage[] {
     });
   }
   return passages;
+}
+
+/** The passage someone's cursor is in, from the position their browser shares. */
+export function cursorPassage(doc: Doc, position: RelativePosition | null | undefined): string | null {
+  if (!position) return null;
+  const root = doc.get(BODY_ROOT, XmlText) as unknown as AbstractType<unknown>;
+  let type: AbstractType<unknown> | null = createAbsolutePositionFromRelativePosition(position, doc)?.type ?? null;
+  while (type?._item && type._item.parent !== root) type = type._item.parent as AbstractType<unknown>;
+  return type?._item ? `${type._item.id.client}:${type._item.id.clock}` : null;
 }
 
 const stable = (value: unknown): string => JSON.stringify(value, (_key, entry: unknown) =>

@@ -16,8 +16,6 @@ export type StoryCanvas = {
   element: (id: string) => HTMLElement | null;
   /** The selected words, when they are within one passage. */
   selection: () => CanvasSelection | null;
-  /** Someone else's cursor on the page, to scroll to. */
-  cursor: (clientId: number) => HTMLElement | null;
   /** Called after the words or the selection change. */
   subscribe: (listener: () => void) => () => void;
   focus: () => void;
@@ -25,7 +23,7 @@ export type StoryCanvas = {
 
 type Spots = Pick<typeof import("../collab"), "$walk" | "cleanText" | "withoutStruck" | "withoutSyncState">;
 
-export function storyCanvas(editor: LexicalEditor, { $walk, cleanText, withoutStruck, withoutSyncState }: Spots, places: () => Array<{ id: string; key: string }>, cursor: StoryCanvas["cursor"]): StoryCanvas {
+export function storyCanvas(editor: LexicalEditor, { $walk, cleanText, withoutStruck, withoutSyncState }: Spots, places: () => Array<{ id: string; key: string }>): StoryCanvas {
   const keyOf = (id: string) => places().find((entry) => entry.id === id)?.key ?? null;
   const walkOf = (key: string) => { const node = $getNodeByKey(key); return $isElementNode(node) ? $walk(node) : null; };
   return {
@@ -83,7 +81,6 @@ export function storyCanvas(editor: LexicalEditor, { $walk, cleanText, withoutSt
         return end > start ? { passage: id, before, start, end, quote: before.slice(start, end) } : null;
       });
     },
-    cursor,
     subscribe: (listener) => editor.registerUpdateListener(listener),
     focus: () => editor.focus()
   };

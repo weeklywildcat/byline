@@ -19,6 +19,7 @@ import { LiveCoverageSection } from "../live/LiveCoverageSection";
 import { StoryModeControl } from "../live/LiveModeControl";
 import { SharedStoryFields } from "../collab/SharedFields";
 import { useStoryCollab } from "../collab/StoryCollab";
+import { WritingSurface } from "../collab/WritingSurface";
 import { ArticleCanvas } from "./ArticleCanvas";
 import { useNewsroomEditorHost } from "./editor-host";
 import { childField, relationIdsOf, useStoryField } from "./form";
@@ -122,7 +123,7 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
   return (
     <BylineEditorHostProvider host={host}>
       <SharedStoryFields />
-      <div className="flex flex-col gap-8">
+      <WritingSurface context={context}>
         <article className="flex w-full flex-col gap-6" aria-label="Article">
           <div className="mx-auto flex w-full max-w-[760px] flex-col gap-3 px-4 md:px-0">
             {showKicker ? (
@@ -263,7 +264,7 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
             </Button>
           )}
         </div>
-      </div>
+      </WritingSurface>
     </BylineEditorHostProvider>
   );
 }

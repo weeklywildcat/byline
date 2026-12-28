@@ -245,3 +245,21 @@ export function passageLabel(passage: Pick<Passage, "type" | "blockType" | "attr
   if (passage.type === "heading") return `Heading ${String(passage.attrs.tag ?? "h2").slice(1)}`;
   return LABELS[passage.type] ?? "Block";
 }
+
+/** Where each token starts in a passage read as positions (one per character, one for anything else inline), and how many list items begin before it. */
+export function tokenStarts(tokens: Passage["tokens"]): { starts: number[]; items: number[] } {
+  const starts: number[] = [];
+  const items: number[] = [];
+  let at = 0;
+  let count = 0;
+  for (const token of tokens) {
+    starts.push(at);
+    items.push(count);
+    if (token.item !== null) count += 1;
+    else at += token.atom !== null ? 1 : token.text.length;
+  }
+  return { starts: [...starts, at], items: [...items, count] };
+}
+
+/** What a passage says at those positions: the same text the editor's canvas gives. */
+export const spotText = (passage: Pick<Passage, "tokens">): string => passage.tokens.map((token) => (token.item !== null ? "" : token.atom !== null ? "\uFFFC" : token.text)).join("");

@@ -21,7 +21,7 @@ import {
 import { useLexicalComposerContext } from "@payloadcms/richtext-lexical/lexical/react/LexicalComposerContext";
 import { useLexicalEditable } from "@payloadcms/richtext-lexical/lexical/react/useLexicalEditable";
 import { mergeRegister } from "@payloadcms/richtext-lexical/lexical/utils";
-import { Plus } from "lucide-react";
+import { MessageSquarePlus, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { withNewBlockFields } from "../fields";
 import { markCreated } from "./focus";
@@ -157,6 +157,39 @@ function useWordsOnly(): boolean {
   return typeof collaboration === "object" && collaboration?.wordsOnly === true;
 }
 
+/** "Comment" beside the selected words, for everyone who may read the draft. */
+function CommentPlugin({ anchorElem }: { anchorElem: HTMLElement }) {
+  const [editor] = useLexicalComposerContext();
+  const collaboration = useOptionalEditorHost()?.collaboration;
+  const onComment = typeof collaboration === "object" ? collaboration?.onComment : undefined;
+  const [top, setTop] = useState<number | null>(null);
+  useEffect(() => {
+    if (!onComment) return setTop(null);
+    const update = () => {
+      setTop(editor.getEditorState().read(() => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection) || selection.isCollapsed()) return null;
+        const focus = selection.focus.getNode().getTopLevelElement();
+        // Words in one passage: a comment is about something in particular.
+        if (!focus?.is(selection.anchor.getNode().getTopLevelElement())) return null;
+        const element = editor.getElementByKey(selection.focus.key) ?? editor.getElementByKey(focus.getKey());
+        return element ? element.getBoundingClientRect().top - anchorElem.getBoundingClientRect().top : null;
+      }));
+    };
+    update();
+    return mergeRegister(editor.registerUpdateListener(update), editor.registerRootListener(() => update()));
+  }, [anchorElem, editor, onComment]);
+  if (!onComment || top === null) return null;
+  return (
+    <div className="byline-comment-button" style={{ top: `${top}px` }} data-byline-chrome="">
+      <Button type="button" variant="outline" size="sm" onMouseDown={(event) => event.preventDefault()} onClick={onComment} data-comment-on-selection="">
+        <MessageSquarePlus />
+        Comment
+      </Button>
+    </div>
+  );
+}
+
 function AddBarPlugin() {
   const [editor] = useLexicalComposerContext();
   const editable = useLexicalEditable();
@@ -235,6 +268,7 @@ export const BylineCanvasFeatureClient = createClientFeature({
     { Component: CollaborationPlugin, position: "normal" },
     // Hidden on touch by canvas.css: touch writers use the Add bar.
     { Component: GutterInserterPlugin, position: "floatingAnchorElem" },
+    { Component: CommentPlugin, position: "floatingAnchorElem" },
     { Component: AddBarPlugin, position: "belowContainer" }
   ]
 });

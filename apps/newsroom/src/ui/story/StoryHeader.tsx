@@ -1,6 +1,6 @@
 "use client";
 
-import { CollabMenu, CollabSaveStatus, useStartWritingTogether } from "../collab/CollabCluster";
+import { CollabMenu, CollabSaveStatus, useStartWritingTogether, WritingPanelButton } from "../collab/CollabCluster";
 import { useStoryCollab } from "../collab/StoryCollab";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@byline/newsroom-ui/ui/alert-dialog";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@byline/newsroom-ui/ui/alert";
@@ -124,6 +124,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   const url = useStoryURL(context);
   const newPath = url.proposedPath();
   const [confirmURL, setConfirmURL] = useState(false);
+  const [confirmSuggestions, setConfirmSuggestions] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const presentationResolution = useStoryPresentationResolution();
   const mediaReadiness = useStoryMediaReadiness(Boolean(hasPublishPermission) && !context.readOnly);
@@ -142,7 +143,10 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   const publication = !hasPublishedDoc ? "Draft" : newerDraft ? "Published · unpublished changes" : "Published";
   const saving = processing || background;
   const saveLabel = saving ? "Saving…" : modified ? "Unsaved changes" : lastUpdateTime ? "Saved" : "";
-  const canPublish = Boolean(hasPublishPermission) && !context.readOnly && uploadStatus !== "uploading" && (!hasPublishedDoc || newerDraft);
+  // An alternative draft is never the article: publishing and review wait until it is closed or merged.
+  const elsewhere = Boolean(collab?.alternative);
+  const waitingSuggestions = shared ? collab?.suggestions?.open ?? 0 : 0;
+  const canPublish = !elsewhere && Boolean(hasPublishPermission) && !context.readOnly && uploadStatus !== "uploading" && (!hasPublishedDoc || newerDraft);
   const readiness = useQuery({
     queryKey: ["story-publication-readiness", id, lastUpdateTime],
     queryFn: () => getJson<ReadinessPayload>(context.api, `/byline/stories/${id}/readiness`),
@@ -171,7 +175,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   const sidelined = phase === "on-hold" || phase === "dropped";
   const preview = useStoryPreview();
   // Schedule, Unpublish and Move to trash are not lifecycle steps. Trash is Payload's recoverable delete, distinct from editorial Drop, and stays reachable in every phase.
-  const publicationActions = usePublicationActions({ context, scheduledAt, changedPath, saving: saving || modified || publishing, canSchedule: (!hasPublishedDoc || newerDraft) && !modified && !saving, onChanged: refresh, finalFocus: menuTrigger });
+  const publicationActions = usePublicationActions({ context, scheduledAt, changedPath, saving: saving || modified || publishing, canSchedule: !elsewhere && (!hasPublishedDoc || newerDraft) && !modified && !saving, onChanged: refresh, finalFocus: menuTrigger, waitingSuggestions });
 
   function refresh() {
     void invalidateStoryData(context.shellQueries, Number(id));
@@ -234,6 +238,10 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   if (liveCoverage) liveCoverage.publishRef.current = publish;
   const publishFromHeader = () => liveCoverage?.desk?.mode === "live" && !hasPublishedDoc ? liveCoverage.publishForLater() : publish();
   const startPublish = () => {
+    if (waitingSuggestions) setConfirmSuggestions(true);
+    else continuePublish();
+  };
+  const continuePublish = () => {
     if (changedPath) setConfirmURL(true);
     else void publishFromHeader();
   };
@@ -390,6 +398,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
         <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full">
           {saveStatus}
           <CollabMenu />
+          <WritingPanelButton />
           {id != null ? <StoryStarButton id={Number(id)} /> : null}
           {/* Preview is a frequent writing action: a direct button, never an overflow item (StoryPreviewControl). */}
           <StoryPreviewButton preview={preview} />
@@ -422,7 +431,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
             </DropdownMenuContent>
           </DropdownMenu>
           {primary ? (
-            <Button type="button" size="sm" className="max-sm:flex-1" onClick={primary.run} disabled={busy} data-primary-action="">
+            <Button type="button" size="sm" className="max-sm:flex-1" onClick={primary.run} disabled={busy || elsewhere} data-primary-action="">
               {busy ? <Spinner data-icon="inline-start" /> : null}
               {primary.label}
               {busy ? null : <ArrowRight data-icon="inline-end" aria-hidden="true" />}
@@ -521,6 +530,19 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
         </DialogContent>
       </Dialog>
 
+      <AlertDialog open={confirmSuggestions} onOpenChange={setConfirmSuggestions}>
+        <AlertDialogContent finalFocus={publishTrigger}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Publish with {waitingSuggestions} open {waitingSuggestions === 1 ? "suggestion" : "suggestions"}?</AlertDialogTitle>
+            <AlertDialogDescription>Only the accepted draft is published. Open suggestions stay private and can still be accepted later.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+            <Button type="button" variant="outline" onClick={() => { setConfirmSuggestions(false); collab?.setPanel("suggestions"); }}>Look at them first</Button>
+            <Button type="button" onClick={() => { setConfirmSuggestions(false); continuePublish(); }} data-publish-anyway="">Publish the accepted draft</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={confirmURL} onOpenChange={setConfirmURL}>
         <AlertDialogContent finalFocus={publishTrigger} className="max-h-full overflow-auto">
           <AlertDialogHeader>

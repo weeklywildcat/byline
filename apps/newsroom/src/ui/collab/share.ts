@@ -5,9 +5,11 @@
  * (school Chromebooks), so it must never be in the bundle every admin page
  * loads.
  */
+import { cursorPassage } from "@byline/editor/collab";
 import { Doc, encodeStateAsUpdate } from "yjs";
 import { connectStory, type StoryConnection } from "../../collab/client";
 
+export { cursorPassage };
 export type Share = { doc: Doc; connection: StoryConnection; snapshot: () => Uint8Array };
 
 export function openShare(options: { url: string; storyId: number; generation: string; draft?: string }): Share {

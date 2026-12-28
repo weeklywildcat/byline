@@ -21,7 +21,7 @@ export function SharedStoryFieldsSync() {
   const doc = collab?.session?.enabled ? collab.doc : null;
   if (!doc) return null;
   // Only writers send changes; the server closes any other socket that tries.
-  const canWrite = (collab?.facts?.role ?? (collab?.session?.enabled ? collab.session.role : "view")) === "write";
+  const canWrite = (collab?.facts?.role ?? (collab?.session?.enabled ? collab.session.role : "view")) === "write" && collab?.mode === "writing";
   return (
     <>
       <KeepFormUnmodified />

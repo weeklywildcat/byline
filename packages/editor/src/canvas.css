@@ -394,3 +394,30 @@
 @media (forced-colors: active) {
   [data-presentation-surface] [data-slot="toggle-group-item"][aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
+
+/*
+ * Writing together (docs/collaborative-writing.md). Suggested words are underlined as well as tinted and removed
+ * words struck through, so neither is told by colour alone. Highlights are painted over the text, never put in it.
+ */
+.byline-article-canvas { --byline-added: #166534; --byline-added-tint: #dcfce7; --byline-removed: #991b1b; --byline-comment-tint: #fef3c7; --byline-comment-active: #fcd34d; }
+.byline-article-canvas span[style*="--byline-suggested"] { color: var(--byline-removed); cursor: default; text-decoration: line-through; text-decoration-thickness: 1.5px; }
+::highlight(byline-suggested-added) { background-color: #dcfce7; color: #14532d; text-decoration: underline; text-decoration-color: #166534; }
+::highlight(byline-suggested-formatted) { background-color: #dbeafe; color: #1e3a8a; }
+::highlight(byline-others-removed) { color: #991b1b; text-decoration: line-through; text-decoration-color: #991b1b; }
+::highlight(byline-others-changed) { background-color: #dcfce7; color: #14532d; text-decoration: underline dotted; text-decoration-color: #166534; }
+::highlight(byline-comments) { background-color: #fef3c7; color: #1c1917; }
+::highlight(byline-active) { background-color: #fcd34d; color: #1c1917; }
+/* Blocks can be read but not opened while suggesting: they are changed in Writing. */
+.byline-suggesting .byline-block { pointer-events: none; }
+.byline-suggesting .byline-block-chrome { display: none !important; }
+.byline-comment-button { inset-inline-end: 0; position: absolute; translate: 100% 0; z-index: 9; }
+.byline-article-canvas .byline-comment-button button { background: var(--background, #fff); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
+.byline-followed-passage { outline: 2px solid var(--byline-follow, #1d4ed8); outline-offset: 6px; border-radius: 2px; }
+@media (any-pointer: coarse), (max-width: 1100px) {
+  .byline-comment-button { translate: 0 -120%; }
+  .byline-comment-button button { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  ::highlight(byline-suggested-added) { background-color: Canvas; color: CanvasText; text-decoration: underline; }
+  ::highlight(byline-comments), ::highlight(byline-active) { background-color: Highlight; color: HighlightText; }
+}

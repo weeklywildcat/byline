@@ -59,7 +59,7 @@ export function CollaborationPlugin() {
       const setup = handle.suggesting;
       void Promise.all([import("../collab"), import("@payloadcms/richtext-lexical/lexical/headless")]).then(([collab, headless]) => {
         if (cancelled) return handle.close();
-        cleanup = bindCopy(editor, handle, setup, collab, headless.createHeadlessEditor, wasEditable);
+        cleanup = bindCopy(editor, handle, setup, collab, headless.createHeadlessEditor);
       });
     } else {
       void Promise.all([import("../collab"), import("@lexical/yjs")]).then(([collab, yjs]) => {
@@ -120,7 +120,7 @@ function bindShared(editor: LexicalEditor, handle: CollaborationHandle, { bindEd
     const ids = sharedPassages(handle.doc);
     const keys = editor.getEditorState().read(() => $getRoot().getChildrenKeys());
     return ids.length === keys.length ? ids.map((entry, index) => ({ id: entry.id, key: keys[index]! })) : [];
-  }, (clientId) => session.binding.cursors.get(clientId)?.selection?.caret ?? null));
+  }));
   handle.start();
   return () => {
     handle.onCanvas?.(null);
@@ -137,7 +137,7 @@ function bindShared(editor: LexicalEditor, handle: CollaborationHandle, { bindEd
 }
 
 /** Suggesting: wait for the whole draft, then work on a private copy of it. */
-function bindCopy(editor: LexicalEditor, handle: CollaborationHandle, setup: NonNullable<CollaborationHandle["suggesting"]>, { openSuggesting, $skipStruck, ...spots }: typeof import("../collab"), createHeadlessEditor: typeof import("@payloadcms/richtext-lexical/lexical/headless").createHeadlessEditor, wasEditable: boolean): () => void {
+function bindCopy(editor: LexicalEditor, handle: CollaborationHandle, setup: NonNullable<CollaborationHandle["suggesting"]>, { openSuggesting, $skipStruck, ...spots }: typeof import("../collab"), createHeadlessEditor: typeof import("@payloadcms/richtext-lexical/lexical/headless").createHeadlessEditor): () => void {
   let disposed = false;
   let opening = false;
   const cleanups: Array<() => void> = [];
@@ -157,7 +157,8 @@ function bindCopy(editor: LexicalEditor, handle: CollaborationHandle, setup: Non
       editor.dispatchCommand(CAN_REDO_COMMAND, session.canRedo());
     };
     const applyEditable = () => {
-      const next = wasEditable && handle.editable();
+      // Not whether the form is editable: someone who can't change the draft can still suggest.
+      const next = handle.editable();
       if (editor.isEditable() !== next) editor.setEditable(next);
     };
     const paint = () => {
@@ -167,8 +168,9 @@ function bindCopy(editor: LexicalEditor, handle: CollaborationHandle, setup: Non
     const skip = (backward: boolean) => { $skipStruck(backward); return false; };
     const composed = () => { setTimeout(() => session.redraw(), 0); };
     cleanups.push(
-      editor.registerCommand(UNDO_COMMAND, () => { session.undo(); return true; }, COMMAND_PRIORITY_CRITICAL),
-      editor.registerCommand(REDO_COMMAND, () => { session.redo(); return true; }, COMMAND_PRIORITY_CRITICAL),
+      // After the key press's own update: inside it, the editor still reads as it did before.
+      editor.registerCommand(UNDO_COMMAND, () => { queueMicrotask(() => { if (!disposed) session.undo(); }); return true; }, COMMAND_PRIORITY_CRITICAL),
+      editor.registerCommand(REDO_COMMAND, () => { queueMicrotask(() => { if (!disposed) session.redo(); }); return true; }, COMMAND_PRIORITY_CRITICAL),
       editor.registerCommand(DELETE_CHARACTER_COMMAND, skip, COMMAND_PRIORITY_CRITICAL),
       editor.registerCommand(DELETE_WORD_COMMAND, skip, COMMAND_PRIORITY_CRITICAL),
       editor.registerCommand(DELETE_LINE_COMMAND, skip, COMMAND_PRIORITY_CRITICAL),
@@ -188,7 +190,7 @@ function bindCopy(editor: LexicalEditor, handle: CollaborationHandle, setup: Non
     applyEditable();
     announceStacks();
     paint();
-    handle.onCanvas?.(storyCanvas(editor, spots, session.passages, () => null));
+    handle.onCanvas?.(storyCanvas(editor, spots, session.passages));
     setup.onSession(session);
   };
 

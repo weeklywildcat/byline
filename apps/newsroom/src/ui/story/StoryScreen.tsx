@@ -43,7 +43,7 @@ export type StoryScreenContext = {
   openReporting?: (transcriptId?: number) => void;
 };
 
-type Go = (place: StoryPlace) => void;
+type Go = (place: StoryPlace, options?: { replace?: boolean }) => void;
 
 /**
  * The Byline Story screen (docs/story-screen.md).
@@ -82,10 +82,10 @@ export const StoryScreen: CollapsibleFieldClientComponent = ({ field, parentPath
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-  const go = useCallback<Go>((place) => {
+  const go = useCallback<Go>((place, options) => {
     const search = storyLocationSearch(window.location.search, place);
     if (search === window.location.search) return;
-    window.history.pushState(window.history.state, "", `${window.location.pathname}${search}${window.location.hash}`);
+    window.history[options?.replace ? "replaceState" : "pushState"](window.history.state, "", `${window.location.pathname}${search}${window.location.hash}`);
     setLocation(parseStoryLocation(search));
   }, []);
 
@@ -137,7 +137,7 @@ export const StoryScreen: CollapsibleFieldClientComponent = ({ field, parentPath
           articleInForm
         >
           <LiveCoverageProvider api={context.api} admin={context.admin || "/admin"} storyId={storyId} timeZone={context.timeZone} readOnly={context.readOnly} userId={Number(user?.id ?? 0)} publishRef={publishRef}>
-            <StoryCollabProvider api={context.api} storyId={storyId} userId={Number(user?.id ?? 0) || null} readOnly={context.readOnly} possible={custom.collaboration === true}>
+            <StoryCollabProvider api={context.api} storyId={storyId} userId={Number(user?.id ?? 0) || null} readOnly={context.readOnly} possible={custom.collaboration === true} panel={location.panel} onPanel={(panel) => go({ workspace: "write", panel }, { replace: true })}>
               <StoryFrame context={context} location={location} go={go} storyId={storyId}>{article}</StoryFrame>
             </StoryCollabProvider>
           </LiveCoverageProvider>

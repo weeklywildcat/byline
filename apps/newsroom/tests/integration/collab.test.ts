@@ -4,10 +4,11 @@ import { createLocalReq, getPayload, type Payload } from "payload";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as encoding from "lib0/encoding";
 import { WebSocket } from "ws";
-import { Doc, encodeStateAsUpdate } from "yjs";
+import { eq, sql } from "drizzle-orm";
+import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector } from "yjs";
 import { connectStory, type StoryConnection } from "../../src/collab/client";
 import { COLLAB_PATH } from "../../src/collab/config";
-import { activeDocument, collabDb } from "../../src/collab/db";
+import { activeDocument, appendUpdate, collabDb, collabDocuments } from "../../src/collab/db";
 import { storyEditor } from "../../src/collab/document";
 import { CLOSE } from "../../src/collab/protocol";
 import { CollabServer } from "../../src/collab/server";
@@ -260,6 +261,37 @@ describe("collaborative writing server", () => {
     const reloaded = browser("Writer", storyId, next.generation);
     await until(() => reloaded.conn.status().state === "saved");
     expect(reloaded.text()).toBe("Version one.");
+  });
+
+  it("hears what it missed after losing the connection notices arrive on", async () => {
+    const [changed, replaced] = [await newStory("Writer", "Opening."), await newStory("Writer", "Version one.")];
+    const db = await collabDb(payload);
+    const people: Array<ReturnType<typeof browser> & { document: { id: number } }> = [];
+    for (const storyId of [changed, replaced]) {
+      const session = await collabSession(await ctxFor("Writer"), storyId);
+      if (!session.enabled) throw new Error("not enabled");
+      const person = browser("Writer", storyId, session.generation);
+      await until(() => person.conn.status().state === "saved");
+      people.push({ ...person, document: (await activeDocument(db, storyId))! });
+    }
+    // Changes stored with no notice at all, as if they were made while it was away.
+    const other = new Doc();
+    const editor = storyEditor(payload);
+    const binding = bindEditor(editor, other);
+    applyUpdate(other, encodeStateAsUpdate(people[0]!.doc));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const before = encodeStateVector(other);
+    typeInto(editor, 0, " Written elsewhere.");
+    await appendUpdate(db, people[0]!.document.id, encodeStateAsUpdate(other, before), { actor: Number(accounts.Editor!.id), origin: "direct" });
+    binding.dispose();
+    await db.update(collabDocuments).set({ state: "retired", retiredAt: new Date() }).where(eq(collabDocuments.id, people[1]!.document.id));
+    expect(people[0]!.text()).toBe("Opening.");
+
+    const ended = await db.execute(sql`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and query like 'LISTEN byline_collab%'`);
+    expect(ended.rows.length).toBeGreaterThan(0);
+    await expect.poll(() => people[0]!.text(), { timeout: 8000 }).toBe("Opening. Written elsewhere.");
+    await until(() => people[1]!.conn.status().state === "closed");
+    expect(people[1]!.conn.status()).toMatchObject({ code: CLOSE.retired });
   });
 
   it("survives a restart: stored changes come back from PostgreSQL, and open browsers reconnect", async () => {

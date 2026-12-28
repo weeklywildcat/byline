@@ -120,6 +120,8 @@ export type EditorCollaboration = {
   open: () => CollaborationHandle;
   /** Only words can change: tools that insert blocks are put away. */
   wordsOnly?: boolean;
+  /** Start a comment on the selected words. */
+  onComment?: () => void;
 };
 
 export type { DataProjectChoice, DataProjectPublication } from "../data-project";

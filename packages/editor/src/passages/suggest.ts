@@ -1,6 +1,6 @@
-import { joinHunks, tokenHunks, tokenParts, type WordPart } from "./diff";
+import { joinHunks, tokenHunks, tokenParts, type WordPart, wordDiff } from "./diff";
 import { mergePassage } from "./merge";
-import { tokenWords, toPassage, withTokens, type Passage, type SerializedNode, type Token } from "./model";
+import { tokenWords, toPassage, withTokens, type Passage, type SerializedNode, type Token, spotText, tokenStarts } from "./model";
 
 /**
  * A suggested change (docs/collaborative-writing.md#suggesting): a run of
@@ -154,4 +154,30 @@ export function mapRange(before: string, after: string, range: { start: number; 
     a += length;
   }
   return start === null || kept === 0 ? null : { start, end, intact: kept === range.end - range.start && inserted === 0 };
+}
+
+/** Where a suggestion touches a passage as it reads now: what it takes out, and the word it adds something beside. */
+export function suggestionRanges(content: Pick<SuggestionContent, "base" | "proposed">, index: number, current: string): Array<{ start: number; end: number; change: "removed" | "changed" }> {
+  const base = content.base[index] && toPassage(content.base[index]!);
+  if (!base || base.kind !== "text") return [];
+  const before = spotText(base);
+  const { starts } = tokenStarts(base.tokens);
+  const proposed = content.base.length === 1 && content.proposed.length === 1 ? toPassage(content.proposed[0]!) : null;
+  const hunks = proposed ? tokenHunks(base.tokens, proposed.tokens) : [{ start: 0, end: base.tokens.length, from: 0, to: 0 }];
+  // A change of shape alone (a paragraph into a heading) is about the whole passage.
+  const spans = hunks.length ? hunks : [{ start: 0, end: base.tokens.length, from: 0, to: base.tokens.length }];
+  return spans.flatMap((hunk) => {
+    const words = (from: number, to: number) => base.tokens.slice(from, to).map((token) => token.text).join("");
+    const kept = proposed && hunk.end > hunk.start && words(hunk.start, hunk.end) === proposed.tokens.slice(hunk.from, hunk.to).map((token) => token.text).join("");
+    let [start, end] = [starts[hunk.start]!, starts[hunk.end]!];
+    const change = end > start && !kept ? "removed" as const : "changed" as const;
+    if (end === start) {
+      // Nothing is taken out: mark the word it goes beside.
+      const left = before.slice(0, start).match(/[^\s\uFFFC]+\s*$/);
+      const right = before.slice(end).match(/^\s*[^\s\uFFFC]+/);
+      if (left) { start -= left[0].length; end = start + left[0].trimEnd().length; } else if (right) end += right[0].length;
+    }
+    const at = mapRange(before, current, { start, end }, wordDiff);
+    return at ? [{ start: at.start, end: at.end, change }] : [];
+  });
 }

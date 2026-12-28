@@ -33,6 +33,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:browser": "playwright test --config playwright.editor.config.ts",
     "test:apple:browser": "playwright test --config playwright.apple.config.ts",
+    "test:collab:browser": "playwright test --config playwright.collab.config.ts",
     "test:presence:browser": "playwright test --config playwright.presence.config.ts",
     "test:login:browser": "playwright test --config playwright.login.config.ts",
     "migrate:check": "node scripts/check-migrations.mjs",

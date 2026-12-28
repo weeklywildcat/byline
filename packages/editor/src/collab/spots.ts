@@ -1,5 +1,4 @@
 import { $isElementNode, $isTextNode, type ElementNode, type LexicalNode, type TextNode } from "@payloadcms/richtext-lexical/lexical";
-import type { Passage } from "../passages";
 
 /**
  * Places in a passage's words, whatever nodes happen to hold them: the
@@ -41,18 +40,3 @@ export function $walk(passage: ElementNode): Walk {
 
 /** What a passage says, one character per position. */
 export const cleanText = (walk: Walk) => walk.leaves.map((leaf) => ($isTextNode(leaf.node) ? leaf.node.getTextContent() : "\uFFFC")).join("");
-
-/** Where each token starts in those positions, and how many list items begin before it. */
-export function tokenStarts(tokens: Passage["tokens"]): { starts: number[]; items: number[] } {
-  const starts: number[] = [];
-  const items: number[] = [];
-  let at = 0;
-  let count = 0;
-  for (const token of tokens) {
-    starts.push(at);
-    items.push(count);
-    if (token.item !== null) count += 1;
-    else at += token.atom !== null ? 1 : token.text.length;
-  }
-  return { starts: [...starts, at], items: [...items, count] };
-}

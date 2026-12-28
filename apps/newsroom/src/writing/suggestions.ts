@@ -1,5 +1,5 @@
 import {
-  isTextPassage, kindOfChange, passageLabel, placeChanges, placeSuggestion, plainPassage, relocate, retext, splitChange, stable, suggestionParts, toPassage, tokenHunks, withTokens,
+  isTextPassage, kindOfChange, passageLabel, placeChanges, placeSuggestion, plainPassage, relocate, retext, similarity, splitChange, stable, suggestionParts, toPassage, tokenHunks, withTokens,
   type Passage, type ProposedChange, type SerializedNode, type SuggestionContent, type SuggestionPlace, type WordPart
 } from "@byline/editor/passages";
 import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
@@ -192,6 +192,7 @@ export async function saveOwnSuggestions(ctx: ScreenContext, storyId: number, in
     const ids: Array<number | null> = [];
     const decided: Array<{ index: number; status: SuggestionStatus }> = [];
     const saved: number[] = [];
+    let touched = false;
     for (const [index, change] of changes.entries()) {
       const { content, place, conflict } = settleOnDraft(draft, change);
       const twin = recent.find((row) => samePlace(row, place) && said(row.proposed) === said(change.proposed) && said(row.base) === said(change.base));
@@ -207,18 +208,20 @@ export async function saveOwnSuggestions(ctx: ScreenContext, storyId: number, in
       const values = { kind: content.kind, base: content.base, proposed: content.proposed, reason: conflict, status: conflict ? "conflicted" as const : "pending" as const, baseVersion: version, updatedAt: now };
       if (known) {
         left.splice(left.indexOf(known.row), 1);
-        if (stable([known.row.base, known.row.proposed]) !== stable([content.base, content.proposed]) || conflict) await db.update(storySuggestions).set(values).where(eq(storySuggestions.id, known.row.id));
+        if (stable([known.row.base, known.row.proposed]) !== stable([content.base, content.proposed]) || conflict) touched = Boolean(await db.update(storySuggestions).set(values).where(eq(storySuggestions.id, known.row.id)));
         saved.push(known.row.id);
         ids.push(known.row.id);
       } else {
         const [row] = await db.insert(storySuggestions).values({ ...values, storyId, generation: draft.generation!, passages: place.passages, after: place.after, afterNode: afterNode(draft, place.after), author: actor, ...attributionData(ctx.req) as { origin: "direct" } }).returning({ id: storySuggestions.id });
+        touched = true;
         saved.push(row!.id);
         ids.push(row!.id);
       }
     }
     await withdrawOrForget(ctx, db, storyId, left, now);
     if (saved.length && !mine.length) await announce(ctx, storyId, null);
-    if (saved.length || left.length) await tellWriters(ctx, storyId);
+    // Only when something did change: hearing about it is what makes a browser ask again.
+    if (touched || left.length) await tellWriters(ctx, storyId);
     return { ids, decided, suggestions: await views(ctx, await rows(db, storyId, inArray(storySuggestions.status, ["pending", "conflicted"])), role) };
   });
 }
@@ -414,6 +417,23 @@ export async function followMoves(db: Drizzle, storyId: number, moved: Record<st
 async function tellAuthors(ctx: ScreenContext, storyId: number, list: readonly SuggestionRow[], detail: "accepted" | "rejected") {
   const authors = [...new Set(list.filter((row) => row.origin === "direct").map((row) => row.author).filter((id): id is number => id !== null))];
   if (authors.length) await notify(ctx.req, { kind: "suggestionDecisions", recipients: authors, story: storyId, detail, data: { tab: "suggestions" }, dedupe: `decision:${storyId}:${detail}:${ctx.now.toISOString().slice(0, 13)}` });
+}
+
+/** A suggestion that no longer fits, beside what it was made to and the passages it could belong in now, likeliest first. */
+export async function suggestionConflict(ctx: ScreenContext, storyId: number, id: number) {
+  await access(ctx, storyId, "write");
+  const db = await collabDb(ctx.req.payload, ctx.req);
+  const [row] = await rows(db, storyId, eq(storySuggestions.id, id));
+  if (!row || (row.status !== "conflicted" && row.status !== "pending")) throw new APIError("That suggestion was already decided.", 409);
+  const draft = await openDraft(ctx, storyId);
+  const text = (nodes: readonly SerializedNode[]) => nodes.map((node) => toPassage(node).text).join("\n\n");
+  const base = row.base.map(toPassage);
+  const passages = draft.passages.filter((entry) => isTextPassage(entry.passage)).map((entry) => ({
+    id: entry.id, label: passageLabel(entry.passage), text: entry.passage.text,
+    likeness: row.passages.includes(entry.id) && row.generation === draft.generation ? 2 : base[0] ? similarity(base[0].text, entry.passage.text) : 0
+  }));
+  const best = passages.reduce<(typeof passages)[number] | null>((found, entry) => (entry.likeness > (found?.likeness ?? 0.3) ? entry : found), null);
+  return { id, original: text(row.base), proposed: text(row.proposed), reason: row.reason, author: (await views(ctx, [row], "write"))[0]!.author, passage: best?.id ?? null, passages: passages.map(({ likeness: _, ...entry }) => entry) };
 }
 
 /** Settle a conflicted suggestion: put its version of the passage in, or a version combining both. */

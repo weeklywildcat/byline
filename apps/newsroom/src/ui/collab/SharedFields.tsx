@@ -10,5 +10,6 @@ const Sync = lazy(() => import("./SharedFieldsSync").then((module) => ({ default
 export function SharedStoryFields() {
   const collab = useStoryCollab();
   if (!collab?.session?.enabled || !collab.doc) return null;
-  return <Suspense fallback={null}><Sync /></Suspense>;
+  // One document per mount: an alternative draft's headline must never be taken for an edit to the Story's.
+  return <Suspense fallback={null}><Sync key={collab.doc.clientID} /></Suspense>;
 }

@@ -60,6 +60,10 @@ try {
       paragraph("The new budget adds Sunday hours at the main branch.")
     ] } }
   } as never });
+  // Sam reports the story, so may suggest changes to it but not write in it.
+  const plans = await payload.find({ collection: "story-plans", where: { story: { equals: story.id } }, limit: 1, depth: 0 });
+  if (plans.docs[0]) await payload.update({ collection: "story-plans", id: plans.docs[0].id, data: { editor: accounts.maya! } as never });
+  await payload.create({ collection: "tasks", data: { title: "Photograph the branch", story: story.id, assignees: [accounts.sam!] } as never, user: { ...await payload.findByID({ collection: "users", id: accounts.maya! }), collection: "users" } as never });
   console.log(`Story ${story.id}: /admin/collections/stories/${story.id}`);
 } finally {
   await payload.destroy();

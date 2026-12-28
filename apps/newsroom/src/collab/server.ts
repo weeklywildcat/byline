@@ -7,7 +7,7 @@ import { atLeast, requestUser, type NewsroomUser } from "../access/user";
 import { userAvatarUrls } from "../newsroom/portraits";
 import { collabRoleFor } from "./access";
 import { allowedOrigins, COLLAB_LIMITS, COLLAB_PATH } from "./config";
-import { activeDocument, COLLAB_CHANNEL, collabDb, readDocument, type CollabDocumentRow, type CollabNotice } from "./db";
+import { activeDocument, COLLAB_CHANNEL, collabDb, readDocument, stillActive, type CollabDocumentRow, type CollabNotice } from "./db";
 import { buildDoc, checkpointStory, storyEditor } from "./document";
 import { CLOSE, collaboratorColor, type CollabRole, type Identity, newsMessage } from "./protocol";
 import { Room, storeFor, type Connection } from "./room";
@@ -47,7 +47,7 @@ type Client = Connection & {
 const ROLE_CHANGED = 4001;
 
 /** The dedicated connection that LISTENs (the adapter's own pg client type). */
-type ListenClient = { query(text: string): Promise<unknown>; release(): void; on(event: "notification", listener: (message: { channel: string; payload?: string }) => void): unknown; on(event: "error", listener: (error: Error) => void): unknown };
+type ListenClient = { query(text: string): Promise<unknown>; release(destroy?: boolean): void; on(event: "notification", listener: (message: { channel: string; payload?: string }) => void): unknown; on(event: "error", listener: (error: Error) => void): unknown };
 
 export class CollabServer {
   readonly http: Server;
@@ -105,9 +105,58 @@ export class CollabServer {
         // Ignore malformed notices.
       }
     });
-    client.on("error", (error) => this.log("Notification connection failed", { error: String(error) }));
-    await client.query(`LISTEN ${COLLAB_CHANNEL}`);
+    let ended = false;
+    client.on("error", (error) => {
+      if (ended) return;
+      ended = true;
+      const heard = this.listener === client;
+      if (heard) this.listener = null;
+      client.release(true);
+      // Losing it while it was still being set up is reported by the query below.
+      if (!heard || this.stopping) return;
+      this.log("Notification connection lost", { error: String(error) });
+      void this.listenAgain();
+    });
+    try {
+      await client.query(`LISTEN ${COLLAB_CHANNEL}`);
+    } catch (error) {
+      if (!ended) client.release(true);
+      ended = true;
+      throw error;
+    }
     this.listener = client;
+  }
+
+  /**
+   * A database restart ends the connection notices arrive on. Until it is back
+   * this process can't hear that access changed or a draft was replaced, so
+   * everything it might have missed is read again.
+   */
+  private async listenAgain() {
+    for (let wait = 250; !this.stopping; wait = Math.min(wait * 2, 10_000)) {
+      await new Promise<void>((resolve) => { setTimeout(resolve, wait).unref(); });
+      if (this.stopping) return;
+      try {
+        if (!this.listener) await this.listen();
+        await this.catchUpAll();
+        this.log("Notification connection restored");
+        return;
+      } catch (error) {
+        this.log("Notification connection still down", { error: String(error) });
+      }
+    }
+  }
+
+  private async catchUpAll() {
+    const open = [...this.rooms.keys()];
+    if (open.length) {
+      const active = await stillActive(await collabDb(this.payload), open);
+      for (const documentId of open) this.notice(active.has(documentId) ? { type: "appended", documentId, seq: Number.MAX_SAFE_INTEGER } : { type: "retired", documentId });
+    }
+    await this.recheckAll();
+    for (const news of ["suggestions", "comments", "drafts"] as const) {
+      for (const client of this.clients) if (client.ws.readyState === WebSocket.OPEN) client.ws.send(newsMessage(news));
+    }
   }
 
   private notice(notice: CollabNotice) {
