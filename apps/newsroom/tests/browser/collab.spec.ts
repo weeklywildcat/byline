@@ -215,6 +215,40 @@ test("comments keep to their words, and say when those are gone", async ({ brows
   await expect(jordan.page.locator("[data-comment]")).toHaveCount(0);
 });
 
+test("a comment on the draft keeps its context in Plan, and leads back to its words", async ({ browser }, info) => {
+  const maya = await signIn(browser, info, "maya");
+  const story = await newStory(maya, info, "Comment context");
+  await openStory(maya, story);
+  await saved(maya.page);
+  await select(maya.page, "hour");
+  await maya.page.locator("[data-comment-on-selection]").click();
+  await maya.page.getByRole("textbox", { name: "Comment" }).fill("Is this right?");
+  await maya.page.locator("[data-comment-composer]").getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(maya.page.locator("[data-comment]")).toContainText("Is this right?");
+  await api(maya, info, "post", `/api/byline/stories/${story}/notes`, { text: "Who is shooting this?" });
+
+  await maya.page.goto(`/admin/collections/stories/${story}?view=plan&section=activity`);
+  const plan = maya.page.locator("[data-story-comments]");
+  const inline = plan.locator("[data-comment]").filter({ hasText: "Is this right?" });
+  await expect(inline.locator("[data-comment-about]")).toContainText("Residents spoke for more than an hour before the vote.");
+  await expect(inline.locator("mark")).toHaveText("hour");
+  // A comment on the whole Story has nothing to point at.
+  const general = plan.locator("[data-comment]").filter({ hasText: "Who is shooting this?" });
+  await expect(general).toBeVisible();
+  await expect(general.locator("[data-comment-about]")).toHaveCount(0);
+  await expect(general.getByRole("button", { name: "Show in Write" })).toHaveCount(0);
+  await shot(maya.page, info, "plan-comment-context");
+
+  await inline.getByRole("button", { name: "Show in Write" }).click();
+  await expect(maya.page).toHaveURL(/view=write&panel=comments/);
+  const thread = maya.page.locator("[data-writing-panel] [data-comment]").filter({ hasText: "Is this right?" });
+  await expect(thread).toHaveAttribute("data-current", "");
+  await expect(thread).not.toHaveAttribute("data-comment-lost", "");
+  await shot(maya.page, info, "plan-comment-shown");
+  await maya.page.goBack();
+  await expect(inline).toBeVisible();
+});
+
 test("an alternative draft is written beside the story and merged where both agree", async ({ browser }, info) => {
   const maya = await signIn(browser, info, "maya");
   const story = await newStory(maya, info, "Alternatives");

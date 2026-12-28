@@ -19,7 +19,9 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { StoryNotes } from "../../newsroom/story-notes";
 import { CommentAttribution } from "../activity/CommentAttribution";
+import { useStoryCollab } from "../collab/StoryCollab";
 import { getJson, patchJson, postJson } from "./api";
+import { wordsInContext } from "./comment-context";
 import type { StoryScreenContext } from "./StoryScreen";
 
 type Thread = StoryNotes["threads"][number];
@@ -54,12 +56,13 @@ export function useOpenCommentCount(context: StoryScreenContext): number {
 }
 
 /**
- * Comments on the whole Story (docs/story-screen.md#plan): questions and
+ * Every comment on the Story (docs/story-screen.md#plan): questions and
  * discussion among its team. The box to write in is always there, threads
- * show their replies, and a settled one is resolved out of the way. (Notes
- * anchored to article text are a separate thing, in Write.)
+ * show their replies, and a settled one is resolved out of the way. Comments
+ * made on the draft in Write are here too, with the words they are about and
+ * a way to them (`onWrite` opens Write's comments).
  */
-export function StoryComments({ context }: { context: StoryScreenContext }) {
+export function StoryComments({ context, onWrite }: { context: StoryScreenContext; onWrite: () => void }) {
   const id = Number(context.storyId);
   const refresh = useCommentsRefresh(context);
   const [text, setText] = useState("");
@@ -74,29 +77,29 @@ export function StoryComments({ context }: { context: StoryScreenContext }) {
   return (
     <div className="flex min-w-0 flex-col gap-5" data-story-comments="">
       <CommentBox label="Comment" placeholder="Ask a question or leave a comment…" action="Comment" text={text} onText={setText} busy={add.isPending} error={add.error?.message} onSubmit={() => add.mutate()} />
-      <Threads context={context} query={query} page={page} onPage={setPage} empty="No open comments." />
+      <Threads context={context} query={query} page={page} onPage={setPage} empty="No open comments." onWrite={onWrite} />
       {resolvedCount ? (
         <Collapsible open={showResolved} onOpenChange={setShowResolved}>
           <CollapsibleTrigger render={<Button type="button" size="sm" variant="ghost" className="group/resolved -ml-2 text-muted-foreground" />}><ChevronRight data-icon="inline-start" aria-hidden="true" className="transition-transform group-data-panel-open/resolved:rotate-90" />{resolvedCount} resolved</CollapsibleTrigger>
-          <CollapsibleContent className="pt-3"><ResolvedThreads context={context} /></CollapsibleContent>
+          <CollapsibleContent className="pt-3"><ResolvedThreads context={context} onWrite={onWrite} /></CollapsibleContent>
         </Collapsible>
       ) : null}
     </div>
   );
 }
 
-function ResolvedThreads({ context }: { context: StoryScreenContext }) {
+function ResolvedThreads({ context, onWrite }: { context: StoryScreenContext; onWrite: () => void }) {
   const [page, setPage] = useState(1);
-  return <Threads context={context} query={useComments(context, true, page)} page={page} onPage={setPage} empty="Nothing resolved." />;
+  return <Threads context={context} query={useComments(context, true, page)} page={page} onPage={setPage} empty="Nothing resolved." onWrite={onWrite} />;
 }
 
-function Threads({ context, query, page, onPage, empty }: { context: StoryScreenContext; query: ReturnType<typeof useComments>; page: number; onPage: (page: number) => void; empty: string }) {
+function Threads({ context, query, page, onPage, empty, onWrite }: { context: StoryScreenContext; query: ReturnType<typeof useComments>; page: number; onPage: (page: number) => void; empty: string; onWrite: () => void }) {
   if (query.isError && !query.data) return <InlineAlert onAction={() => void query.refetch()}>Comments couldn&apos;t be loaded.</InlineAlert>;
   if (!query.data) return <div role="status" aria-label="Loading comments" className="flex gap-2"><Skeleton className="size-6 rounded-full" /><Skeleton className="h-14 flex-1 rounded-xl" /></div>;
   return (
     <>
       {query.data.threads.length
-        ? <ul className="flex min-w-0 flex-col gap-5">{query.data.threads.map((thread) => <li key={thread.id} className="min-w-0"><CommentThread context={context} thread={thread} /></li>)}</ul>
+        ? <ul className="flex min-w-0 flex-col gap-5">{query.data.threads.map((thread) => <li key={thread.id} className="min-w-0"><CommentThread context={context} thread={thread} onWrite={onWrite} /></li>)}</ul>
         : <p className="text-sm text-muted-foreground">{empty}</p>}
       {page > 1 || query.data.hasNextPage ? <div className="mt-3 flex gap-2">
         <Button type="button" size="sm" variant="outline" disabled={page === 1} onClick={() => onPage(page - 1)}>Newer</Button>
@@ -106,9 +109,10 @@ function Threads({ context, query, page, onPage, empty }: { context: StoryScreen
   );
 }
 
-function CommentThread({ context, thread }: { context: StoryScreenContext; thread: Thread }) {
+function CommentThread({ context, thread, onWrite }: { context: StoryScreenContext; thread: Thread; onWrite: () => void }) {
   const path = `/byline/stories/${Number(context.storyId)}/notes/${thread.id}`;
   const refresh = useCommentsRefresh(context);
+  const collab = useStoryCollab();
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState("");
   const reply = useMutation({
@@ -121,15 +125,20 @@ function CommentThread({ context, thread }: { context: StoryScreenContext; threa
     onError: (error: Error) => toast.error(error.message),
     onSettled: refresh
   });
-  const actions = thread.resolved && !thread.canResolve ? null : (
-    <div className="flex gap-1">
+  // Where the draft can be opened with its comments beside it (the Story is written together).
+  const onDraft = Boolean(thread.anchor || thread.suggestion || thread.alternative);
+  const show = onDraft && collab?.session?.enabled ? () => { void collab.showComment(thread).then(onWrite, (error: Error) => toast.error(error.message)); } : null;
+  // Nudged so the labels line up with the words in the bubble above.
+  const actions = thread.resolved && !thread.canResolve && !show ? null : (
+    <div className="ml-1 flex flex-wrap gap-x-1">
       {thread.resolved ? null : <Button type="button" size="xs" variant="ghost" className="touch-hit text-muted-foreground" onClick={() => setReplying(true)}>Reply</Button>}
       {thread.canResolve ? <Button type="button" size="xs" variant="ghost" className="touch-hit text-muted-foreground" disabled={resolve.isPending} onClick={() => resolve.mutate()}>{thread.resolved ? "Reopen" : "Resolve"}</Button> : null}
+      {show ? <Button type="button" size="xs" variant="ghost" className="touch-hit text-muted-foreground" onClick={show}>Show in Write</Button> : null}
     </div>
   );
   return (
     <article className="flex min-w-0 flex-col gap-2" aria-label={`Comment from ${thread.author.name}`} data-comment={thread.id}>
-      <Comment context={context} author={thread.author} via={thread.via} at={thread.createdAt} text={thread.text}>
+      <Comment context={context} author={thread.author} via={thread.via} at={thread.createdAt} text={thread.text} about={onDraft ? <About thread={thread} /> : null}>
         {thread.replies.length || replying ? null : actions}
       </Comment>
       {thread.replies.length ? <ul className="flex min-w-0 flex-col gap-2 pl-8">{thread.replies.map((entry, index) => (
@@ -141,13 +150,26 @@ function CommentThread({ context, thread }: { context: StoryScreenContext; threa
   );
 }
 
-function Comment({ context, author, via, at, text, children }: { context: StoryScreenContext; author: Thread["author"]; via: Thread["via"]; at: string; text: string; children?: ReactNode }) {
+/** What a comment made in Write is about: its words in their sentence, or a suggested change. Quoted at the top of its bubble. */
+function About({ thread }: { thread: Thread }) {
+  const context = thread.anchor ? wordsInContext(thread.anchor) : null;
+  return (
+    <div className="mb-1.5 border-l-2 border-foreground/20 pl-2 text-xs leading-normal whitespace-normal text-muted-foreground" data-comment-about="">
+      {context
+        ? <blockquote className="m-0 line-clamp-4"><span className="sr-only">On the words: </span>{context.lead}<mark className="rounded-xs bg-amber-200/70 text-foreground dark:bg-amber-400/25">{context.words}</mark>{context.tail}</blockquote>
+        : thread.suggestion ? <p className="m-0">About a suggested change</p> : null}
+      {thread.alternative ? <p className="m-0">In an alternative draft</p> : null}
+    </div>
+  );
+}
+
+function Comment({ context, author, via, at, text, about, children }: { context: StoryScreenContext; author: Thread["author"]; via: Thread["via"]; at: string; text: string; about?: ReactNode; children?: ReactNode }) {
   return (
     <Message>
       <span className="shrink-0 pt-0.5"><CommentAttribution author={author} via={via} /></span>
       <MessageContent className="gap-1">
         <MessageHeader className="gap-1.5 px-0"><span className="truncate text-foreground">{author.name}</span><time dateTime={at} title={new Date(at).toLocaleString("en-US", { timeZone: context.timeZone })} className="shrink-0 font-normal">{relativeTime(at, context.timeZone)}</time></MessageHeader>
-        <Bubble variant="muted" className="max-w-full"><BubbleContent className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</BubbleContent></Bubble>
+        <Bubble variant="muted" className="max-w-full"><BubbleContent className="whitespace-pre-wrap [overflow-wrap:anywhere]">{about}{text}</BubbleContent></Bubble>
         {children ? <MessageFooter className="px-0">{children}</MessageFooter> : null}
       </MessageContent>
     </Message>
