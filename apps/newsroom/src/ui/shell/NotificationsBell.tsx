@@ -20,6 +20,13 @@ const POLL_MS = 60_000;
 const PAGE = 20;
 /** Remembers that this browser was offered push and said not now. */
 const OFFER_KEY = "byline:push:offer-dismissed";
+/** A browser that blocks storage throws on read and write; the offer then just comes back next time. */
+function offerWasDismissed() {
+  try { return window.localStorage.getItem(OFFER_KEY) === "1"; } catch { return false; }
+}
+function rememberOfferDismissed() {
+  try { window.localStorage.setItem(OFFER_KEY, "1"); } catch { /* nothing to keep it in */ }
+}
 
 /**
  * The header's notifications: an unread count, what is still waiting on the
@@ -126,7 +133,7 @@ export function NotificationsBell() {
   }, [accountId]);
 
   useEffect(() => {
-    setOfferDismissed(window.localStorage.getItem(OFFER_KEY) === "1");
+    setOfferDismissed(offerWasDismissed());
   }, []);
 
   if (!account) return null;
@@ -151,7 +158,7 @@ export function NotificationsBell() {
     await markRead(item.ids);
     void load();
   };
-  const dismissOffer = () => { window.localStorage.setItem(OFFER_KEY, "1"); setOfferDismissed(true); };
+  const dismissOffer = () => { rememberOfferDismissed(); setOfferDismissed(true); };
 
   const trigger = <Button type="button" variant="ghost" size="icon" className="byline-header-notifications relative" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} />;
   const face = (
