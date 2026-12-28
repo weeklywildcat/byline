@@ -385,6 +385,10 @@ describe("OAuth-backed MCP", () => {
       // The words an edit quotes have to be there exactly, and it is told what is.
       expect((await refused(writer, "story_passages_edit", { ...request(), storyId, expectedRevision: shared.revision, edits: [{ passage: shared.passages[2].id, original: nine.text.replace("nine", "ten"), text: "It adjourned at eleven." }] })).conflict).toEqual({ code: "original_changed", passage: shared.passages[2].id, current: nine.text });
       const [day, meeting] = proposal.suggestionIds;
+      // Someone with no access learns nothing, not even that the draft changed.
+      const outside = await refused(other, "story_suggestions_decide", { ...request(), storyId, ids: [day], decision: "accept", expectedRevision: first.revision });
+      expect(outside.status).toBe(403);
+      expect(outside.conflict).toBeUndefined();
       const decided = await ok(writer, "story_suggestions_decide", { ...request(), storyId, ids: [day], decision: "accept", expectedRevision: shared.revision });
       expect(decided.outcomes).toEqual([{ id: day, result: "accepted" }]);
       expect((await refused(writer, "story_suggestions_decide", { ...request(), storyId, ids: [meeting], decision: "accept", expectedRevision: shared.revision })).conflict).toMatchObject({ code: "stale_revision" });

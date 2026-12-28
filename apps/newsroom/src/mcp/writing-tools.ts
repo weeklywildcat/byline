@@ -96,6 +96,7 @@ export async function passagesEdit(ctx: ScreenContext, input: z.output<typeof ed
 
 export const decideInput = z.strictObject({ requestId, ...story, ids: z.array(id).min(1).max(200), decision: z.enum(["accept", "reject", "withdraw"]), expectedRevision: passageRevision });
 export async function suggestionsDecide(ctx: ScreenContext, input: z.output<typeof decideInput>) {
+  await draftAccess(ctx, input.storyId, input.decision === "withdraw" ? "suggest" : "write");
   const current = await readDraft(ctx.req, input.storyId);
   if (current.revision !== input.expectedRevision) throw new APIError("The draft changed. Read it again before deciding.", 409, { code: "stale_revision", revision: current.revision }, true);
   const { outcomes, version, revision } = await decideSuggestions(ctx, input.storyId, input);
