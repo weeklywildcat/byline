@@ -3,19 +3,17 @@
 import { AdminRoot } from "@byline/newsroom-ui/components/admin-root";
 import { useElementWidth } from "@byline/newsroom-ui/lib/hooks";
 import { Button } from "@byline/newsroom-ui/ui/button";
+import { Maximize2 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@byline/newsroom-ui/ui/tabs";
-import { StoryContext, type CaptureAction } from "@byline/newsroom-screens/story-context/StoryContext";
 import { ActivitySection } from "@byline/newsroom-screens/workspace/ActivitySection";
 import { StoryWorkspaceProvider, useOptionalWorkspace, WorkspaceAnnouncer, WorkspaceGate, WorkspaceStaleNotice } from "@byline/newsroom-screens/workspace/StoryWorkspace";
 import { useAuth, useConfig, useDocumentInfo, useFormBackgroundProcessing, useFormModified, useFormProcessing } from "@payloadcms/ui";
 import type { CollapsibleFieldClientComponent } from "payload";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { BookOpenText } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPayloadHomeFetchers } from "../home/payload-fetchers";
 import { LiveCoverageProvider, type PublishStory } from "../live/LiveCoverageProvider";
 import { useBylineMediaPicker } from "../media/MediaWorkspaceShell";
-import { ReportingReferencePane, ReportingReferenceSheet, type QuoteInserter } from "../reporting/ReportingReference";
 import { TranscriptView } from "../reporting/TranscriptView";
 import { FeedbackSummary } from "../review/FeedbackSheet";
 import { ReviewMode } from "../review/ReviewMode";
@@ -42,25 +40,7 @@ export type StoryScreenContext = {
   shellQueries: QueryClient;
   /** Opens Plan's Reporting, or a transcript in its focused view when given. */
   openReporting?: (transcriptId?: number) => void;
-  /** Write registers the article's Reported Quote inserter here; Reporting reference calls it. */
-  quoteInserter?: RefObject<QuoteInserter | null>;
 };
-
-/**
- * Story Context sits beside the article in Write only when the Story
- * container (not the viewport) has room for the article's 760px column with
- * its gutters and a ~300px rail beside it. Reporting reference takes the
- * same place when it is open; below this width it is a Sheet instead.
- * A content breakpoint, measured: see docs/story-screen.md#write.
- */
-export const CONTEXT_RAIL_AT = 1180;
-
-/**
- * Reporting reference is something the writer asked for, so it may take a
- * little more of the article's room than the rail: a 20rem pane beside an
- * article column of at least ~580px (about 65 characters a line).
- */
-export const REFERENCE_PANE_AT = 1000;
 
 type Go = (place: StoryPlace) => void;
 
@@ -75,7 +55,7 @@ type Go = (place: StoryPlace) => void;
  * A Story has two workspaces, **Plan** and **Write**, as tabs under its
  * header. Review, History and a Transcript are focused views with a way back.
  * The article and its Lexical editor are mounted once and never unmounted by
- * any of it (Plan, a focused view, the reference pane): they are only hidden,
+ * any of it (Plan or a focused view): they are only hidden,
  * so unsaved edits, undo history, selection, autosave, locking and the leave
  * guard are untouched by moving around.
  */
@@ -87,7 +67,6 @@ export const StoryScreen: CollapsibleFieldClientComponent = ({ field, parentPath
   const shellQueries = useQueryClient();
   // The Story header registers its normal publish action here; Publish & go live uses exactly it.
   const publishRef = useRef<PublishStory | null>(null);
-  const quoteInserter = useRef<QuoteInserter | null>(null);
   const [location, setLocation] = useState<StoryLocation>(() => parseStoryLocation(typeof window === "undefined" ? "" : window.location.search));
 
   // The address is the place. A client-side navigation into a Story (a link from Analytics, Home or search) mounts this
@@ -112,7 +91,6 @@ export const StoryScreen: CollapsibleFieldClientComponent = ({ field, parentPath
   const context: StoryScreenContext = {
     shellQueries,
     openReporting: (transcriptId) => go(transcriptId ? { mode: "transcript", transcript: transcriptId, workspace: "plan", section: "reporting" } : { workspace: "plan", section: "reporting" }),
-    quoteInserter,
     api: config.routes.api,
     admin: config.routes.admin,
     timeZone: custom.newsroomTimeZone ?? "America/New_York",
@@ -193,8 +171,6 @@ function useDefaultWorkspace(storyId: number): { workspace: StoryWorkspace; reme
 function StoryFrame({ context, location, go, storyId, children }: { context: StoryScreenContext; location: StoryLocation; go: Go; storyId: number; children: ReactNode }) {
   // Measured from the first render; the element exists in every place.
   const [frameRef, width] = useElementWidth<HTMLDivElement>();
-  const wide = width >= CONTEXT_RAIL_AT;
-  const paneFits = width >= REFERENCE_PANE_AT;
   const workspaceData = useOptionalWorkspace();
   const headline = useStoryField<string>("headline");
   const fallback = useDefaultWorkspace(storyId);
@@ -203,8 +179,26 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
   const cameFrom = useRef<StoryWorkspace | null>(null);
   const workspace: StoryWorkspace = location.workspace ?? (mode ? cameFrom.current : null) ?? fallback.workspace;
   if (!mode) cameFrom.current = workspace;
-  const [referenceOpen, setReferenceOpen] = useState(false);
-  const referenceTrigger = useRef<HTMLButtonElement | null>(null);
+  // A temporary reading/writing presentation, never a new view, form or sidebar preference.
+  const [focusStory, setFocusStory] = useState<number | null>(null);
+  const focused = focusStory === storyId && workspace === "write" && !mode;
+  const focusTrigger = useRef<HTMLButtonElement>(null);
+  const exitFocus = useCallback(() => {
+    setFocusStory(null);
+    requestAnimationFrame(() => focusTrigger.current?.focus({ preventScroll: true }));
+  }, []);
+  useEffect(() => {
+    if (!focused) { setFocusStory(null); return; }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Leave active dialogs, menus and editor popups to their own Escape handling.
+      if (Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')).some((element) => element.getClientRects().length > 0)) return;
+      if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return;
+      exitFocus();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [focused, exitFocus]);
 
   // The most recently used workspace on this Story, for the next visit.
   const { remember } = fallback;
@@ -243,21 +237,18 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
     go({ workspace: next });
   };
   const backToWorkspace = () => go({ workspace, section: mode === "transcript" ? "reporting" : null });
-  const openReporting = (capture?: CaptureAction) => go({ workspace: "plan", section: "reporting", capture: capture ?? null });
   const featured = workspaceData?.data.story.featuredImage ?? null;
   const leadImage = featured ? { url: featured.url ?? null, alt: featured.alt ?? null } : null;
-  const showRail = wide && !referenceOpen;
-  const showPane = paneFits && referenceOpen;
 
   return (
-    <div ref={frameRef} className="@container/story flex w-full flex-col gap-4 py-6" data-story-view={mode ?? workspace}>
+    <div ref={frameRef} className="@container/story flex w-full flex-col gap-4 py-6" data-story-view={mode ?? workspace} data-writing-focus={focused ? "true" : undefined}>
       <StoryLeaveGuard />
       {mode ? null : (
-        <div className="mx-auto w-full max-w-[1440px] px-4 md:px-8">
-          <StoryHeader context={context} onOpen={(next) => go({ mode: next })} />
+        <div className={focused ? "sticky top-[var(--byline-safe-top)] z-20 w-full bg-background/95 px-4 backdrop-blur-sm" : "mx-auto w-full max-w-[1440px] px-4 md:px-8"}>
+          <StoryHeader context={context} onOpen={(next) => go({ mode: next })} onExitFocus={focused ? exitFocus : undefined} />
         </div>
       )}
-      {mode ? null : <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 empty:hidden md:px-8"><FeedbackSummary context={context} /></div>}
+      {mode ? null : <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 empty:hidden md:px-8" style={focused ? { display: "none" } : undefined}><FeedbackSummary context={context} /></div>}
 
       {/*
         The two workspaces. Hidden (never unmounted) while a focused view is
@@ -265,27 +256,16 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
       */}
       <div style={mode ? { display: "none" } : undefined} data-story-workspaces="">
         <Tabs value={workspace} onValueChange={(next) => selectWorkspace(next as StoryWorkspace)} className="gap-6">
-          <div className="border-b border-border">
-            <div className="mx-auto flex w-full max-w-[1440px] items-end justify-between gap-3 px-4 md:px-8">
+          <div className="border-b border-border" style={focused ? { display: "none" } : undefined}>
+            <div className="mx-auto flex w-full max-w-[1440px] items-end justify-between gap-2 px-4 md:px-8">
               <TabsList variant="line" aria-label="Story workspace" activateOnFocus className="gap-2 group-data-horizontal/tabs:h-11" data-story-tabs="">
                 {(["plan", "write"] as const).map((value) => (
                   <TabsTrigger key={value} value={value} className="min-w-16 px-3 text-base" data-story-tab={value}>{WORKSPACE_LABELS[value]}</TabsTrigger>
                 ))}
               </TabsList>
-              {workspace === "write" ? (
-                <Button
-                  ref={referenceTrigger}
-                  type="button"
-                  variant={showPane ? "secondary" : "ghost"}
-                  size="sm"
-                  className="mb-1.5"
-                  aria-pressed={paneFits ? referenceOpen : undefined}
-                  aria-haspopup={paneFits ? undefined : "dialog"}
-                  onClick={() => setReferenceOpen((open) => !open)}
-                  data-reporting-reference-toggle=""
-                >
-                  <BookOpenText data-icon="inline-start" aria-hidden="true" />
-                  <span>Reporting<span className="max-sm:sr-only"> reference</span></span>
+              {workspace === "write" && !context.readOnly ? (
+                <Button ref={focusTrigger} type="button" variant="ghost" size="sm" className="mb-1.5" onClick={() => setFocusStory(storyId)} data-focus-mode-trigger="">
+                  <Maximize2 data-icon="inline-start" aria-hidden="true" />Focus mode
                 </Button>
               ) : null}
             </div>
@@ -297,27 +277,10 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
 
           {/* Write: always mounted (keepMounted), only hidden while Plan shows. */}
           <TabsContent value="write" keepMounted className="min-w-0 data-hidden:hidden" data-story-panel="write">
-            <div data-story-article="">
-              <div className={showPane ? "mx-auto grid w-full max-w-[1440px] grid-cols-[minmax(0,1fr)_20rem] items-start gap-8 px-4 md:px-8 @[90rem]/story:grid-cols-[minmax(0,1fr)_24rem]" : showRail ? "mx-auto grid w-full max-w-[1440px] grid-cols-[minmax(0,1fr)_18.5rem] items-start gap-8 px-4 md:px-8" : undefined}>
-                <div className="min-w-0">{children}</div>
-                {showPane ? (
-                  <div className="sticky top-24 min-w-0">
-                    <ReportingReferencePane context={context} insert={context.quoteInserter!} onClose={() => { setReferenceOpen(false); referenceTrigger.current?.focus(); }} />
-                  </div>
-                ) : showRail ? (
-                  <aside aria-label="Story context" className="sticky top-24 min-w-0 border-l border-border pl-6" data-story-context-rail="">
-                    <WorkspaceGate>
-                      <WorkspaceStaleNotice />
-                      <StoryContext onOpenReporting={openReporting} canCapture={!context.readOnly} leadImage={leadImage} />
-                    </WorkspaceGate>
-                  </aside>
-                ) : null}
-              </div>
-            </div>
+            <div data-story-article="">{children}</div>
           </TabsContent>
         </Tabs>
-        <ReportingReferenceSheet context={context} insert={context.quoteInserter!} open={referenceOpen && !paneFits && workspace === "write" && !mode} onOpenChange={setReferenceOpen} finalFocus={referenceTrigger} />
-        <p className="mx-auto mt-6 w-full max-w-[1440px] px-4 text-xs text-muted-foreground md:px-8">Dates shown in {context.timeZone.replace(/_/g, " ")}</p>
+        {!focused ? <p className="mx-auto mt-6 w-full max-w-[1440px] px-4 text-xs text-muted-foreground md:px-8">Dates shown in {context.timeZone.replace(/_/g, " ")}</p> : null}
       </div>
 
       {mode === "transcript" && location.transcript ? (

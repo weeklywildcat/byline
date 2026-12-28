@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SidebarProvider } from "@byline/newsroom-ui/ui/sidebar";
 import { DEFAULT_WORKFLOW_STATUSES, EMPTY_PLANNING_FILTERS, type PlanningPerson, type PlanningStory } from "../../src/planning/planning-model";
+import { StoryStarsProvider } from "../../src/story/story-stars";
 import { StoriesNavigator, StoriesNavigatorCount, STORIES_NAVIGATOR_WRITER_LIMIT } from "../../src/planning/StoriesNavigator";
 import { createStoriesWorkspace, type StoriesWorkspace, type StoriesWorkspaceData } from "../../src/planning/stories-workspace";
 import { builtInStoryView, storyViewCount } from "../../src/planning/story-views";
@@ -71,6 +72,16 @@ describe("the Stories navigator", () => {
     expect(countOf('[data-stories-view="all"]')?.textContent).toBe("4");
     expect(countOf('[data-stories-view="overdue"]')?.getAttribute("aria-label")).toBe("1 overdue story");
     expect(host.textContent).toContain("4 stories");
+  });
+
+  it("counts starred stories including published ones, never inaccessible IDs", () => {
+    workspace.publishData(data({ stories: [...stories, story(6, "ready", { publicationState: { id: "published", label: "Published", isPublished: true, isScheduled: false } })] }));
+    root = createRoot(host);
+    act(() => root!.render(<StoryStarsProvider value={{ ids: new Set([1, 6, 999]), ready: true, busy: false, toggle: vi.fn(), reload: vi.fn() }}><SidebarProvider><StoriesNavigatorCount workspace={workspace} /><StoriesNavigator workspace={workspace} /></SidebarProvider></StoryStarsProvider>));
+    expect(countOf('[data-stories-view="starred"]')?.textContent).toBe("2");
+    act(() => $('[data-stories-view="starred"]')!.click());
+    expect(workspace.getState().filters.starred).toBe(true);
+    expect(host.textContent).toContain("2 stories");
   });
 
   it("hides views that hold nothing, except All stories, My stories and the active view", () => {

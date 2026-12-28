@@ -116,6 +116,7 @@
     "./story/notes-model": "./src/story/notes-model.ts",
     "./story/rows": "./src/story/rows.tsx",
     "./story/story-fetchers": "./src/story/story-fetchers.ts",
+    "./story/story-stars": "./src/story/story-stars.tsx",
     "./story/story-parts": "./src/story/story-parts.tsx",
     "./story/story-query": "./src/story/story-query.ts",
     "./story/use-update-task": "./src/story/use-update-task.ts",

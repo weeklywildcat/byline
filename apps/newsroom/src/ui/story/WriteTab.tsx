@@ -8,12 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@byline/newsroom-ui/ui/separator";
 import { Textarea } from "@byline/newsroom-ui/ui/textarea";
 import { parseYouTubeVideoId } from "@byline/core";
-import { BylineEditorHostProvider, type StoryBlockInserter } from "@byline/editor/client";
-import type { SelectionView } from "../reporting/api";
+import { BylineEditorHostProvider } from "@byline/editor/client";
 import { RenderFields } from "@payloadcms/ui";
 import { Plus } from "lucide-react";
 import type { ClientField, SanitizedFieldPermissions } from "payload";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { STORY_FORMAT_OPTIONS } from "../../domain/vocabulary";
 
 import { LiveCoverageSection } from "../live/LiveCoverageSection";
@@ -111,18 +110,7 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
   const videoProblem = format.value === "video" && url.trim() !== "" && !parseYouTubeVideoId(url) ? "That is not a YouTube video link." : null;
   const showKicker = kickerOpen || Boolean(kicker.value?.trim());
   const showReportingNote = reportingNoteOpen || Boolean(reportingNote.value?.trim());
-  // The canvas hands its block inserter here; the Reporting sheet inserts a Reported Quote through it.
-  const inserter = useRef<StoryBlockInserter | null>(null);
-  const registerInserter = useCallback((next: StoryBlockInserter | null) => { inserter.current = next; }, []);
-  const host = useNewsroomEditorHost(registerInserter);
-  const insertQuote = useCallback((quote: SelectionView) => inserter.current?.("reportedQuote", { text: quote.text, attribution: quote.attribution, reportingSelection: quote.id }) ?? false, []);
-  // Reporting reference (beside the article or in its Sheet) inserts a verified quote through this.
-  const quoteInserter = context.quoteInserter;
-  useEffect(() => {
-    if (!quoteInserter) return undefined;
-    quoteInserter.current = insertQuote;
-    return () => { if (quoteInserter.current === insertQuote) quoteInserter.current = null; };
-  }, [insertQuote, quoteInserter]);
+  const host = useNewsroomEditorHost();
 
   return (
     <BylineEditorHostProvider host={host}>
@@ -168,7 +156,7 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
               className="min-h-0 resize-none border-transparent bg-transparent px-0 text-lg text-muted-foreground shadow-none focus-visible:ring-0"
             />
 
-            <FieldGroup className="gap-0.5 pt-1">
+            <FieldGroup className="gap-0.5 pt-1" data-writing-metadata="">
               <Property label="Byline">
                 <StoryBylineField context={context} />
               </Property>

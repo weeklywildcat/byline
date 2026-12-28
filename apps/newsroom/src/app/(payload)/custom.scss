@@ -277,3 +277,31 @@ body {
     line-height: 16px;
   }
 }
+
+
+// Writing focus is a temporary Story presentation, not a sidebar preference.
+// Hide both navigation presentations without changing their expanded state.
+html:has([data-writing-focus="true"]) {
+  --byline-bottom-navigation-height: 0px;
+}
+body:has([data-writing-focus="true"]) .byline-app-header,
+.template-default:has([data-writing-focus="true"]) .byline-shell-nav {
+  display: none;
+}
+
+.template-default:has([data-writing-focus="true"]) {
+  grid-template-columns: minmax(0, 1fr);
+  padding-block-end: var(--byline-safe-bottom);
+}
+
+[data-writing-focus="true"] {
+  padding-top: var(--byline-safe-top);
+
+  [data-focus-toolbar] {
+    padding-inline: var(--byline-safe-left) var(--byline-safe-right);
+  }
+
+  [data-writing-metadata] {
+    display: none;
+  }
+}

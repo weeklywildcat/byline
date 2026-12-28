@@ -21,7 +21,7 @@ import { PlanningProperties } from "@byline/newsroom-screens/workspace/DetailsSe
 import { useOptionalWorkspace } from "@byline/newsroom-screens/workspace/StoryWorkspace";
 import { useDocumentInfo, useForm, useFormBackgroundProcessing, useFormModified, useFormProcessing } from "@payloadcms/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ChartColumn, Check, ChevronLeft, Ellipsis, History, List, SlidersHorizontal, Smartphone } from "lucide-react";
+import { ArrowRight, ChartColumn, Check, ChevronLeft, Ellipsis, History, List, Minimize2, SlidersHorizontal, Smartphone } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { editorialReadiness } from "../../domain/story-readiness";
@@ -31,6 +31,7 @@ import { problemsOf, useReviewActions, useStoryReview, type SubmissionProblem } 
 import { useShellLayout } from "../shell/layout";
 import { ShellLink, waitForSavedDocument } from "../shell/navigation";
 import { useStorySwitcher } from "../shell/StorySwitcher";
+import { StoryStarButton } from "@byline/newsroom-screens/story/story-stars";
 import { getJson, postJson } from "./api";
 import { useStoryField } from "./form";
 import { formatDay, Property } from "./parts";
@@ -77,6 +78,7 @@ export function peopleLine(names: string[]): string {
 
 export type HeaderProps = {
   context: StoryScreenContext;
+  onExitFocus?: () => void;
   /** Opens a focused view: Review (the submitted version and its pipeline), History or Performance (the Story's audience). */
   onOpen: (view: "review" | "history" | "performance") => void;
 };
@@ -91,7 +93,7 @@ type Transition = "accept-pitch" | "start-drafting" | "put-on-hold" | "drop" | "
  * everything occasional is in the overflow menu or Story details. Payload
  * still owns the form, autosave, versions and the publish submit.
  */
-export function StoryHeader({ context, onOpen }: HeaderProps) {
+export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   const workspace = useOptionalWorkspace();
   const workspaceQueries = useQueryClient();
   const planned = workspace?.data.story;
@@ -311,6 +313,18 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
     {liveCoverage?.desk?.mode === "live" && liveCoverage.desk.status !== "off" ? <LiveBadge desk={liveCoverage.desk} timeZone={context.timeZone} /> : null}
   </>;
 
+  const saveStatus = <span className="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:order-last max-sm:w-full max-sm:justify-end" role="status" aria-live="polite">
+    {saving ? <Spinner className="size-3" /> : saveLabel === "Saved" ? <Check className="size-3" aria-hidden="true" /> : null}
+    {saveLabel}
+  </span>;
+
+  if (onExitFocus) return (
+    <header className="mx-auto flex w-full max-w-[760px] flex-wrap items-center justify-between gap-2 py-2" data-focus-toolbar="">
+      <Button type="button" variant="ghost" size="sm" onClick={onExitFocus} autoFocus><Minimize2 data-icon="inline-start" aria-hidden="true" />Exit focus mode</Button>
+      <div className="flex items-center gap-2">{saveStatus}<StoryPreviewButton preview={preview} /></div>
+    </header>
+  );
+
   return (
     <header className="flex flex-col gap-2 border-b border-border pb-3" data-story-header="">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -361,10 +375,8 @@ export function StoryHeader({ context, onOpen }: HeaderProps) {
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full">
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:order-last max-sm:w-full max-sm:justify-end" role="status" aria-live="polite">
-            {saving ? <Spinner className="size-3" /> : saveLabel === "Saved" ? <Check className="size-3" aria-hidden="true" /> : null}
-            {saveLabel}
-          </span>
+          {saveStatus}
+          {id != null ? <StoryStarButton id={Number(id)} /> : null}
           {/* Preview is a frequent writing action: a direct button, never an overflow item (StoryPreviewControl). */}
           <StoryPreviewButton preview={preview} />
           <DropdownMenu>

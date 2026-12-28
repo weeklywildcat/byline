@@ -38,8 +38,6 @@ async function seedReporting(request: APIRequestContext, baseURL: string, storyI
   transcriptId = (await imported.json()).transcriptId;
   const quote = await request.post(`/api/byline/reporting/transcripts/${transcriptId}/selections`, { headers: headers(baseURL), data: { segmentIds: ["s1"], kind: "quote" } });
   expect(quote.ok(), await quote.text()).toBeTruthy();
-  const verified = await request.post(`/api/byline/reporting/selections/${(await quote.json()).id}/verify`, { headers: headers(baseURL), data: { verified: true } });
-  expect(verified.ok(), await verified.text()).toBeTruthy();
 }
 
 test.beforeAll(async ({ request, baseURL }) => {
@@ -339,34 +337,86 @@ test("switching Write → Plan → Write keeps the same editor, its unsaved word
   expect(JSON.stringify((await readDraft(request, baseURL!, token, draftId)).body)).toContain("Bids are due in March.");
 });
 
-test("Reporting reference sits beside the article when there is room, inserts only a verified quote, and is a Sheet when narrow", async ({ page }) => {
+test("Write is only the article; saved quotes remain reachable in Plan", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1000 });
   await open(page, draftId, "?view=write");
-  const toggle = page.locator("[data-reporting-reference-toggle]");
-  await toggle.click();
-  const pane = page.locator("[data-reporting-reference=pane]");
-  await expect(pane).toBeVisible();
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  // The article keeps a comfortable measure beside it.
-  expect((await page.locator("[data-story-article] textarea[aria-label='Headline']").boundingBox())!.width).toBeGreaterThanOrEqual(600);
-  const quote = pane.locator("[data-saved-quote][data-state=verified]").filter({ hasText: "Students deserve a hot lunch" });
-  await quote.getByRole("button", { name: "Insert quote" }).click();
-  await expect(body(page).locator(":scope > .byline-block-reportedQuote")).toHaveCount(1);
-  await pane.getByRole("button", { name: "Close reporting reference" }).click();
-  await expect(pane).toHaveCount(0);
-  await expect(toggle).toBeFocused();
-  // Undo the insertion so later runs start from the same article.
-  await body(page).click();
-  await page.keyboard.press("ControlOrMeta+z");
+  const article = page.locator("[data-story-article]");
+  await expect(article).toBeVisible();
+  await expect(page.locator("[data-reporting-reference-toggle], [data-reporting-reference], [data-story-context-rail]")).toHaveCount(0);
+  expect((await article.getByRole("textbox", { name: "Headline", exact: true }).boundingBox())!.width).toBeGreaterThanOrEqual(700);
 
-  await page.setViewportSize({ width: 820, height: 1180 });
-  await toggle.click();
-  const sheet = page.getByRole("dialog", { name: "Reporting reference" });
-  await expect(sheet).toBeVisible();
-  await expect(sheet.getByText("Students deserve a hot lunch")).toBeVisible();
-  await sheet.getByRole("button", { name: "Back to article" }).click();
-  await expect(sheet).toBeHidden();
-  await expect(toggle).toBeFocused();
+  await tab(page, "Plan").click();
+  const quote = page.locator("[data-plan-quotes] [data-saved-quote]").filter({ hasText: "Students deserve a hot lunch" });
+  await expect(quote).toContainText("Not verified");
+  await quote.getByRole("button", { name: "Open transcript" }).click();
+  await expect(page.getByRole("heading", { name: "Transcript", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Plan" }).click();
+  await tab(page, "Write").click();
+  await expect(article).toBeVisible();
+  await expect(body(page)).toContainText("The canteen closed in May");
+});
+
+test("focus mode hides newsroom chrome and preserves the mounted article and undo history", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await open(page, draftId, "?view=write");
+  const handle = await editor(page).elementHandle();
+  const trigger = page.getByRole("button", { name: "Focus mode", exact: true });
+  await trigger.click();
+  await expect(page.locator("[data-writing-focus=true]")).toBeVisible();
+  await expect(page.locator(".byline-app-header")).toBeHidden();
+  await expect(page.locator(".byline-shell-nav")).toBeHidden();
+  await expect(tabs(page)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Exit focus mode" })).toBeVisible();
+  await expect(page.locator("[data-focus-toolbar]").getByRole("status")).toBeVisible();
+  expect(await handle!.evaluate((node) => node.isConnected && node === document.querySelector("[data-story-article] [contenteditable=true]"))).toBe(true);
+  expect((await page.locator("[data-story-article] textarea[aria-label='Headline']").boundingBox())!.width).toBeGreaterThanOrEqual(700);
+  await body(page).getByText("The canteen closed in May").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Focus mode keeps my edits.");
+  await page.getByRole("button", { name: "Exit focus mode" }).click();
+  await expect(trigger).toBeFocused();
+  await expect(page.locator(".byline-app-header")).toBeVisible();
+  await expect(page.locator(".byline-shell-nav")).toBeVisible();
+  await expect(editor(page)).toContainText("Focus mode keeps my edits.");
+  expect(await handle!.evaluate((node) => node.isConnected && node === document.querySelector("[data-story-article] [contenteditable=true]"))).toBe(true);
+  await body(page).getByText("Focus mode keeps my edits.").click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor(page)).not.toContainText("Focus mode keeps my edits.");
+  await waitForSaved(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await trigger.click();
+  await expect(page.locator(".byline-primary-navigation")).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeVisible();
+});
+
+test("starred stories persist and can be reached from Stories and the story switcher", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await open(page, draftId, "?view=write");
+  const star = page.locator("[data-story-star]");
+  await expect(star).toBeEnabled();
+  if (await star.getAttribute("aria-pressed") === "true") {
+    await star.click();
+    await expect(star).toHaveAttribute("aria-pressed", "false");
+  }
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(star).toBeEnabled();
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/admin/stories?view=list&starred=1");
+  await expect(page.getByRole("button", { name: `Canteen could return next semester ${stamp}`, exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("button", { name: `A new pitch ${stamp}`, exact: true })).toHaveCount(0);
+  await open(page, draftId, "?view=write");
+  await page.getByRole("button", { name: /^Story queue:/ }).click();
+  await page.getByRole("menuitemradio", { name: "Starred", exact: true }).click();
+  await expect(page.locator("[data-byline-story-pane] ul a[data-story-id='" + draftId + "']")).toBeVisible();
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("[data-byline-story-pane] ul a[data-story-id='" + draftId + "']")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Story queue:/ }).click();
+  await page.getByRole("menuitemradio", { name: "My stories", exact: true }).click();
 });
 
 test("the tabs work from the keyboard and follow the WAI-ARIA tabs pattern", async ({ page }) => {
