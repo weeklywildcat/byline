@@ -16,7 +16,8 @@ import { DEFAULT_EMAIL_BRAND, renderEmail, type EmailBrand, type EmailDetail } f
 export const NOTIFICATION_KINDS = [
   "storyAssignments", "readyForReview", "storyReturned", "mediaAssignments", "highPriorityTasks", "appointments", "publishingFailures", "dueDigest",
   "transcriptReady", "distributionAssignments", "distributionApproval", "distributionFailures", "frontPageFailures",
-  "reviewComplete", "reviewRouting", "taskAssignments", "liveDesk", "assignmentBlocked", "storyPublished"
+  "reviewComplete", "reviewRouting", "taskAssignments", "liveDesk", "assignmentBlocked", "storyPublished",
+  "mentions", "suggestions", "suggestionDecisions"
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -39,7 +40,10 @@ export const NOTIFICATION_LABELS: Record<NotificationKind, { label: string; desc
   taskAssignments: { label: "Task assignments", description: "Someone else assigns you a task, on a story, a Project or the newsroom." },
   liveDesk: { label: "Live desk", description: "A live update is waiting for you to publish it." },
   assignmentBlocked: { label: "Blocked work", description: "Work you asked for or edit is stuck and someone says why." },
-  storyPublished: { label: "Published stories", description: "A story you wrote goes live." }
+  storyPublished: { label: "Published stories", description: "A story you wrote goes live." },
+  mentions: { label: "Mentions", description: "Someone mentions you in a comment on a story." },
+  suggestions: { label: "Suggested changes", description: "Someone suggests changes to a story you write or edit, or proposes an alternative draft." },
+  suggestionDecisions: { label: "Your suggestions", description: "Changes you suggested are accepted or turned down." }
 };
 
 export type NotificationChannel = "inApp" | "email" | "push";
@@ -149,6 +153,12 @@ export function describeNotification(facts: NotificationFacts): string {
       return `${who(facts)} sent a live update to the desk for ${quoted(facts)}`;
     case "assignmentBlocked":
       return `${who(facts)} is blocked on ${facts.detail ? `“${facts.detail}”` : "their work"}`;
+    case "mentions":
+      return `${who(facts)} mentioned you in a comment on ${quoted(facts)}`;
+    case "suggestions":
+      return facts.detail ? `${who(facts)} proposed “${facts.detail}” for ${quoted(facts)}` : `${who(facts)} suggested changes to ${quoted(facts)}`;
+    case "suggestionDecisions":
+      return `${who(facts)} ${facts.detail === "rejected" ? "turned down" : facts.detail === "mixed" ? "decided on" : "accepted"} changes you suggested to ${quoted(facts)}`;
     case "storyPublished":
       return `${quoted(facts)} is published`.replace(/^./, (letter) => letter.toUpperCase());
     case "dueDigest": {
@@ -209,6 +219,12 @@ function emailCopy(facts: NotificationFacts): EmailCopy {
       return { kicker: "Live desk", lead: "Coverage is waiting on you. Check the update, then publish it or edit it first.", action: "Check the update", alert: true };
     case "assignmentBlocked":
       return { kicker: "Blocked", lead: "Their reason is on the assignment. Unblock it or give the work to someone else.", action: "See why" };
+    case "mentions":
+      return { kicker: "Mention", lead: "Read the comment where it was made, and answer there.", action: "Open the comment" };
+    case "suggestions":
+      return { kicker: "Suggested changes", lead: "Look them over in the draft: accept what works, turn down what doesn't, or answer with a question.", action: "See the changes" };
+    case "suggestionDecisions":
+      return { kicker: "Your suggestions", lead: "See what was decided in the draft, with any note that came with it.", action: "Open the story" };
     case "storyPublished":
       return { kicker: "Published", lead: "Readers can see it now. Check how it looks and share it.", action: "Open the story" };
     case "dueDigest":
@@ -288,6 +304,8 @@ export function relativeTime(iso: string, now = Date.now()): string {
 /** A Story notification's tab (and transcript or distribution), as the Story screen's legacy query. */
 export function notificationTab(data: unknown): string {
   const record = (data && typeof data === "object" ? data : {}) as { tab?: unknown; transcriptId?: unknown; distribution?: unknown };
+  // The Write workspace with one of its side panels open (ui/collab/WritingPanel.tsx).
+  if (record.tab === "suggestions" || record.tab === "comments" || record.tab === "drafts") return `?view=write&panel=${record.tab}`;
   if (record.tab !== "reporting" && record.tab !== "publish" && record.tab !== "history" && record.tab !== "live") return "";
   const transcript = Number(record.transcriptId);
   const distribution = Number(record.distribution);

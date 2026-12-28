@@ -26,6 +26,8 @@ import { legacyIdField, slugField } from "../fields/slug";
 import { storyLivePreview } from "../preview/config";
 import { staleApprovalsAfterStoryChange } from "../newsroom/review";
 import { collabDb, deleteStoryDocuments } from "../collab/db";
+import { deleteStoryWriting } from "../writing/alternatives";
+import { pruneStoryVersions } from "../writing/checkpoints";
 import { fenceCollaborativeStory, guardCollaborativeContent, retireAfterRestore } from "../collab/guard";
 
 /**
@@ -153,7 +155,8 @@ export const Stories: CollectionConfig = {
     livePreview: storyLivePreview
   },
   versions: {
-    maxPerDoc: 200,
+    // Pruned by writing/checkpoints.ts instead, which keeps versions something still depends on.
+    maxPerDoc: 0,
     drafts: {
       autosave: { interval: 1200 },
       schedulePublish: true,
@@ -210,11 +213,13 @@ export const Stories: CollectionConfig = {
       delete req.context.bylineVersionRestore;
       return data;
     }, guardCollaborativeContent, stampStoryVersion, pinContentFormat, requireStoryFacts, guardPrivilegedBlocks, requireCompleteBody, requirePublishableMedia, guardOffRecordQuotes, stampFirstPublication, urlChanges.beforeChange, beforeStoryActivity],
-    afterChange: [retireAfterRestore, syncPlan, urlChanges.afterChange, afterStoryActivity, queueFactsAfterStoryChange, notifyAfterStoryChange, syncQuoteProvenance, seedDistributionAfterStoryChange, staleApprovalsAfterStoryChange],
+    afterChange: [retireAfterRestore, syncPlan, urlChanges.afterChange, afterStoryActivity, queueFactsAfterStoryChange, notifyAfterStoryChange, syncQuoteProvenance, seedDistributionAfterStoryChange, staleApprovalsAfterStoryChange, pruneStoryVersions],
     beforeDelete: [async ({ id, req }) => {
       // A hard delete removes private dependents; the ordinary trash update keeps them.
       const where = { story: { equals: id } };
-      await deleteStoryDocuments(await collabDb(req.payload, req), Number(id));
+      const db = await collabDb(req.payload, req);
+      await deleteStoryDocuments(db, Number(id));
+      await deleteStoryWriting(db, Number(id));
       await req.payload.db.deleteMany({ collection: "story-notes", where, req });
       await req.payload.db.deleteMany({ collection: "story-activity", where, req });
       await req.payload.db.deleteMany({ collection: "notifications", where, req });

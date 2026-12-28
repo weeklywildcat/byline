@@ -159,7 +159,7 @@ export function mergePassages(base: readonly Passage[], current: readonly Passag
 }
 
 /** How a person settled one change. `text` replaces the passage's words, keeping the formatting of the words that stay. */
-export type MergeChoice = { use: "current" | "proposed" | "both" | "merged" } | { use: "text"; text: string };
+export type MergeChoice = { use: "current" | "proposed" | "both" | "merged"; text?: undefined } | { use: "text"; text: string };
 
 /** The passages one item becomes, or null while it still needs a decision. */
 export function settleItem(item: MergeItem, choice: MergeChoice | undefined): Passage[] | null {
@@ -168,7 +168,7 @@ export function settleItem(item: MergeItem, choice: MergeChoice | undefined): Pa
   if (choice.use === "proposed") return item.proposed;
   if (choice.use === "both") return [...item.current, ...item.proposed];
   const like = item.current[0] ?? item.proposed[0] ?? item.base[0];
-  if (!like || like.kind !== "text") return null;
+  if (!like || like.kind !== "text" || choice.use !== "text") return null;
   return choice.text.split(/\n{2,}/).filter((part) => part.trim()).map((part, index) => (index === 0 ? retext(like, part.trim()) : retext(withTokens(like, [], { type: "paragraph", attrs: {} }), part.trim())));
 }
 

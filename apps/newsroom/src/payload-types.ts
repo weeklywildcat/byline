@@ -727,6 +727,15 @@ export interface StoryActivity {
     | 'review-override'
     | 'review-routing-failed'
     | 'review-cancelled'
+    | 'suggestions-made'
+    | 'suggestions-accepted'
+    | 'suggestions-rejected'
+    | 'conflict-resolved'
+    | 'version-named'
+    | 'passage-restored'
+    | 'alternative-created'
+    | 'alternative-submitted'
+    | 'alternative-merged'
     | 'comment-added'
     | 'distribution-assigned'
     | 'distribution-ready'
@@ -850,6 +859,18 @@ export interface StoryNote {
   author?: (number | null) | User;
   text: string;
   resolved?: boolean | null;
+  onDraft?: boolean | null;
+  anchor?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  suggestion?: number | null;
+  alternative?: number | null;
   replies?:
     | {
         author?: (number | null) | User;
@@ -941,7 +962,10 @@ export interface Notification {
     | 'taskAssignments'
     | 'liveDesk'
     | 'assignmentBlocked'
-    | 'storyPublished';
+    | 'storyPublished'
+    | 'mentions'
+    | 'suggestions'
+    | 'suggestionDecisions';
   story?: (number | null) | Story;
   actor?: (number | null) | User;
   detail?: string | null;
@@ -2380,6 +2404,10 @@ export interface StoryNotesSelect<T extends boolean = true> {
   author?: T;
   text?: T;
   resolved?: T;
+  onDraft?: T;
+  anchor?: T;
+  suggestion?: T;
+  alternative?: T;
   replies?:
     | T
     | {

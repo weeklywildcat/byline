@@ -7,27 +7,34 @@ import { scheduledPublicationsForStories } from "./scheduled-publication";
 import type { ScreenContext } from "./screen-models";
 import { storedAttribution } from "../activity/attribution";
 import { staffPeople } from "../activity/feed";
+import { storyCheckpointNames } from "../writing/checkpoints";
 import { STORY_LIVE_PREVIEW_DEPTH } from "../preview/config";
 
 type Version = TypeWithVersion<Story> & { autosave?: boolean };
 const options = (ctx: ScreenContext) => ({ req: ctx.req, overrideAccess: false as const, depth: 0 });
 const parent = (story: number) => ({ parent: { equals: story } });
-const facts = { headline: true, deck: true, slug: true, _status: true, versionActor: true, versionRestored: true, versionOrigin: true, versionApplication: true, updatedAt: true } as const;
+const facts = { headline: true, deck: true, slug: true, _status: true, versionActor: true, versionRestored: true, versionOrigin: true, versionApplication: true, versionContributors: true, updatedAt: true } as const;
 
 export async function storyVersions(ctx: ScreenContext, story: number) {
   const payload = ctx.req.payload;
-  const found = await payload.findVersions({ collection: "stories", where: parent(story), sort: ["-updatedAt", "-id"], limit: 200, select: { version: facts, autosave: true, updatedAt: true, parent: true }, ...options(ctx) });
+  const found = await payload.findVersions({ collection: "stories", where: parent(story), sort: ["-updatedAt", "-id"], limit: 400, select: { version: facts, autosave: true, updatedAt: true, parent: true }, ...options(ctx) });
   const rows = found.docs as Version[];
   const live = await payload.findByID({ collection: "stories", id: story, draft: false, select: { _status: true }, ...options(ctx) });
   const current = live._status === "published" ? rows.find((row) => row.version._status === "published")?.id ?? null : null;
-  const actors = [...new Set(rows.map((row) => row.version.versionActor).filter((id): id is number => Boolean(id)))];
-  const people = await staffPeople(ctx, actors);
+  const wrote = (row: Version) => (Array.isArray(row.version.versionContributors) ? row.version.versionContributors.filter((id): id is number => typeof id === "number") : []);
+  const [names, runs] = [await storyCheckpointNames(ctx.req, story), await payload.find({ collection: "review-runs", where: { story: { equals: story } }, limit: 50, depth: 0, req: ctx.req, overrideAccess: true, select: { submittedVersion: true } })];
+  const people = await staffPeople(ctx, [...new Set(rows.flatMap((row) => [row.version.versionActor, ...wrote(row)]).filter((id): id is number => Boolean(id)))]);
+  const sent = new Set(runs.docs.map((run) => String(run.submittedVersion)));
   return {
     current, latest: rows[0]?.id ?? null,
     versions: rows.map((row) => ({
       id: row.id, at: row.updatedAt, title: row.version.headline, actor: people.get(row.version.versionActor ?? 0)?.name ?? null,
       // Who saved it and through what (docs/newsroom-activity.md#attribution). Byline's own saves (a scheduled publication) are "system".
       attribution: { actor: people.get(row.version.versionActor ?? 0) ?? null, ...storedAttribution(row.version.versionOrigin, row.version.versionApplication) },
+      // Everyone whose writing it holds, when it was written together (docs/collaborative-writing.md#versions).
+      contributors: wrote(row).map((id) => people.get(id)).filter((person) => person !== undefined),
+      name: names.find((entry) => String(entry.versionId) === String(row.id))?.name ?? null,
+      submitted: sent.has(String(row.id)),
       kind: row.version.versionRestored ? "Restored" : row.version._status === "published" ? "Publication" : row.autosave ? "Autosave" : "Draft save"
     }))
   };

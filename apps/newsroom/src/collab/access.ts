@@ -1,6 +1,10 @@
+import { and, eq } from "drizzle-orm";
 import type { PayloadRequest } from "payload";
 import { scopeManages, storyScope } from "../access/story-context";
 import { atLeast, requestUser } from "../access/user";
+import { alternativeIdOf } from "../writing/alternative-content";
+import { storyAlternatives } from "../writing/db";
+import { collabDb } from "./db";
 import type { CollabRole } from "./protocol";
 
 /**
@@ -16,11 +20,22 @@ import type { CollabRole } from "./protocol";
  * - `view`: follow only. Nobody has it today; the protocol keeps it so a
  *   narrower role needs no wire change.
  *
+ * An alternative draft (`alt:<id>`) belongs to the person who started it: they
+ * and the Story's managers write in it, its other participants read along.
+ *
  * Everyone else gets nothing. Nor do participants once a Story is public: its
  * unpublished rewrite is the managers' (Stories.access.readVersions), as it is
  * everywhere else in Byline.
  */
-export async function collabRoleFor(req: PayloadRequest, storyId: number): Promise<CollabRole | null> {
+export async function collabRoleFor(req: PayloadRequest, storyId: number, key = "main"): Promise<CollabRole | null> {
+  const role = await storyRoleFor(req, storyId);
+  if (role !== "suggest" || key === "main") return role;
+  const db = await collabDb(req.payload, req);
+  const [row] = await db.select({ author: storyAlternatives.author }).from(storyAlternatives).where(and(eq(storyAlternatives.id, alternativeIdOf(key) ?? 0), eq(storyAlternatives.storyId, storyId)));
+  return row ? (row.author === Number(requestUser(req)?.id) ? "write" : "view") : null;
+}
+
+async function storyRoleFor(req: PayloadRequest, storyId: number): Promise<CollabRole | null> {
   const scope = await storyScope(req);
   if (!scope) return null;
   if (scopeManages(scope, storyId)) return "write";

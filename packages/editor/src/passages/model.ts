@@ -201,12 +201,12 @@ export function withTokens(passage: Passage, tokens: readonly Token[], change: {
   const attrs = change.attrs ?? passage.attrs;
   const base = type === passage.type ? without(passage.node, "children", "tag", "listType", "start") : { type, version: 1, direction: passage.node.direction ?? null, ...(type === "paragraph" ? { textFormat: 0, textStyle: "" } : {}) };
   const shell: SerializedNode = {
-    ...base, format: attrs.align ?? "", indent: attrs.indent ?? 0,
+    ...base as SerializedNode, format: attrs.align ?? "", indent: attrs.indent ?? 0,
     ...(type === "heading" ? { tag: attrs.tag ?? "h2" } : {}),
     ...(type === "list" ? { listType: attrs.listType ?? "bullet", start: attrs.start ?? 1, tag: attrs.listType === "number" ? "ol" : "ul" } : {})
   };
   const list = [...tokens];
-  if (type === "list" && list[0]?.item == null) list.unshift({ text: "", format: 0, style: "", link: null, atom: null, item: stable({ depth: 0, list: attrs.listType ?? "bullet" } satisfies ItemAttrs) });
+  if (type === "list" && list[0]?.item == null) list.unshift({ text: "", format: 0, style: "", link: null, atom: null, item: stable({ depth: 0, list: String(attrs.listType ?? "bullet") } satisfies ItemAttrs) });
   // A list turned into a paragraph keeps its items on their own lines.
   const words = type === "list" ? list : list.flatMap((token, index) => (token.item === null ? [token] : index === 0 ? [] : [lineBreak()]));
   const node = type === "list" ? listNode(shell, words) : { ...shell, children: inlineNodes(words) };

@@ -36,6 +36,8 @@ export type CollabServerOptions = {
 type Client = Connection & {
   ws: WebSocket;
   storyId: number;
+  /** Which draft: `main` or `alt:<id>`. */
+  key: string;
   room: Room | null;
   role: CollabRole;
   headers: Headers;
@@ -164,7 +166,7 @@ export class CollabServer {
       const authed = await this.authenticate(headers);
       if (!authed) return ws.close(CLOSE.unauthenticated, "Sign in again to keep writing.");
       const { req, user } = authed;
-      const role = await collabRoleFor(req, storyId);
+      const role = await collabRoleFor(req, storyId, draft);
       if (!role) return ws.close(CLOSE.forbidden, "You don't have access to this story.");
       const others = [...this.clients].filter((client) => client.identity.userId === Number(user.id)).length;
       if (others >= COLLAB_LIMITS.connectionsPerUser) return ws.close(CLOSE.overloaded, "This story is open in too many tabs.");
@@ -179,7 +181,7 @@ export class CollabServer {
 
       const identity = await this.identity(req, user, role);
       const client: Client = {
-        ws, storyId, room, role, headers, alive: true, identity,
+        ws, storyId, key: draft, room, role, headers, alive: true, identity,
         socket: ws as unknown as Client["socket"],
         attribution: { actor: identity.userId, origin: "direct" },
         editor: atLeast(user, "editor"),
@@ -257,7 +259,7 @@ export class CollabServer {
     try {
       const authed = await this.authenticate(client.headers);
       if (!authed || Number(authed.user.id) !== client.identity.userId) return client.ws.close(CLOSE.unauthenticated, "Sign in again to keep writing.");
-      const role = await collabRoleFor(authed.req, client.storyId);
+      const role = await collabRoleFor(authed.req, client.storyId, client.key);
       if (!role) return client.ws.close(CLOSE.forbidden, "You no longer have access to this story.");
       // An editor who became a staff writer keeps writing, without editor-only fields and blocks.
       client.editor = atLeast(authed.user, "editor");

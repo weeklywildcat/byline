@@ -13,6 +13,10 @@ import { commandSearch } from "./command-search";
 import { changeCorrection, storyCorrections } from "./story-corrections";
 import { restoreStoryVersion, storyVersion, storyVersions } from "./story-history";
 import { collabSession, saveCollaborativeDraft, setCollaboration } from "../collab/session";
+import { changeAlternative, createAlternative, discardAlternative, mergeAlternative, mergePreview, openAlternative, storyAlternativeList } from "../writing/alternatives";
+import { nameVersion } from "../writing/checkpoints";
+import { compareDrafts, restorePassage, versionCounts } from "../writing/compare";
+import { decideSuggestions, noteSuggestion, saveOwnSuggestions, settleSuggestion, storySuggestionList } from "../writing/suggestions";
 import { storyReadiness } from "./story-readiness";
 import { setScheduledPublication, trashStory } from "./scheduled-publication";
 import { storyURLContext } from "./story-url";
@@ -595,7 +599,7 @@ export const newsroomEndpoints: Endpoint[] = [
     if (!Array.isArray(input.ids)) throw new APIError("Choose notifications to mark read.", 400);
     return markNotificationsRead(ctx, input.ids.map(Number));
   }) },
-  { path: "/byline/stories/:id/notes", method: "get", handler: handle((ctx, req) => storyNotes(ctx, idParam(req), req.searchParams.get("resolved") === "1", Math.max(1, Number(req.searchParams.get("page")) || 1))) },
+  { path: "/byline/stories/:id/notes", method: "get", handler: handle((ctx, req) => storyNotes(ctx, idParam(req), req.searchParams.get("resolved") === "1", Math.max(1, Number(req.searchParams.get("page")) || 1), { onDraft: req.searchParams.get("draft") === "1" })) },
   { path: "/byline/stories/:id/notes/previews", method: "get", handler: handle((ctx, req) => storyNotePreviews(ctx, idParam(req))) },
   { path: "/byline/stories/:id/notes", method: "post", handler: handle(async (ctx, req) => changeStoryNote(ctx, idParam(req), null, await body(req))) },
   { path: "/byline/stories/:id/notes/:note", method: "patch", handler: handle(async (ctx, req) => changeStoryNote(ctx, idParam(req), idParam(req, "note"), await body(req))) },
@@ -619,6 +623,23 @@ export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/stories/:id/collab", method: "get", handler: handle((ctx, req) => collabSession(ctx, idParam(req))) },
   { path: "/byline/stories/:id/collab", method: "post", handler: handle(async (ctx, req) => setCollaboration(ctx, idParam(req), (await body<{ enabled?: unknown }>(req)).enabled === true)) },
   { path: "/byline/stories/:id/collab/save", method: "post", handler: handle((ctx, req) => saveCollaborativeDraft(ctx, idParam(req))) },
+  // Suggestions, named versions, comparing and alternative drafts (docs/collaborative-writing.md).
+  { path: "/byline/stories/:id/suggestions", method: "get", handler: handle((ctx, req) => storySuggestionList(ctx, idParam(req), { status: req.searchParams.get("status") })) },
+  { path: "/byline/stories/:id/suggestions", method: "put", handler: handle(async (ctx, req) => saveOwnSuggestions(ctx, idParam(req), await body(req))) },
+  { path: "/byline/stories/:id/suggestions/decision", method: "post", handler: handle(async (ctx, req) => decideSuggestions(ctx, idParam(req), await body(req))) },
+  { path: "/byline/stories/:id/suggestions/:suggestion/settle", method: "post", handler: handle(async (ctx, req) => settleSuggestion(ctx, idParam(req), idParam(req, "suggestion"), await body(req))) },
+  { path: "/byline/stories/:id/suggestions/:suggestion", method: "patch", handler: handle(async (ctx, req) => noteSuggestion(ctx, idParam(req), idParam(req, "suggestion"), (await body<{ note?: unknown }>(req)).note)) },
+  { path: "/byline/stories/:id/compare", method: "get", handler: handle((ctx, req) => compareDrafts(ctx, idParam(req), { from: req.searchParams.get("from"), to: req.searchParams.get("to") })) },
+  { path: "/byline/stories/:id/restore-passage", method: "post", handler: handle(async (ctx, req) => restorePassage(ctx, idParam(req), await body(req))) },
+  { path: "/byline/stories/:id/version-name", method: "post", handler: handle(async (ctx, req) => nameVersion(ctx, idParam(req), await body(req))) },
+  { path: "/byline/stories/:id/version-counts", method: "get", handler: handle((ctx, req) => versionCounts(ctx, idParam(req), (req.searchParams.get("ids") ?? "").split(","))) },
+  { path: "/byline/stories/:id/alternatives", method: "get", handler: handle((ctx, req) => storyAlternativeList(ctx, idParam(req))) },
+  { path: "/byline/stories/:id/alternatives", method: "post", handler: handle(async (ctx, req) => createAlternative(ctx, idParam(req), await body(req))) },
+  { path: "/byline/stories/:id/alternatives/:alternative", method: "patch", handler: handle(async (ctx, req) => changeAlternative(ctx, idParam(req), idParam(req, "alternative"), await body(req))) },
+  { path: "/byline/stories/:id/alternatives/:alternative", method: "delete", handler: handle((ctx, req) => discardAlternative(ctx, idParam(req), idParam(req, "alternative"))) },
+  { path: "/byline/stories/:id/alternatives/:alternative/open", method: "post", handler: handle((ctx, req) => openAlternative(ctx, idParam(req), idParam(req, "alternative"))) },
+  { path: "/byline/stories/:id/alternatives/:alternative/merge", method: "get", handler: handle((ctx, req) => mergePreview(ctx, idParam(req), idParam(req, "alternative"))) },
+  { path: "/byline/stories/:id/alternatives/:alternative/merge", method: "post", handler: handle(async (ctx, req) => mergeAlternative(ctx, idParam(req), idParam(req, "alternative"), await body(req))) },
   { path: "/byline/stories/:id/versions", method: "get", handler: handle((ctx, req) => storyVersions(ctx, idParam(req))) },
   { path: "/byline/stories/:id/versions/:version", method: "get", handler: handle((ctx, req) => storyVersion(ctx, idParam(req), idParam(req, "version"))) },
   { path: "/byline/stories/:id/restore-version", method: "post", handler: handle(async (ctx, req) => restoreStoryVersion(ctx, idParam(req), await body(req))) },
