@@ -402,6 +402,20 @@ describe("native publication and History actions", () => {
     expect(lexicalToPlainText(current.body)).toBe("Revised body.");
   });
 
+  it("moves a Story to Trash when another Story holds its draft's slug, and never reuses a trashed slug", async () => {
+    const create = async (headline: string) => payload.create({ collection: "stories", draft: true, data: { headline }, req: await reqAs("alice"), overrideAccess: false });
+    const trash = async (id: number) => call("post", "/byline/stories/:id/trash", "editor", {}, { id: String(id) });
+    await create("Slug owner");
+    const story = await create("Slug borrower");
+    // A draft save only writes a version, so nothing refuses the duplicate yet.
+    await payload.update({ collection: "stories", id: story.id, draft: true, autosave: true, data: { slug: "slug-owner" }, req: await reqAs("alice"), overrideAccess: false });
+
+    expect((await trash(story.id)).status).toBe(200);
+    const stored = await payload.findByID({ collection: "stories", id: story.id, trash: true, depth: 0, overrideAccess: true });
+    expect(stored.slug).toBe("slug-owner-2");
+    expect((await create("Slug owner 2")).slug).toBe("slug-owner-2-2");
+  });
+
   it("lists native versions, records their authors and restores a draft without publishing it", async () => {
     const section = await payload.create({ collection: "sections", data: { name: "History test section", slug: "history-test-section" } });
     const story = await payload.create({ collection: "stories", draft: true, data: { headline: "First version", section: section.id }, req: await reqAs("alice"), overrideAccess: false });
