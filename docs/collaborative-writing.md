@@ -28,12 +28,16 @@ Status: **Phase 1 (server, storage, editor binding and the Story screen controls
 
 ## Rollback
 
-```bash
-npm run collab:admin -w @byline/newsroom -- status
-npm run collab:admin -w @byline/newsroom -- retire-all
-```
+1. Set `BYLINE_COLLABORATION=off` and restart the newsroom and the collaboration process, so no Story can be shared again behind the next step.
+2. Save and close every shared draft:
 
-`retire-all` saves every shared draft into a Payload draft, then retires it. Run it before setting `BYLINE_COLLABORATION=off` or reverting the migration.
+   ```bash
+   npm run collab:admin -w @byline/newsroom -- retire-all
+   ```
+
+3. Check that none are left (`status` prints `0 active shared draft(s)`), and only then revert the migration if you need to. Its `down` refuses while a shared draft is open.
+
+`retire-all` saves every shared draft into a Payload draft version before retiring it, so nothing that was synchronized is lost.
 
 ## Install-time patch
 

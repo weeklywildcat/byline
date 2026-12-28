@@ -13,7 +13,8 @@
     "./data-project": "./src/data-project.ts",
     "./canvas.css": "./src/canvas.css",
     "./permissions": "./src/permissions.ts",
-    "./collab": "./src/collab/index.ts"
+    "./collab": "./src/collab/index.ts",
+    "./passages": "./src/passages/index.ts"
   },
   "scripts": {
     "test": "vitest run"

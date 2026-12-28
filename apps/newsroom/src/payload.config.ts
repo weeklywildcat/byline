@@ -24,6 +24,7 @@ import { googleEndpoints } from "./auth/google-endpoints";
 import { addModernAuthTables } from "./auth/modern-db";
 import { collaborationMode } from "./collab/config";
 import { addCollabTables } from "./collab/db";
+import { addWritingTables } from "./writing/db";
 import { hideCollaborativeLocks } from "./collab/guard";
 import { passkeyEndpoints } from "./auth/passkey-endpoints";
 import { dbscEndpoints } from "./auth/dbsc-endpoints";
@@ -181,7 +182,7 @@ export default buildConfig({
     migrationDir: path.resolve(dirname, "migrations"),
     // The WordPress import keeps existing IDs; `dropClientIds` stops anyone else choosing one.
     allowIDOnCreate: true,
-    beforeSchemaInit: [addPublicationStateTable, addPresenceSessionsTable, addPollTables, addMcpTables, addModernAuthTables, addCollabTables]
+    beforeSchemaInit: [addPublicationStateTable, addPresenceSessionsTable, addPollTables, addMcpTables, addModernAuthTables, addCollabTables, addWritingTables]
   }),
   graphQL: { disable: true },
   onInit: hideCollaborativeLocks,

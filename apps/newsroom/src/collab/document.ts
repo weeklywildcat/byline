@@ -9,7 +9,8 @@ import type { Story } from "../payload-types";
 import { and, desc, eq, gt, isNotNull, lte } from "drizzle-orm";
 import { activeDocument, collabDb, collabUpdates, contributorsBetween, documentUpdates, insertDocument, markMaterialized, notifyCollab, type CollabDocumentRow, type StoredUpdate } from "./db";
 import { COLLAB_WRITE, type CollabWriteContext } from "./context";
-import { readFields, seedFields } from "./fields";
+import { readFields, readPath, seedFields, writePath, COLLAB_FIELDS, storedValue } from "./fields";
+import { alternativeContent, saveAlternativeContent } from "../writing/alternative-content";
 
 /**
  * Server-side life of a Story's shared document
@@ -69,7 +70,14 @@ export function canCollaborate(story: Pick<Story, "contentFormat"> & { deletedAt
   return story.contentFormat !== "legacy-html" && !story.deletedAt;
 }
 
-async function latestVersionId(req: PayloadRequest, storyId: number): Promise<number | null> {
+/** The shared fields of a Story-shaped record, in stored form (relations as ids). */
+export function contentFields(story: Record<string, unknown>): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const field of COLLAB_FIELDS) writePath(fields, field, storedValue(field, readPath(story, field)));
+  return fields;
+}
+
+export async function latestVersionId(req: PayloadRequest, storyId: number): Promise<number | null> {
   const { docs } = await req.payload.findVersions({ collection: "stories", where: { parent: { equals: storyId } }, sort: ["-updatedAt", "-id"], limit: 1, depth: 0, select: { autosave: true }, overrideAccess: true, req });
   return docs[0] ? Number(docs[0].id) : null;
 }
@@ -87,12 +95,13 @@ export async function openStoryDocument(req: PayloadRequest, storyId: number, ke
     if (existing) return existing;
     const story = await req.payload.findByID({ collection: "stories", id: storyId, draft: true, depth: 0, overrideAccess: true, req }) as Story & { deletedAt?: string | null };
     if (!canCollaborate(story)) throw new APIError("This story can't be written together.", 409);
+    const content = key === "main" ? { body: story.body, fields: story as unknown as Record<string, unknown> } : await alternativeContent(req, storyId, key);
     const doc = new Doc();
     const editor = storyEditor(req.payload);
     const session = bindEditor(editor, doc);
     try {
-      seedEditor(session, editor, story.body as never);
-      seedFields(doc, story as unknown as Record<string, unknown>);
+      seedEditor(session, editor, content.body as never);
+      seedFields(doc, content.fields);
       const row = await insertDocument(db, {
         storyId, key, generation: randomUUID(), schemaVersion: COLLAB_SCHEMA_VERSION,
         baseVersion: await latestVersionId(req, storyId), createdBy: Number(req.user?.id) || null,
@@ -137,6 +146,13 @@ export async function checkpointStory(req: PayloadRequest, storyId: number, opti
       } catch (error) {
         req.payload.logger.error({ err: error, msg: `Collaborative document ${row.id} for story ${storyId} could not be materialized` });
         throw new APIError("The shared draft has content Byline can't save. Ask an administrator to check it.", 422);
+      }
+      if (row.key !== "main") {
+        // An alternative draft is never a version of the Story: it is saved beside it.
+        await saveAlternativeContent(req, storyId, row.key, state as never);
+        await markMaterialized(db, row.id, seq, null);
+        await notifyCollab(db, { type: "materialized", documentId: row.id, seq, version: null });
+        return { documentId: row.id, seq, version: null, changed: true };
       }
       const contributors = await contributorsBetween(db, row.id, row.materializedSeq, seq);
       const lastActor = contributors.length ? await lastActorBetween(req, row.id, row.materializedSeq, seq) : null;

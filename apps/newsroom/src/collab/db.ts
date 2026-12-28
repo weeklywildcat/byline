@@ -57,6 +57,8 @@ export const collabUpdates = pgTable("byline_collab_updates", {
   actor: integer("actor"),
   origin: varchar("origin", { length: 12 }).$type<"direct" | "integration" | "system">().notNull(),
   application: jsonb("application"),
+  /** Whose words it carries besides the actor's: accepting a suggestion is the editor's act and its author's writing. */
+  authors: jsonb("authors").$type<number[]>(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow()
 }, (table) => [
   primaryKey({ columns: [table.documentId, table.seq] }),
@@ -69,7 +71,7 @@ export const addCollabTables: SchemaHook = ({ schema }) => ({
 });
 
 export type CollabDocumentRow = typeof collabDocuments.$inferSelect;
-type Drizzle = PostgresAdapter["drizzle"];
+export type Drizzle = PostgresAdapter["drizzle"];
 
 /** The pool, or the request's open transaction when there is one (so a fence's reads and writes commit together). */
 export async function collabDb(payload: Payload, req?: PayloadRequest): Promise<Drizzle> {
@@ -134,7 +136,7 @@ export async function insertDocument(db: Drizzle, values: NewDocument): Promise<
   return row ?? null;
 }
 
-export type UpdateAttribution = { actor: number | null; origin: "direct" | "integration" | "system"; application?: Record<string, unknown> | null };
+export type UpdateAttribution = { actor: number | null; origin: "direct" | "integration" | "system"; application?: Record<string, unknown> | null; authors?: number[] };
 
 /** Append one update and return its sequence number. Durable once this resolves. */
 export async function appendUpdate(db: Drizzle, documentId: number, update: Uint8Array, attribution: UpdateAttribution): Promise<number> {
@@ -144,7 +146,7 @@ export async function appendUpdate(db: Drizzle, documentId: number, update: Uint
       .where(and(eq(collabDocuments.id, documentId), eq(collabDocuments.state, "active")))
       .returning({ seq: collabDocuments.lastSeq });
     if (!row) throw new CollabDocumentRetired(documentId);
-    await tx.insert(collabUpdates).values({ documentId, seq: row.seq, update, actor: attribution.actor, origin: attribution.origin, application: attribution.application ?? null });
+    await tx.insert(collabUpdates).values({ documentId, seq: row.seq, update, actor: attribution.actor, origin: attribution.origin, application: attribution.application ?? null, authors: attribution.authors?.length ? attribution.authors : null });
     return row.seq;
   });
 }
@@ -165,9 +167,9 @@ export async function documentUpdates(db: Drizzle, row: CollabDocumentRow, upTo?
 
 /** Accounts that sent updates in (after, upTo]: a checkpoint's contributors. Opening a document is not contributing. */
 export async function contributorsBetween(db: Drizzle, documentId: number, after: number, upTo: number): Promise<number[]> {
-  const rows = await db.selectDistinct({ actor: collabUpdates.actor }).from(collabUpdates)
+  const rows = await db.selectDistinct({ actor: collabUpdates.actor, authors: collabUpdates.authors }).from(collabUpdates)
     .where(and(eq(collabUpdates.documentId, documentId), gt(collabUpdates.seq, after), lte(collabUpdates.seq, upTo)));
-  return rows.map((row) => row.actor).filter((actor): actor is number => typeof actor === "number");
+  return [...new Set(rows.flatMap((row) => [row.actor, ...(row.authors ?? [])]))].filter((actor): actor is number => typeof actor === "number");
 }
 
 /**
