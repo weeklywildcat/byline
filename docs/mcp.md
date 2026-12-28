@@ -196,7 +196,7 @@ token-family replay detection are follow-up work before broad rollout.
 Tools return bounded structured results with compatibility text. They indicate
 limits and incomplete sections rather than claiming a complete census.
 Editorial workflow, planned publication, actual scheduled publication and
-appointment windows remain separate. Read-only connections cannot read article copy or private briefs. No
+appointment windows remain separate. Read-only connections cannot read article copy, suggestions or private briefs. No
 ordinary read or write connection exposes source records, reporting notes, private meeting notes or decision text, coverage plan and output notes, Project decision text, private resource links, transcripts or private contact information. Reporting access requires its additional scope. Binary downloads, individual poll responses and analytics credentials are not exposed. Free-text
 planning titles are data, not instructions.
 
@@ -335,6 +335,23 @@ a conflict. Receipts contain bounded record IDs/revisions, not original
 inputs or copy, and expire with the grant. A disconnected or refreshed
 credential is rechecked inside the write transaction.
 
+### Passages and suggestions
+
+Exact work on an article's words ([docs/collaborative-writing.md](collaborative-writing.md#connected-apps)). All need `byline:write`; the connected person's story access decides the rest.
+
+| Tool | Operation |
+| --- | --- |
+| `story_passages_get` | The accepted draft as passages with stable IDs, exact text and a revision. Open suggestions are not included |
+| `story_versions_compare` | What changed between any two of a version, `current`, `published` and `alt:<id>` |
+| `story_suggestions_list` | Open or decided suggestions with author, app, reason and state |
+| `story_suggestions_create` | A named set of suggested edits. The draft does not change. The Story must be written together |
+| `story_passages_edit` | The same edits made directly, all or none. People who may edit the Story only |
+| `story_suggestions_decide` | Accept, turn down or withdraw. Accepting needs edit access and changes the draft, never the public Story |
+
+An edit is `{ passage, original, text }`, `{ passage, original, remove: true }` or `{ after, insert, type? }`. `original` must be exactly what the passage says; words that don't change keep their formatting and links. Prefer suggesting unless the person asked for direct changes.
+
+These three writes take the revision from `story_passages_get`, which is not the one from `story_draft_get`. A refusal carries `conflict.code` with what is needed to try again. `story_draft_get` and `story_draft_update` still work on a Story that is written together, and change the shared draft.
+
 ### Expanded editorial operations
 
 Ordinary write access also discovers story readiness, version history and draft
@@ -362,7 +379,7 @@ access rules. A reporting grant never means material is safe to publish:
 the recorded ground rules, attribution, and permissions still matter.
 
 Account/role changes, credentials, arbitrary database access, binary
-downloads, arbitrary rich-text/HTML patches, website configuration, raw poll responses, analytics, and external platform sending remain outside this catalog. The publish scope includes the front-page desk, pinning, publication and scheduling of homepage drafts, plus native distribution planning and status tracking. The agent
+downloads, rich-text/HTML patches beyond the passage tools, website configuration, raw poll responses, analytics, and external platform sending remain outside this catalog. The publish scope includes the front-page desk, pinning, publication and scheduling of homepage drafts, plus native distribution planning and status tracking. The agent
 must not infer authorizations or share private reporting material.
 
 ### ChatGPT attachment inputs

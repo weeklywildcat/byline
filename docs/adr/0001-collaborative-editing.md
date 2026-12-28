@@ -1,6 +1,6 @@
 # ADR 0001: Collaborative writing, suggestions and revisions
 
-- Status: accepted (Phase 0), implemented in phases
+- Status: accepted and implemented, off by default ([how it works now](../collaborative-writing.md))
 - Date: 2026-12-08
 - Scope: the Story writing surface in the newsroom (`apps/newsroom`), the
   article editor (`@byline/editor`), Story versions, review and the MCP tools
@@ -169,6 +169,13 @@ engine (`domain/review-diff.ts` grown into block- and word-level diffs keyed by
 stable block ids) used by History, Review and Suggestions. Three-way merges run
 over semantic units (blocks by id, text runs, fields), never serialized JSON;
 overlaps are explicit conflicts resolved in a visual resolver.
+
+## What changed while building it
+
+- **Passages instead of block ids.** Byline text has no stored ids, so a passage is identified by its Yjs item in the shared document, and outside one by its place and a digest of what it says. Suggestions store passage ids plus the original passage, not relative positions: the original is enough to place a change among later edits, and it survives the shared document being replaced.
+- **Suggesting works on a private copy** that is kept up to date with the accepted draft; what differs is what is suggested. Viewing uses the same copy without typing, which is how suggestions appear in place.
+- **One engine** (`packages/editor/src/passages`) compares, places and merges. Review arranges its results around what a reviewer looks at (`domain/review-diff.ts`), using the same matching and word comparison.
+- **Alternatives are shared documents too**, under their own key, so they are written with the same editor, server and permissions as the draft.
 
 ## Consequences
 

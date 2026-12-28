@@ -35,6 +35,10 @@ The private Byline newsroom uses Payload, Next.js, and PostgreSQL. The public si
   uploaded workbook; the parser and expression engine in `src/polls/engine` are the only readers. Questions and
   Logic share the Build draft and revision fence. The Logic Map projects the existing question and section
   `relevant` expressions. Its node positions belong in Payload Preferences.
+- **Writing together** ([docs/collaborative-writing.md](../../docs/collaborative-writing.md)): `src/collab` is the shared draft and its
+  server, `src/writing` is suggestions, versions, comparing and alternatives, `src/ui/collab` is the screen. Before anything that
+  needs an exact revision call `checkpointStory`; read with `readDraft` and change with `changeDraft`. Decide access only in
+  `src/collab/access.ts`. Never import Yjs from code every admin page loads.
 - **Nothing private enters a public projection.** Public snapshot/live/poll
   projections use explicit allowlists.
 - **Byline UI, Payload underneath.** Payload owns infrastructure and the
