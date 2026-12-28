@@ -36,7 +36,7 @@ type Filter = (typeof FILTERS)[number]["value"];
 
 function Choose({ label, value, onChange, items }: { label: string; value: string; onChange: (value: string) => void; items: ReadonlyArray<{ value: string; label: string }> }) {
   return <Select items={[...items]} value={value} onValueChange={(next) => { if (next) onChange(next); }}>
-    <SelectTrigger size="sm" aria-label={label} className="min-w-0 flex-1"><SelectValue /></SelectTrigger>
+    <SelectTrigger size="sm" aria-label={label} className="max-w-full flex-auto"><SelectValue /></SelectTrigger>
     <SelectContent alignItemWithTrigger={false} align="start">{items.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
   </Select>;
 }

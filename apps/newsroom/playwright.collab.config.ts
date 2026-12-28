@@ -42,12 +42,12 @@ export default defineConfig({
   testDir: "tests/browser",
   testMatch: "collab.spec.ts",
   globalSetup: "./tests/browser/collab-setup.ts",
-  timeout: 120_000,
+  timeout: 90_000,
   expect: { timeout: 15_000 },
   // Every test writes in a story of its own.
   fullyParallel: true,
   workers: Number(process.env.BYLINE_COLLAB_BROWSER_WORKERS ?? 3),
-  use: { baseURL: url, screenshot: "only-on-failure", trace: "retain-on-failure" },
+  use: { baseURL: url, actionTimeout: 15_000, screenshot: "only-on-failure", trace: "retain-on-failure" },
   projects: projects.filter((project) => chosen.includes(project.name!)),
   webServer: {
     // Seeded first, then both processes against the same fresh database.

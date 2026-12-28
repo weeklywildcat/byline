@@ -241,3 +241,38 @@ test("an alternative draft is written beside the story and merged where both agr
   await expect(editor(maya.page)).toContainText("The new budget adds evening and weekend hours at the main branch.");
   await expect(editor(maya.page)).toContainText("The council approved the library budget on Tuesday.");
 });
+
+test("history says what changed, keeps a named version, and puts one passage back", async ({ browser }, info) => {
+  const maya = await signIn(browser, info, "maya");
+  const { page } = maya;
+  const story = await newStory(maya, info, "History");
+  await openStory(maya, story);
+  await saved(page);
+  await page.goto(`/admin/collections/stories/${story}?view=history`);
+  await page.locator("[data-name-draft]").click();
+  await page.getByRole("textbox", { name: "Name for this version" }).fill("Before the rewrite");
+  await page.locator("[data-save-version-name]").click();
+  await expect(page.getByRole("region", { name: "Versions" })).toContainText("Before the rewrite");
+
+  await openStory(maya, story);
+  await saved(page);
+  await select(page, "Tuesday night");
+  await page.keyboard.type("Monday morning");
+  await select(page, "Sunday hours");
+  await page.keyboard.type("weekend hours");
+  await saved(page);
+  await page.goto(`/admin/collections/stories/${story}?view=history`);
+  await expect(page.locator("[data-version-summary]").first()).toBeVisible();
+  const kept = page.locator("[data-slot=item]").filter({ hasText: "Before the rewrite" });
+  await kept.locator("[data-compare-version]").click();
+  const dialog = page.locator("[data-version-compare]");
+  await expect(dialog.locator('[data-compare-row="changed"]')).toHaveCount(2);
+  await expect(dialog.locator("ins")).toHaveText(["Monday", "morning", "weekend"]);
+  await dialog.getByRole("button", { name: /^Restore this ?: The council/ }).click();
+  await expect(dialog.locator('[data-compare-row="changed"]')).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Side by side" }).click();
+  await expect(dialog.locator("del")).toHaveText("Sunday");
+  const text = await draft(maya, info, story);
+  expect(text).toContain(OPENING);
+  expect(text).toContain("The new budget adds weekend hours at the main branch.");
+});
