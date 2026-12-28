@@ -48,6 +48,7 @@ import * as migration_20261208_032314_mcp_event_resources from './20261208_03231
 import * as migration_20261208_034247_historical_activity from './20261208_034247_historical_activity';
 import * as migration_20261227_234644_web_push from './20261227_234644_web_push';
 import * as migration_20261228_033555_story_flow from './20261228_033555_story_flow';
+import * as migration_20261228_041709_collaborative_writing from './20261228_041709_collaborative_writing';
 
 export const migrations = [
   {
@@ -298,6 +299,11 @@ export const migrations = [
   {
     up: migration_20261228_033555_story_flow.up,
     down: migration_20261228_033555_story_flow.down,
-    name: '20261228_033555_story_flow'
+    name: '20261228_033555_story_flow',
+  },
+  {
+    up: migration_20261228_041709_collaborative_writing.up,
+    down: migration_20261228_041709_collaborative_writing.down,
+    name: '20261228_041709_collaborative_writing'
   },
 ];

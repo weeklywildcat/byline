@@ -1,4 +1,4 @@
-import type { CollectionConfig } from "payload";
+import type { CollectionConfig, Where } from "payload";
 import { inIds, storyScope } from "../access/story-context";
 import { nobody } from "../access/user";
 import { attributionFields } from "../activity/attribution";
@@ -10,7 +10,10 @@ export const StoryNotes: CollectionConfig = {
   access: {
     read: async ({ req }) => {
       const scope = await storyScope(req);
-      return scope ? scope.all ? true : inIds("story", [...scope.managed, ...scope.participant]) : false;
+      if (!scope || scope.all) return Boolean(scope);
+      // A comment on the draft quotes it, and a published story's unpublished rewrite is its managers' (collab/access.ts).
+      const participant: Where = { and: [inIds("story", scope.participant), { or: [{ onDraft: { not_equals: true } }, { "story._status": { not_equals: "published" } }] }] };
+      return { or: [inIds("story", scope.managed), participant] };
     },
     create: nobody, update: nobody, delete: nobody
   },
@@ -19,6 +22,11 @@ export const StoryNotes: CollectionConfig = {
     { name: "author", type: "relationship", relationTo: "users" },
     { name: "text", type: "textarea", required: true, maxLength: 4000 },
     { name: "resolved", type: "checkbox", defaultValue: false, index: true },
+    // A comment on words in the draft (docs/collaborative-writing.md#comments): what was quoted, and where it was.
+    { name: "onDraft", type: "checkbox", defaultValue: false },
+    { name: "anchor", type: "json" },
+    { name: "suggestion", type: "number", index: true },
+    { name: "alternative", type: "number", index: true },
     { name: "replies", type: "array", maxRows: 100, fields: [
       { name: "author", type: "relationship", relationTo: "users" },
       { name: "text", type: "textarea", required: true, maxLength: 4000 },

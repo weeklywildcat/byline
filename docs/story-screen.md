@@ -55,6 +55,10 @@ The article: label, headline, deck, byline, section, topics, story type and **St
 
 Write keeps the article centered without a duplicate planning or reporting sidebar, at every width. The brief, checklist, media assignments, notes, sources, transcripts and saved quotes are in Plan. Writers can open a saved quote’s transcript to read or copy it, then return to Write without losing their edits.
 
+### Writing together
+
+When a Story is shared, several people write in it at once, and a panel beside the article holds suggestions, comments and alternative drafts (`?view=write&panel=suggestions|comments|drafts`). The header adds who is here, your mode (Writing, Suggesting, Viewing) and a button for the panel. See [collaborative-writing.md](collaborative-writing.md#the-story-screen). A Story that isn't shared looks and works as it always has.
+
 ### Focus mode
 
 In Write, choose **Focus mode** beside the workspace tabs. Navigation, workflow actions, planning metadata and review notices step out of the way; the same article editor remains mounted. The compact sticky toolbar retains the save status, Preview and **Exit focus mode**. Escape also exits when no editor popup or dialog is open. Focus is temporary for this Story visit, never a lifecycle stage, URL view, separate draft or persisted sidebar preference.
@@ -71,6 +75,8 @@ The star in the story header (and **Star story** / **Unstar story** in the exist
 | History | overflow menu → View history | Back to Plan / Back to Write |
 | Performance | overflow menu → Performance (`?view=performance`) | Back to the workspace you came from |
 | Transcript | Plan's Files | Back to Plan |
+
+History also names versions, compares any two and puts one passage back ([collaborative-writing.md](collaborative-writing.md#versions)).
 
 Performance is a published Story's audience from Google Analytics ([docs/google-analytics.md](google-analytics.md)): readers right now, views and readers over time, how readers found it, referrers, devices and, when Byline measures reading progress, how far they read. Whoever can open the Story can see it; the publication-wide Analytics desk is separate (editors). An unpublished Story says Performance starts after it is published. History holds versions and restore, the Front Page, Distribution and corrections, the Story's notes and its full activity. The article stays mounted underneath all of them.
 

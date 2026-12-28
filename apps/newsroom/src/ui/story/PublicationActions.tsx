@@ -26,6 +26,8 @@ type Props = {
   saving: boolean;
   canSchedule: boolean;
   onChanged: () => void;
+  /** Open suggestions beside the draft: said before scheduling, because they won't go out. */
+  waitingSuggestions?: number;
 };
 
 /**
@@ -33,7 +35,7 @@ type Props = {
  * (`items` inside the menu, `dialogs` beside it, focus returning to `finalFocus`); a Page has no other
  * menu, so `PublicationActions` below gives it a menu of its own.
  */
-export function usePublicationActions({ context, page, scheduledAt, changedPath, saving, canSchedule, onChanged, finalFocus }: Props & { finalFocus: RefObject<HTMLElement | null> }) {
+export function usePublicationActions({ context, page, scheduledAt, changedPath, saving, canSchedule, onChanged, finalFocus, waitingSuggestions = 0 }: Props & { finalFocus: RefObject<HTMLElement | null> }) {
   const { hasPublishedDoc, setData, setHasPublishedDoc, setUnpublishedVersionCount, setMostRecentVersionIsAutosaved, setLastUpdateTime, incrementVersionCount } = useDocumentInfo();
   const { reset } = useForm();
   const [dialog, setDialog] = useState<"schedule" | "unpublish" | "trash" | null>(null);
@@ -146,6 +148,7 @@ export function usePublicationActions({ context, page, scheduledAt, changedPath,
               <FieldLabel htmlFor={pathId} className="font-normal [overflow-wrap:anywhere]">Publish at {changedPath.next}. Preserve {changedPath.old} with a permanent redirect.</FieldLabel>
             </Field> : null}
           </FieldGroup>
+          {waitingSuggestions ? <p className="text-sm text-muted-foreground">{waitingSuggestions === 1 ? "One suggestion is" : `${waitingSuggestions} suggestions are`} still open. Only the accepted draft is published.</p> : null}
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <DialogFooter><DialogClose render={<Button type="button" variant="outline" disabled={busy} />}>Cancel</DialogClose><Button type="submit" disabled={busy || !canSchedule || !time || (Boolean(changedPath) && !confirmPath)}>{busy ? "Saving…" : "Save schedule"}</Button></DialogFooter>
         </form>

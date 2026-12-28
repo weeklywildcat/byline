@@ -33,6 +33,8 @@ const nextConfig = {
   // The design system and the shared article packages ship TypeScript source.
   transpilePackages: ["@byline/newsroom-ui", "@byline/newsroom-screens", "@byline/admin-runtime", "@byline/core", "@byline/article-body", "@byline/content", "@byline/editor", "@byline/story-presentations", "@byline/ui", "@byline/theme-weekly-wildcat", "@byline/theme-contract"],
   poweredByHeader: false,
+  // One Yjs per server process (Next would otherwise load it once per module layer; Yjs's constructor checks need one).
+  serverExternalPackages: ["yjs", "lib0", "y-protocols"],
   // Only the CI image build opts out. The release gate independently requires
   // next typegen + tsc on the complete newsroom project before promotion.
   typescript: {

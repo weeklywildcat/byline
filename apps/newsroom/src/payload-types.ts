@@ -327,6 +327,15 @@ export interface Story {
   };
   versionActor?: number | null;
   versionRestored?: boolean | null;
+  versionContributors?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   versionOrigin?: ('direct' | 'integration' | 'system') | null;
   versionApplication?: {
     clientId?: string | null;
@@ -635,6 +644,7 @@ export interface StoryPlan {
   createdBy?: (number | null) | User;
   preset?: string | null;
   distributionSeededAt?: string | null;
+  collaborative?: boolean | null;
   /**
    * May publish live updates on this story (only live updates; never the article).
    */
@@ -719,6 +729,15 @@ export interface StoryActivity {
     | 'review-override'
     | 'review-routing-failed'
     | 'review-cancelled'
+    | 'suggestions-made'
+    | 'suggestions-accepted'
+    | 'suggestions-rejected'
+    | 'conflict-resolved'
+    | 'version-named'
+    | 'passage-restored'
+    | 'alternative-created'
+    | 'alternative-submitted'
+    | 'alternative-merged'
     | 'comment-added'
     | 'distribution-assigned'
     | 'distribution-ready'
@@ -842,6 +861,18 @@ export interface StoryNote {
   author?: (number | null) | User;
   text: string;
   resolved?: boolean | null;
+  onDraft?: boolean | null;
+  anchor?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  suggestion?: number | null;
+  alternative?: number | null;
   replies?:
     | {
         author?: (number | null) | User;
@@ -933,7 +964,10 @@ export interface Notification {
     | 'taskAssignments'
     | 'liveDesk'
     | 'assignmentBlocked'
-    | 'storyPublished';
+    | 'storyPublished'
+    | 'mentions'
+    | 'suggestions'
+    | 'suggestionDecisions';
   story?: (number | null) | Story;
   actor?: (number | null) | User;
   detail?: string | null;
@@ -2281,6 +2315,7 @@ export interface StoriesSelect<T extends boolean = true> {
   plan?: T;
   versionActor?: T;
   versionRestored?: T;
+  versionContributors?: T;
   versionOrigin?: T;
   versionApplication?:
     | T
@@ -2320,6 +2355,7 @@ export interface StoryPlansSelect<T extends boolean = true> {
   createdBy?: T;
   preset?: T;
   distributionSeededAt?: T;
+  collaborative?: T;
   livePublishers?: T;
   liveCoverage?:
     | T
@@ -2370,6 +2406,10 @@ export interface StoryNotesSelect<T extends boolean = true> {
   author?: T;
   text?: T;
   resolved?: T;
+  onDraft?: T;
+  anchor?: T;
+  suggestion?: T;
+  alternative?: T;
   replies?:
     | T
     | {

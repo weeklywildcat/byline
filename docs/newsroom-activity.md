@@ -60,6 +60,7 @@ The feed groups a burst of the same action on the same subject by the same perso
 | Category | Actions |
 | --- | --- |
 | Writing and editing | Story created, edited (versions), stage changed, editor changed, byline changed, version restored, public URL changed |
+| Writing together | Changes suggested, accepted, turned down; versions named; alternative drafts started, proposed, merged. Never the words |
 | Review and comments | Submitted, resubmitted, claimed, changes requested, step approved, approved, approval made stale, reassigned, overridden, routing failed, withdrawn, comment added |
 | Publishing | Scheduled, rescheduled, cancelled, published, unpublished; corrections added, edited, removed; placed on the front page; live updates and live coverage; distribution assigned, ready, posted, failed, skipped |
 | Reporting | Sources and appointments; recordings, files and transcripts; quotes verified; off-the-record overrides; material made confidential or shared |

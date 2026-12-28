@@ -24,6 +24,8 @@ COPY packages/story-presentations/package.json ./packages/story-presentations/pa
 COPY packages/theme-contract/package.json ./packages/theme-contract/package.json
 COPY packages/theme-weekly-wildcat/package.json ./packages/theme-weekly-wildcat/package.json
 COPY packages/ui/package.json ./packages/ui/package.json
+# Makes Payload's Lexical nodes constructible for collaborative editing (root postinstall).
+COPY scripts/patch-payload-lexical.mjs ./scripts/patch-payload-lexical.mjs
 
 FROM manifests AS build
 RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --no-audit --no-fund
@@ -59,7 +61,8 @@ RUN --mount=type=secret,id=byline_build_database_url,required=true \
 # scoped dependency tree in a separate cacheable layer, without test/browser
 # or public-site tooling, and keep the compiler cache only in the builder.
 FROM manifests AS runtime
-RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --workspace=@byline/newsroom --include-workspace-root=false --prefer-offline --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --workspace=@byline/newsroom --include-workspace-root=false --prefer-offline --no-audit --no-fund \
+    && node scripts/patch-payload-lexical.mjs
 
 ENV BYLINE_NEXT_DIST_DIR=.byline-prebuilt-next
 COPY apps/newsroom/src ./apps/newsroom/src

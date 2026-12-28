@@ -18,6 +18,7 @@
  * | --- | --- |
  * | `?view=plan` / `?view=write` | that workspace |
  * | `?view=plan&section=reporting` | Plan, at a section |
+ * | `?view=write&panel=suggestions` | Write, with a panel open beside the article |
  * | `?view=review` / `?view=history` / `?view=performance` | the focused view |
  * | `?transcript=<id>` | the transcript, focused, over Plan |
  * | (none) | the default workspace for this Story (`defaultWorkspace`) |
@@ -48,6 +49,10 @@ export type PlanSection = (typeof PLAN_SECTIONS)[number];
 export const CAPTURE_INTENTS = ["note", "record", "file", "photo", "link", "transcript"] as const;
 export type CaptureIntent = (typeof CAPTURE_INTENTS)[number];
 
+/** What can be open beside the article when a Story is written together. */
+export const WRITING_PANELS = ["suggestions", "comments", "drafts"] as const;
+export type WritingPanel = (typeof WRITING_PANELS)[number];
+
 export type StoryLocation = {
   /** The workspace the address names, or `null` when it names none (the Story's default applies). */
   workspace: StoryWorkspace | null;
@@ -56,9 +61,10 @@ export type StoryLocation = {
   capture: CaptureIntent | null;
   transcript: number | null;
   appointment: string;
+  panel: WritingPanel | null;
 };
 
-export type StoryPlace = { workspace?: StoryWorkspace | null; mode?: StoryMode | null; section?: PlanSection | null; capture?: CaptureIntent | null; transcript?: number | null; appointment?: string | null };
+export type StoryPlace = { workspace?: StoryWorkspace | null; mode?: StoryMode | null; section?: PlanSection | null; capture?: CaptureIntent | null; transcript?: number | null; appointment?: string | null; panel?: WritingPanel | null };
 
 const pick = <T extends string>(values: readonly T[], value: string | null): T | null => (value !== null && (values as readonly string[]).includes(value) ? (value as T) : null);
 
@@ -86,7 +92,8 @@ export function parseStoryLocation(search: string): StoryLocation {
   if (transcript !== null && !mode) { mode = "transcript"; workspace = "plan"; section ??= "reporting"; }
   // A section only means something in Plan.
   if (section && !workspace && !mode) workspace = "plan";
-  return { workspace, mode, section, capture, transcript, appointment };
+  const panel = workspace === "write" && !mode ? pick(WRITING_PANELS, params.get("panel")) : null;
+  return { workspace, mode, section, capture, transcript, appointment, panel };
 }
 
 /**
@@ -97,7 +104,7 @@ export function parseStoryLocation(search: string): StoryLocation {
  */
 export function storyLocationSearch(search: string, next: StoryPlace): string {
   const params = new URLSearchParams(search);
-  for (const key of ["tab", "view", "section", "capture", "transcript", "appointment"]) params.delete(key);
+  for (const key of ["tab", "view", "section", "capture", "transcript", "appointment", "panel"]) params.delete(key);
   if (next.mode === "review" || next.mode === "history" || next.mode === "performance") params.set("view", next.mode);
   else if (next.mode === "transcript" && next.transcript) params.set("transcript", String(next.transcript));
   else if (next.workspace) params.set("view", next.workspace);
@@ -105,6 +112,7 @@ export function storyLocationSearch(search: string, next: StoryPlace): string {
   if (plan && next.section) params.set("section", next.section);
   if (plan && next.capture) params.set("capture", next.capture);
   if (plan && next.appointment) params.set("appointment", next.appointment);
+  if (!next.mode && next.workspace === "write" && next.panel) params.set("panel", next.panel);
   const text = params.toString();
   return text ? `?${text}` : "";
 }

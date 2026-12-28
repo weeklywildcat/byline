@@ -1,5 +1,7 @@
 "use client";
 
+import { CollabMenu, CollabSaveStatus, useStartWritingTogether, WritingPanelButton } from "../collab/CollabCluster";
+import { useStoryCollab } from "../collab/StoryCollab";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@byline/newsroom-ui/ui/alert-dialog";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@byline/newsroom-ui/ui/alert";
 import { Badge } from "@byline/newsroom-ui/ui/badge";
@@ -21,7 +23,7 @@ import { PlanningProperties } from "@byline/newsroom-screens/workspace/DetailsSe
 import { useOptionalWorkspace } from "@byline/newsroom-screens/workspace/StoryWorkspace";
 import { useDocumentInfo, useForm, useFormBackgroundProcessing, useFormModified, useFormProcessing } from "@payloadcms/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ChartColumn, Check, ChevronDown, ChevronLeft, Ellipsis, History, List, Minimize2, SlidersHorizontal, Smartphone } from "lucide-react";
+import { ArrowRight, ChartColumn, Check, ChevronDown, ChevronLeft, Ellipsis, History, List, Minimize2, SlidersHorizontal, Smartphone, Users } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { editorialReadiness } from "../../domain/story-readiness";
@@ -110,6 +112,9 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   const format = useStoryField<string>("format");
   const videoUrl = useStoryField<string>("video.url");
   const liveCoverage = useLiveCoverage();
+  const collab = useStoryCollab();
+  const shared = collab?.session?.enabled === true;
+  const startWritingTogether = useStartWritingTogether();
   const editorial = editorialReadiness({ headline: headline.value, section: section.value, contributors: contributors.value, format: format.value, videoUrl: videoUrl.value });
   const [readinessOpen, setReadinessOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -119,6 +124,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   const url = useStoryURL(context);
   const newPath = url.proposedPath();
   const [confirmURL, setConfirmURL] = useState(false);
+  const [confirmSuggestions, setConfirmSuggestions] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const presentationResolution = useStoryPresentationResolution();
   const mediaReadiness = useStoryMediaReadiness(Boolean(hasPublishPermission) && !context.readOnly);
@@ -127,7 +133,8 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   const saveState = useRef({ modified, saving: processing || background });
   saveState.current = { modified, saving: processing || background };
 
-  const newerDraft = hasPublishedDoc && (unpublishedVersionCount > 0 || modified);
+  // A shared Story's checkpoints don't pass through this form, so its own "changed since opened" counts too.
+  const newerDraft = hasPublishedDoc && (unpublishedVersionCount > 0 || modified || Boolean(collab?.changed));
   const scheduledAt = planned?.publicationState.scheduledAt ?? null;
   const scheduledLabel = scheduledAt ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: context.timeZone }).format(new Date(scheduledAt)) : null;
   const priorPath = url.config?.path || url.config?.previousPath;
@@ -136,7 +143,10 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   const publication = !hasPublishedDoc ? "Draft" : newerDraft ? "Published · unpublished changes" : "Published";
   const saving = processing || background;
   const saveLabel = saving ? "Saving…" : modified ? "Unsaved changes" : lastUpdateTime ? "Saved" : "";
-  const canPublish = Boolean(hasPublishPermission) && !context.readOnly && uploadStatus !== "uploading" && (!hasPublishedDoc || newerDraft);
+  // An alternative draft is never the article: publishing and review wait until it is closed or merged.
+  const elsewhere = Boolean(collab?.alternative);
+  const waitingSuggestions = shared ? collab?.suggestions?.open ?? 0 : 0;
+  const canPublish = !elsewhere && Boolean(hasPublishPermission) && !context.readOnly && uploadStatus !== "uploading" && (!hasPublishedDoc || newerDraft);
   const readiness = useQuery({
     queryKey: ["story-publication-readiness", id, lastUpdateTime],
     queryFn: () => getJson<ReadinessPayload>(context.api, `/byline/stories/${id}/readiness`),
@@ -167,7 +177,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   const sidelined = phase === "on-hold" || phase === "dropped";
   const preview = useStoryPreview();
   // Schedule, Unpublish and Move to trash are not lifecycle steps. Trash is Payload's recoverable delete, distinct from editorial Drop, and stays reachable in every phase.
-  const publicationActions = usePublicationActions({ context, scheduledAt, changedPath, saving: saving || modified || publishing, canSchedule: (!hasPublishedDoc || newerDraft) && !modified && !saving, onChanged: refresh, finalFocus: menuTrigger });
+  const publicationActions = usePublicationActions({ context, scheduledAt, changedPath, saving: saving || modified || publishing, canSchedule: !elsewhere && (!hasPublishedDoc || newerDraft) && !modified && !saving, onChanged: refresh, finalFocus: menuTrigger, waitingSuggestions });
 
   function refresh() {
     void invalidateStoryData(context.shellQueries, Number(id));
@@ -204,6 +214,8 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
         setReadinessOpen(true);
         return false;
       }
+      // A shared draft publishes what the server has stored: wait until this browser's changes are there.
+      if (collab?.session?.enabled) await collab.whenSaved();
       const result = await submit({ action: `${context.api}/stories/${id}?depth=0`, overrides: { _status: "published" } });
       if (result?.res.ok) {
         setUnpublishedVersionCount(0);
@@ -216,9 +228,9 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
       const after = await mediaRefusal();
       if (after) toast.error(`The story was not published: ${after}.`);
       return false;
-    } catch {
+    } catch (error) {
       const after = await mediaRefusal();
-      toast.error(after ? `The story was not published: ${after}.` : "The story could not be published. Check the highlighted fields.");
+      toast.error(after ? `The story was not published: ${after}.` : collab?.session?.enabled && error instanceof Error && !("res" in error) ? error.message : "The story could not be published. Check the highlighted fields.");
       return false;
     } finally {
       setPublishing(false);
@@ -228,12 +240,20 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   if (liveCoverage) liveCoverage.publishRef.current = publish;
   const publishFromHeader = () => liveCoverage?.desk?.mode === "live" && !hasPublishedDoc ? liveCoverage.publishForLater() : publish();
   const startPublish = () => {
+    if (waitingSuggestions) setConfirmSuggestions(true);
+    else continuePublish();
+  };
+  const continuePublish = () => {
     if (changedPath) setConfirmURL(true);
     else void publishFromHeader();
   };
 
   /** Submit or resubmit: wait for Payload's autosave so the sealed version is what the writer sees. */
   async function submitForReview() {
+    if (collab?.session?.enabled) {
+      const stored = await collab.whenSaved().then(() => true, (error: Error) => { toast.error(error.message); return false; });
+      if (!stored) return;
+    }
     const settled = await waitForSavedDocument(() => saveState.current);
     if (!settled) {
       toast.error("Still saving. Try again in a moment.");
@@ -326,7 +346,8 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   </>;
   const phaseContent = <><PhaseBadge phase={phase} />{stageNotes}</>;
 
-  const saveStatus = <span className="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:order-last max-sm:w-full max-sm:justify-end" role="status" aria-live="polite">
+  // A shared Story's save state comes from the collaboration server (Payload doesn't autosave it).
+  const saveStatus = shared || collab?.failed ? <CollabSaveStatus /> : <span className="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:order-last max-sm:w-full max-sm:justify-end" role="status" aria-live="polite">
     {saving ? <Spinner className="size-3" /> : saveLabel === "Saved" ? <Check className="size-3" aria-hidden="true" /> : null}
     {saveLabel}
   </span>;
@@ -356,7 +377,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
                 <DropdownMenuLabel>Stage</DropdownMenuLabel>
                 <DropdownMenuRadioGroup value={storedPhase} onValueChange={(next) => setStage(next as EffectivePhase)}>
                   {LIFECYCLE_PHASES.filter((value) => value !== "ready" || isEditor || storedPhase === "ready").map((value) => (
-                    <DropdownMenuRadioItem key={value} value={value} closeOnClick disabled={value === "review" && storedPhase !== "review" && !reviewState?.viewer.canSubmit}>{value === "review" ? "Needs review" : PHASE_LABELS[value]}</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem key={value} value={value} closeOnClick disabled={value === "review" && storedPhase !== "review" && (elsewhere || !reviewState?.viewer.canSubmit)}>{value === "review" ? "Needs review" : PHASE_LABELS[value]}</DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
               </DropdownMenuGroup>
@@ -372,7 +393,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
             <ContextMenuContent className="w-56" side="bottom" align="start">
               <ContextMenuGroup>
                 <ContextMenuLabel>{PHASE_LABELS[phase]}</ContextMenuLabel>
-                {primary ? <ContextMenuItem disabled={busy} onClick={primary.run} data-stage-menu-primary=""><ArrowRight aria-hidden="true" />{primary.label}</ContextMenuItem> : null}
+                {primary ? <ContextMenuItem disabled={busy || elsewhere} onClick={primary.run} data-stage-menu-primary=""><ArrowRight aria-hidden="true" />{primary.label}</ContextMenuItem> : null}
               </ContextMenuGroup>
               {sidelineActions.length ? <>
                 {primary ? <ContextMenuSeparator /> : null}
@@ -413,6 +434,8 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
 
         <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full">
           {saveStatus}
+          <CollabMenu />
+          <WritingPanelButton />
           {id != null ? <StoryStarButton id={Number(id)} /> : null}
           {/* Preview is a frequent writing action: a direct button, never an overflow item (StoryPreviewControl). */}
           <StoryPreviewButton preview={preview} />
@@ -424,6 +447,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
               <DropdownMenuGroup>
                 <DropdownMenuItem onClick={() => setDetailsOpen(true)}><SlidersHorizontal aria-hidden="true" />Story details{publicationProblems && canEditPublication ? <Badge variant="destructive" className="ml-auto">{publicationProblems}</Badge> : null}</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onOpen("history")}><History aria-hidden="true" />View history</DropdownMenuItem>
+                {startWritingTogether ? <DropdownMenuItem onClick={() => void startWritingTogether()} data-collab-start=""><Users aria-hidden="true" />Write together</DropdownMenuItem> : null}
                 {id != null ? <DropdownMenuItem onClick={() => onOpen("performance")}><ChartColumn aria-hidden="true" />Performance</DropdownMenuItem> : null}
                 {liveCoverage && id != null ? <DropdownMenuItem render={<ShellLink href={liveCoverage.fieldHref} />}><Smartphone aria-hidden="true" />Open in Field Mode</DropdownMenuItem> : null}
               </DropdownMenuGroup>
@@ -444,7 +468,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
             </DropdownMenuContent>
           </DropdownMenu>
           {primary ? (
-            <Button type="button" size="sm" className="max-sm:flex-1" onClick={primary.run} disabled={busy} data-primary-action="">
+            <Button type="button" size="sm" className="max-sm:flex-1" onClick={primary.run} disabled={busy || elsewhere} data-primary-action="">
               {busy ? <Spinner data-icon="inline-start" /> : null}
               {primary.label}
               {busy ? null : <ArrowRight data-icon="inline-end" aria-hidden="true" />}
@@ -543,6 +567,19 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
         </DialogContent>
       </Dialog>
 
+      <AlertDialog open={confirmSuggestions} onOpenChange={setConfirmSuggestions}>
+        <AlertDialogContent finalFocus={publishTrigger}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Publish with {waitingSuggestions} open {waitingSuggestions === 1 ? "suggestion" : "suggestions"}?</AlertDialogTitle>
+            <AlertDialogDescription>Only the accepted draft is published. Open suggestions stay private and can still be accepted later.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+            <Button type="button" variant="outline" onClick={() => { setConfirmSuggestions(false); collab?.setPanel("suggestions"); }}>Look at them first</Button>
+            <Button type="button" onClick={() => { setConfirmSuggestions(false); continuePublish(); }} data-publish-anyway="">Publish the accepted draft</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={confirmURL} onOpenChange={setConfirmURL}>
         <AlertDialogContent finalFocus={publishTrigger} className="max-h-full overflow-auto">
           <AlertDialogHeader>

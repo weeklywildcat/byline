@@ -12,11 +12,14 @@ import { BylineEditorHostProvider } from "@byline/editor/client";
 import { RenderFields } from "@payloadcms/ui";
 import { Plus } from "lucide-react";
 import type { ClientField, SanitizedFieldPermissions } from "payload";
-import { useState, type KeyboardEvent } from "react";
+import { useMemo, useState, type KeyboardEvent } from "react";
 import { STORY_FORMAT_OPTIONS } from "../../domain/vocabulary";
 
 import { LiveCoverageSection } from "../live/LiveCoverageSection";
 import { StoryModeControl } from "../live/LiveModeControl";
+import { SharedStoryFields } from "../collab/SharedFields";
+import { useStoryCollab } from "../collab/StoryCollab";
+import { WritingSurface } from "../collab/WritingSurface";
 import { ArticleCanvas } from "./ArticleCanvas";
 import { useNewsroomEditorHost } from "./editor-host";
 import { childField, relationIdsOf, useStoryField } from "./form";
@@ -91,7 +94,9 @@ const noSubmit = (event: KeyboardEvent<HTMLInputElement>) => {
  * copy.
  */
 export function WriteTab({ context, paths }: { context: StoryScreenContext; paths: ChildPaths }) {
-  const readOnly = context.readOnly;
+  const collab = useStoryCollab();
+  // The body keeps the account's own setting: the collaboration plugin decides when a shared body can be typed in.
+  const readOnly = context.readOnly || (collab?.readOnly ?? false);
   const kicker = useStoryField<string>("kicker");
   const headline = useStoryField<string>("headline");
   const deck = useStoryField<string>("deck");
@@ -110,11 +115,15 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
   const videoProblem = format.value === "video" && url.trim() !== "" && !parseYouTubeVideoId(url) ? "That is not a YouTube video link." : null;
   const showKicker = kickerOpen || Boolean(kicker.value?.trim());
   const showReportingNote = reportingNoteOpen || Boolean(reportingNote.value?.trim());
-  const host = useNewsroomEditorHost();
+  const newsroomHost = useNewsroomEditorHost();
+  // Writing together: the editor binds to the shared document this Story's collaboration session provides.
+  const collaboration = collab?.editor ?? null;
+  const host = useMemo(() => ({ ...newsroomHost, collaboration }), [collaboration, newsroomHost]);
 
   return (
     <BylineEditorHostProvider host={host}>
-      <div className="flex flex-col gap-8">
+      <SharedStoryFields />
+      <WritingSurface context={context}>
         <article className="flex w-full flex-col gap-6" aria-label="Article">
           <div className="mx-auto flex w-full max-w-[760px] flex-col gap-3 px-4 md:px-0">
             {showKicker ? (
@@ -225,7 +234,7 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
           {legacy ? null : (
             <section aria-label="Story body" className="byline-story-body">
               <ArticleCanvas>
-                <PayloadField paths={paths} name="body" readOnly={readOnly} />
+                <PayloadField paths={paths} name="body" readOnly={context.readOnly} />
               </ArticleCanvas>
             </section>
           )}
@@ -255,7 +264,7 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
             </Button>
           )}
         </div>
-      </div>
+      </WritingSurface>
     </BylineEditorHostProvider>
   );
 }

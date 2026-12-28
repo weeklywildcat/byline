@@ -64,6 +64,7 @@ Use the same image for:
 - the Next/Payload web process;
 - media jobs;
 - publication snapshot jobs;
+- the collaboration process (`npm run collab`), only when `BYLINE_COLLABORATION` is `pilot` or `on` ([rollout](collaborative-writing.md#rollout));
 - scheduled publishing jobs;
 - maintenance jobs; and
 - one-shot migrations.
