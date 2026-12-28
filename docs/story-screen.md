@@ -2,7 +2,7 @@
 
 A Story has two workspaces, **Plan** and **Write**, as tabs under the Story header. Plan is where a story is prepared, reported and coordinated; Write is the article. They are places to work, not lifecycle stages: moving between them never submits, publishes or changes the Story's stage. Review, History, Performance and a Transcript are focused views with a way back, never tabs.
 
-Code: `apps/newsroom/src/ui/story/` (`StoryScreen`, `StoryHeader`, `PlanWorkspace`, `WriteTab`, `story-view.ts`), `apps/newsroom/src/ui/reporting/` (the Reporting notebook, `SavedQuotes`) and `packages/newsroom-screens/src/story-context/` (`StoryPlan` and its shared section components).
+Code: `apps/newsroom/src/ui/story/` (`StoryScreen`, `StoryHeader`, `PlanWorkspace`, `WriteTab`, `story-view.ts`), `apps/newsroom/src/ui/reporting/` (Files, Sources, `SavedQuotes`) and `packages/newsroom-screens/src/story-context/` (`StoryPlan` and its shared section components).
 
 ## Header {#header}
 
@@ -38,16 +38,16 @@ The default, decided once per visit and never from the lifecycle: a Story with n
 
 ### Older links
 
-Every older address still lands where it meant: `?view=reporting`, `?tab=reporting`, `?appointment=<id>` and `?capture=<intent>` open Plan at Reporting (an appointment opens its dialog, a capture starts it); `?tab=plan` opens Plan; `?tab=production` opens Plan at To do, where media assignments now live; `?tab=write`, `?tab=live` and `?tab=publish` open Write; `?tab=history` opens History; `?tab=reporting&transcript=<id>` opens the transcript. Moving anywhere writes the canonical address.
+Every older address still lands where it meant: `?view=reporting`, `?tab=reporting`, `?appointment=<id>` and `?capture=<intent>` open Plan at Files (an appointment opens its dialog, a capture starts it); `?tab=plan` opens Plan; `?tab=production` opens Plan at To-do, where media assignments now live; `?tab=write`, `?tab=live` and `?tab=publish` open Write; `?tab=history` opens History; `?tab=reporting&transcript=<id>` opens the transcript. Moving anywhere writes the canonical address.
 
 ## Plan {#plan}
 
-Four sections in reading order, each in its own card (the UI kit's shadcn `Card`). **Jump to** links at the top move between them (and focus the section heading). They stay pinned under the app header while Plan scrolls, and mark the section in view, so a long Plan (on a phone especially) never needs a scroll back to the top. Every add is a labelled button (Add task, Add media assignment), never an icon alone.
+Four parts, each in its own card (the UI kit's shadcn `Card`). On a wide screen Comments sit in a column beside the rest and stay in view while Plan scrolls. On a narrow one everything stacks, Comments straight after the Brief, and jump links pinned under the app header move between the parts and mark the one in view. A link that names a section lands on it and stays there while the page finishes loading.
 
-- **Story brief.** The **Angle and assignment** (the plan's brief: the central question, what to find out, who to talk to, open questions), edited in place and saved as a planning record. Beside it: reporters and section (editable through the same autosaving Story form as Write), anyone else working on the Story (whoever has its media, tasks or interviews), the editor, deadline and publication target (editors change them here), and a schedule if there is one. Read-only users see the existing values. Under it, what the Story is expected to deliver (its type and its media assignments: "Article · 2 photos · 1 graphic") and its background links.
-- **Reporting.** The Story's reporting notebook ([reporting](reporting.md)): search, capture (note, recording, file, photo, link, transcript import), Up next, the chronological material feed, sources with ground rules, appointments, and the Story's saved quotes with whether each is verified. **Open in Field Mode** is here, labelled. A transcript opens as its own focused view with **Back to Plan**; the transcript editor is never squeezed into a column.
-- **To do.** Tasks (the checklist, one click to check off), interviews and appointments still to happen, how many sources haven't been interviewed, and photos, video and graphics (media assignments, with who, when and status). Each row is the existing record and opens its existing dialog; nothing is copied into a second list.
-- **Activity.** **Questions and notes** (the Story's private discussion; a note stays open until someone resolves it) and the latest **Recent changes**, with **Full history** for the audit trail.
+- **Brief.** What the story is, in words (the plan's brief), edited in place and saved as a planning record. Under it, one strip of facts: reporters and section (editable through the same autosaving Story form as Write), editor, deadline and publication target (editors change them here), anyone else working on the Story, and a schedule if there is one. Read-only users see the existing values.
+- **Comments** (`section=activity`). The team's questions and discussion about the whole Story: a box to write in, threads with their replies, **Resolve** when one is settled (resolved ones are a click away). Notes anchored to article text are separate, in Write. **View history** opens the audit trail.
+- **To-do.** One list of everything the Story still needs, with one box to add to it. A task, a photo to take and an interview to hold are the same kind of row: check it off, or click it to edit or remove it. **Needs media** on a new to-do puts it on the Media desk too. Where each one is stored (tasks, media assignments, appointments) is Byline's business, read together by `todo-model.ts`; nothing is copied.
+- **Files** (`section=reporting`). One folder for the Story ([reporting](reporting.md#screens)): drop anything in, see it as tiles or a list, search and filter it. **Sources** opens the people the Story is about, their ground rules and appointments. Saved quotes and whether each is verified are below. A transcript opens as its own focused view with **Back to Plan**.
 
 ## Write {#write}
 
@@ -70,7 +70,7 @@ The star in the story header (and **Star story** / **Unstar story** in the exist
 | Review | the header's Review action or status link, a notification | Back to story (a decision also returns) |
 | History | overflow menu → View history | Back to Plan / Back to Write |
 | Performance | overflow menu → Performance (`?view=performance`) | Back to the workspace you came from |
-| Transcript | Plan's Reporting | Back to Plan |
+| Transcript | Plan's Files | Back to Plan |
 
 Performance is a published Story's audience from Google Analytics ([docs/google-analytics.md](google-analytics.md)): readers right now, views and readers over time, how readers found it, referrers, devices and, when Byline measures reading progress, how far they read. Whoever can open the Story can see it; the publication-wide Analytics desk is separate (editors). An unpublished Story says Performance starts after it is published. History holds versions and restore, the Front Page, Distribution and corrections, the Story's notes and its full activity. The article stays mounted underneath all of them.
 
@@ -84,10 +84,10 @@ The Story used to be one page with a Story Context rail and Reporting as a focus
 
 | Before | Now |
 | --- | --- |
-| Reporting button and `?view=reporting` | Plan → Reporting |
-| Story Context (rail or Sheet): Angle, reporting, media, checklist | Plan → Story brief / Reporting / To do |
-| The article's Quotes Sheet | Plan → Reporting → Saved quotes |
-| Production (media assignments) | Plan → To do |
+| Reporting button and `?view=reporting` | Plan → Files |
+| Story Context (rail or Sheet): Angle, reporting, media, checklist | Plan → Brief / Files / To-do |
+| The article's Quotes Sheet | Plan → Files → Saved quotes |
+| Production (media assignments) | Plan → To-do |
 | Lead image, captions, alt text | Write |
 | Presentation, URL, publication checks | Story details → Appearance / Publishing |
 | Review | the header's Review action and status link |

@@ -562,7 +562,7 @@ for (const touch of [false, true]) {
       await expect(editor).toContainText("Principal Smith");
       const note = editor.getByRole("textbox", { name: "Ground rules note" });
       await note.fill("Agreed before the interview");
-      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.getByRole("button", { name: "Save ground rules" }).click();
       await expect(editor).toBeHidden();
       await rules.click();
       await expect(note).toHaveValue("Agreed before the interview");

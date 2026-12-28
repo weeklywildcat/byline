@@ -23,7 +23,7 @@ import { useSettleAutosave, useStoryField } from "./form";
 import { HistoryTab } from "./HistoryTab";
 import { PerformanceView } from "./PerformanceView";
 import { PlanWorkspace } from "./PlanWorkspace";
-import { StoryNotes } from "./StoryNotes";
+import { StoryComments } from "./StoryComments";
 import { FocusedHeader, StoryHeader } from "./StoryHeader";
 import { defaultWorkspace, hasArticleText, parseStoryLocation, storyLocationSearch, type StoryLocation, type StoryPlace, type StoryWorkspace } from "./story-view";
 import { useWorkspaceMemory } from "./story-workspace-memory";
@@ -237,8 +237,6 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
     go({ workspace: next });
   };
   const backToWorkspace = () => go({ workspace, section: mode === "transcript" ? "reporting" : null });
-  const featured = workspaceData?.data.story.featuredImage ?? null;
-  const leadImage = featured ? { url: featured.url ?? null, alt: featured.alt ?? null } : null;
 
   return (
     <div ref={frameRef} className="@container/story flex w-full flex-col gap-4 py-6" data-story-view={mode ?? workspace} data-writing-focus={focused ? "true" : undefined}>
@@ -272,7 +270,7 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
           </div>
 
           <TabsContent value="plan" className="min-w-0" data-story-panel="plan">
-            <PlanWorkspace context={context} location={location} go={go} leadImage={leadImage} />
+            <PlanWorkspace context={context} location={location} go={go} />
           </TabsContent>
 
           {/* Write: always mounted (keepMounted), only hidden while Plan shows. */}
@@ -295,7 +293,10 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
           <HistoryTab context={context} />
           <WorkspaceGate>
             <div className="grid gap-6 lg:grid-cols-2">
-              <StoryNotes context={context} />
+              <section aria-labelledby="story-comments" className="flex flex-col gap-3 rounded-lg border p-3">
+                <h2 id="story-comments" className="text-sm font-medium">Comments</h2>
+                <StoryComments context={context} />
+              </section>
               <ActivitySection />
             </div>
           </WorkspaceGate>

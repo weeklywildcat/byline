@@ -1,42 +1,42 @@
 "use client";
 
 import { Button } from "@byline/newsroom-ui/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@byline/newsroom-ui/ui/card";
-import { StoryBrief, StoryRecentActivity, StoryToDo, useOpenWorkCount } from "@byline/newsroom-screens/story-context/StoryPlan";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@byline/newsroom-ui/ui/card";
+import { StoryBrief, useOpenWorkCount } from "@byline/newsroom-screens/story-context/StoryPlan";
+import { StoryTodo } from "@byline/newsroom-screens/story-context/StoryTodo";
 import { useOptionalWorkspace, WorkspaceGate, WorkspaceStaleNotice } from "@byline/newsroom-screens/workspace/StoryWorkspace";
-import { Smartphone } from "lucide-react";
 import { cn } from "@byline/newsroom-ui/lib/utils";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLiveCoverage } from "../live/LiveCoverageProvider";
 import { SavedQuotes } from "../reporting/SavedQuotes";
 import { ReportingTab } from "../reporting/ReportingTab";
-import { ShellLink } from "../shell/navigation";
 import { StoryBylineField, StorySectionField } from "./StoryAssignmentFields";
-import { StoryNotes } from "./StoryNotes";
+import { StoryComments, useOpenCommentCount } from "./StoryComments";
 import type { StoryScreenContext } from "./StoryScreen";
 import { PLAN_SECTIONS, type PlanSection, type StoryLocation, type StoryPlace } from "./story-view";
 
-const SECTION_TITLES: Record<PlanSection, string> = { brief: "Story brief", reporting: "Reporting", todo: "To do", activity: "Activity" };
+const SECTION_TITLES: Record<PlanSection, string> = { brief: "Brief", activity: "Comments", todo: "To-do", reporting: "Files" };
+/** What a reader does to move on from where a link put them. */
+const TAKING_OVER = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 export const planSectionId = (section: PlanSection) => `plan-${section}`;
 
 /**
  * Plan (docs/story-screen.md#plan): the working space for preparing,
- * researching and coordinating the Story. Four sections in reading order,
- * each its own Card (the newsroom UI kit's shadcn Card), so a reporter can
- * see at a glance where the brief ends and the reporting begins:
+ * researching and coordinating the Story. Four parts, each its own Card:
  *
- * - **Story brief**: the angle and assignment, who, by when, what is expected;
- * - **Reporting**: the Story's reporting notebook (the same one Field Mode feeds);
- * - **To do**: tasks, interviews still to happen, media assignments;
- * - **Activity**: questions and notes, recent changes, a way to History.
+ * - **Brief**: what the story is, who has it and by when;
+ * - **Comments**: the team's questions, beside everything else on a wide
+ *   screen and right after the brief on a narrow one, never at the end;
+ * - **To-do**: one list of everything still needed;
+ * - **Files**: one folder to drop anything into.
  *
- * Jump links at the top move between them; there is no second tab bar.
+ * Narrow screens get sticky jump links; a wide one shows it all at once.
  * Plan never changes the article or the Story's stage.
  */
-export function PlanWorkspace({ context, location, go, leadImage }: { context: StoryScreenContext; location: StoryLocation; go: (place: StoryPlace) => void; leadImage: { url: string | null; alt: string | null } | null }) {
+export function PlanWorkspace({ context, location, go }: { context: StoryScreenContext; location: StoryLocation; go: (place: StoryPlace) => void }) {
   const live = useLiveCoverage();
-  const frame = useRef<HTMLDivElement | null>(null);
   const active = useSectionInView();
+  const comments = useOpenCommentCount(context);
   const jump = (section: PlanSection) => {
     const target = document.getElementById(planSectionId(section));
     if (!target) return;
@@ -45,105 +45,105 @@ export function PlanWorkspace({ context, location, go, leadImage }: { context: S
     // The heading takes focus so a keyboard or screen reader user continues from the section.
     target.querySelector<HTMLElement>("[data-plan-heading]")?.focus({ preventScroll: true });
   };
-  // A link that names a section (old Reporting links, `?section=`) lands on it once.
+  // A link that names a section (a comment notification, `?section=`) lands on
+  // it once, and stays there while the sections above it finish loading, until
+  // the reader does anything themselves.
   const landed = useRef(false);
+  const frame = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (landed.current || !location.section || location.section === "brief") return;
-    landed.current = true;
-    const section = location.section;
-    // After the workspace has painted, so the section is at its final position.
-    const timer = window.setTimeout(() => jump(section), 120);
-    return () => window.clearTimeout(timer);
+    const target = location.section && location.section !== "brief" ? document.getElementById(planSectionId(location.section)) : null;
+    if (landed.current || !target || !frame.current) return;
+    const land = () => { landed.current = true; target.scrollIntoView({ behavior: "auto", block: "start" }); };
+    const watch = new ResizeObserver(land);
+    watch.observe(frame.current);
+    const stop = () => { watch.disconnect(); window.clearTimeout(timer); for (const type of TAKING_OVER) window.removeEventListener(type, stop, true); };
+    const timer = window.setTimeout(stop, 5_000);
+    for (const type of TAKING_OVER) window.addEventListener(type, stop, { capture: true, passive: true });
+    target.querySelector<HTMLElement>("[data-plan-heading]")?.focus({ preventScroll: true });
+    return stop;
   }, [location.section]);
 
   return (
-    <div ref={frame} className="@container/plan mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 sm:gap-6 md:px-8" data-plan-workspace="">
-      {/*
-        Sticky under the app header, so a reporter can move between sections
-        from anywhere in a long Plan (on a phone especially). The section in
-        view is marked as the current one.
-      */}
-      <nav aria-label="Plan sections" className="sticky top-12 z-10 -mx-4 -mt-2 overflow-x-auto overscroll-x-contain border-b border-border/70 bg-background/95 px-4 py-1.5 backdrop-blur-sm [scrollbar-width:none] supports-[backdrop-filter]:bg-background/80 md:-mx-8 md:px-8 [&::-webkit-scrollbar]:hidden" data-plan-jump="">
+    <div ref={frame} className="@container/plan mx-auto w-full max-w-6xl px-4 md:px-8" data-plan-workspace="">
+      <nav aria-label="Plan sections" className="sticky top-12 z-10 -mx-4 -mt-2 mb-4 overflow-x-auto overscroll-x-contain border-b border-border/70 bg-background/95 px-4 py-1.5 backdrop-blur-sm [scrollbar-width:none] supports-[backdrop-filter]:bg-background/80 md:-mx-8 md:px-8 @min-[780px]/plan:hidden [&::-webkit-scrollbar]:hidden" data-plan-jump="">
         <div className="flex w-max min-w-full items-center gap-1 text-sm">
-          <span className="mr-1 shrink-0 text-xs text-muted-foreground max-sm:sr-only">Jump to</span>
           {PLAN_SECTIONS.map((section) => {
             const current = section === active;
             return (
               <Button key={section} type="button" variant={current ? "secondary" : "ghost"} size="sm" className={cn("h-9 shrink-0 px-2.5", current ? "text-foreground" : "text-muted-foreground")} aria-current={current ? "true" : undefined} onClick={() => jump(section)} data-plan-jump-target={section}>
-                {SECTION_TITLES[section]}{section === "todo" ? <WorkspaceCount /> : null}
+                {SECTION_TITLES[section]}{section === "todo" ? <TodoCount /> : section === "activity" ? <Count value={comments} /> : null}
               </Button>
             );
           })}
         </div>
       </nav>
 
-      <PlanSectionFrame section="brief">
-        <WorkspaceGate>
-          <WorkspaceStaleNotice />
-          <StoryBrief
-            writersControl={context.readOnly ? undefined : <StoryBylineField context={context} label="Reporters" />}
-            sectionControl={context.readOnly ? undefined : <StorySectionField context={context} />}
-          />
-        </WorkspaceGate>
-      </PlanSectionFrame>
-
-      <PlanSectionFrame
-        section="reporting"
-        description="Notes, recordings, transcripts, photos, documents and links for this story, newest first. Field Mode captures land here too."
-        actions={live ? <Button type="button" size="sm" variant="outline" nativeButton={false} render={<ShellLink href={live.fieldHref} role="link" />}><Smartphone data-icon="inline-start" aria-hidden="true" />Open in Field Mode</Button> : null}
-      >
-        <ReportingTab
-          context={context}
-          capture={location.capture}
-          appointmentId={location.appointment}
-          transcriptId={null}
-          onTranscript={(transcript) => { if (transcript) go({ mode: "transcript", transcript, workspace: "plan", section: "reporting" }); }}
-        />
-        <SavedQuotes context={context} />
-      </PlanSectionFrame>
-
-      <PlanSectionFrame section="todo" description="Tasks, interviews still to happen and the media this story needs.">
-        <WorkspaceGate>
-          <StoryToDo leadImage={leadImage} onOpenReporting={() => jump("reporting")} />
-        </WorkspaceGate>
-      </PlanSectionFrame>
-
-      <PlanSectionFrame section="activity">
-        <div className="grid gap-8 @min-[600px]/plan-card:grid-cols-2 @min-[600px]/plan-card:gap-8">
-          <StoryNotes context={context} plain />
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-6 @min-[780px]/plan:grid-cols-[minmax(0,1fr)_18rem] @min-[900px]/plan:grid-cols-[minmax(0,1fr)_20rem] @min-[780px]/plan:grid-rows-[auto_auto_1fr]">
+        <PlanSectionFrame section="brief">
           <WorkspaceGate>
-            <StoryRecentActivity onOpenHistory={() => go({ mode: "history" })} />
+            <WorkspaceStaleNotice />
+            <StoryBrief
+              writersControl={context.readOnly ? undefined : <StoryBylineField context={context} label="Reporters" />}
+              sectionControl={context.readOnly ? undefined : <StorySectionField context={context} />}
+            />
           </WorkspaceGate>
-        </div>
-      </PlanSectionFrame>
+        </PlanSectionFrame>
+
+        <PlanSectionFrame
+          section="activity"
+          count={<Count value={comments} />}
+          actions={<Button type="button" size="sm" variant="ghost" className="-mr-2 text-muted-foreground" onClick={() => go({ mode: "history" })}>View history</Button>}
+          className="@min-[780px]/plan:sticky @min-[780px]/plan:top-16 @min-[780px]/plan:col-start-2 @min-[780px]/plan:row-span-3 @min-[780px]/plan:row-start-1 @min-[780px]/plan:max-h-[calc(100dvh-5.5rem)] @min-[780px]/plan:overflow-y-auto @min-[780px]/plan:overscroll-contain @min-[780px]/plan:[--card-spacing:--spacing(4)]"
+        >
+          <StoryComments context={context} />
+        </PlanSectionFrame>
+
+        <PlanSectionFrame section="todo" count={<TodoCount />}>
+          <WorkspaceGate><StoryTodo /></WorkspaceGate>
+        </PlanSectionFrame>
+
+        <PlanSectionFrame section="reporting">
+          <ReportingTab
+            context={context}
+            capture={location.capture}
+            appointmentId={location.appointment}
+            fieldHref={live?.fieldHref}
+            transcriptId={null}
+            onTranscript={(transcript) => { if (transcript) go({ mode: "transcript", transcript, workspace: "plan", section: "reporting" }); }}
+          />
+          <SavedQuotes context={context} />
+        </PlanSectionFrame>
+      </div>
     </div>
   );
 }
 
-function PlanSectionFrame({ section, description, actions, children }: { section: PlanSection; description?: string; actions?: ReactNode; children: ReactNode }) {
+function PlanSectionFrame({ section, count, actions, className, children }: { section: PlanSection; count?: ReactNode; actions?: ReactNode; className?: string; children: ReactNode }) {
   const id = planSectionId(section);
   return (
-    <Card id={id} role="region" aria-labelledby={`${id}-title`} className="scroll-mt-28 gap-4 overflow-visible [--card-spacing:--spacing(3)] sm:gap-5 sm:[--card-spacing:--spacing(4)] md:[--card-spacing:--spacing(6)]" data-plan-section={section}>
-      <CardHeader>
-        <CardTitle>
-          <h2 id={`${id}-title`} tabIndex={-1} className="text-lg font-semibold tracking-tight outline-none" data-plan-heading="">{SECTION_TITLES[section]}</h2>
+    <Card id={id} role="region" aria-labelledby={`${id}-title`} className={cn("min-w-0 scroll-mt-28 gap-4 overflow-visible [--card-spacing:--spacing(4)] md:[--card-spacing:--spacing(5)] @min-[780px]/plan:scroll-mt-16", className)} data-plan-section={section}>
+      <CardHeader className="items-center">
+        <CardTitle className="flex items-center gap-1">
+          <h2 id={`${id}-title`} tabIndex={-1} className="text-base font-semibold tracking-tight outline-none" data-plan-heading="">{SECTION_TITLES[section]}</h2>{count}
         </CardTitle>
-        {description ? <CardDescription className="max-w-prose @max-lg/plan:col-span-2">{description}</CardDescription> : null}
-        {actions ? <CardAction className="flex flex-wrap items-center gap-2 @max-lg/plan:[grid-row:1]">{actions}</CardAction> : null}
+        {actions ? <CardAction className="row-span-1 self-center">{actions}</CardAction> : null}
       </CardHeader>
-      <CardContent className="@container/plan-card flex min-w-0 flex-col gap-4">{children}</CardContent>
+      <CardContent className="@container/plan-card flex min-w-0 flex-col gap-5">{children}</CardContent>
     </Card>
   );
 }
 
-/** "To do 3": the open count beside its jump link, once the workspace has loaded. */
-function WorkspaceCount() {
-  return useOptionalWorkspace() ? <OpenCount /> : null;
+/** "To-do 3": the open count, once the workspace has loaded. */
+function TodoCount() {
+  return useOptionalWorkspace() ? <OpenTodoCount /> : null;
 }
 
-function OpenCount() {
-  const count = useOpenWorkCount();
-  return count ? <span className="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums text-foreground">{count}<span className="sr-only"> open</span></span> : null;
+function OpenTodoCount() {
+  return <Count value={useOpenWorkCount()} />;
+}
+
+function Count({ value }: { value: number }) {
+  return value ? <span className="ml-1 rounded-full bg-muted px-1.5 text-xs font-normal tabular-nums text-foreground">{value}<span className="sr-only"> open</span></span> : null;
 }
 
 /**
