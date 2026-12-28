@@ -49,7 +49,7 @@ Accepting places the change on the draft **as it is now**, in one transaction wi
 
 ## Comments
 
-Select words and choose **Comment**. The comment keeps those words and follows them as the text around them changes; when they are gone it says so instead of pointing somewhere else. Threads have replies, mentions (through the usual [notifications](notifications.md), only for people who can open the Story) and Resolve. They are Story notes, so they stay private after publication.
+Select words and choose **Comment**. The comment keeps those words and follows them as the text around them changes; when they are gone it says so instead of pointing somewhere else. Threads have replies, mentions (through the usual [notifications](notifications.md), only for people who can open the Story) and Resolve. They are Story notes, so they stay private after publication, and [Plan’s Comments](story-screen.md#plan) lists them with the words they are about.
 
 ## Versions
 

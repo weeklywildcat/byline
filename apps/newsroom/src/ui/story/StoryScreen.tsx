@@ -298,7 +298,7 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
             <div className="grid gap-6 lg:grid-cols-2">
               <section aria-labelledby="story-comments" className="flex flex-col gap-3 rounded-lg border p-3">
                 <h2 id="story-comments" className="text-sm font-medium">Comments</h2>
-                <StoryComments context={context} />
+                <StoryComments context={context} onWrite={() => go({ workspace: "write", panel: "comments" })} />
               </section>
               <ActivitySection />
             </div>

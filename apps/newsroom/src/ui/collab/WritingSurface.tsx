@@ -84,6 +84,25 @@ function Panel({ context, beside }: { context: StoryScreenContext; beside: boole
     if (selection) setTarget({ kind: "words", selection });
   }, [canvas, collab.commentRequest]);
 
+  // "Show in Write" on a comment in Plan: its card, then its words once they are on screen.
+  const { shownComment } = collab;
+  const sought = useRef<number | null>(null);
+  useEffect(() => {
+    if (!shownComment) return;
+    sought.current = shownComment.id;
+    setResolved(shownComment.resolved);
+    setActive({ kind: "comment", id: shownComment.id });
+  }, [shownComment]);
+  useEffect(() => {
+    if (panel !== "comments" || !canvas || sought.current === null || !threads.some((thread) => thread.id === sought.current)) return undefined;
+    // After the workspace has put its own scroll position back.
+    const frame = requestAnimationFrame(() => {
+      if (sought.current !== null) marks.reveal({ kind: "comment", id: sought.current });
+      sought.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [canvas, marks, panel, shownComment, threads]);
+
   const pane: PaneContext = { api: context.api, admin: context.admin, storyId, timeZone: context.timeZone, active, marks, setActive: (next) => { setActive(next); if (next) setPanel(next.kind === "comment" ? "comments" : "suggestions"); } };
   const counts: Record<WritingPanel, number> = { suggestions: collab.suggestions?.open ?? 0, comments: resolved ? 0 : threads.length, drafts: 0 };
   const close = () => { setPanel(null); setActive(null); };

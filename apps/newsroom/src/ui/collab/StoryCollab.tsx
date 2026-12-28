@@ -43,6 +43,7 @@ export const suggestionsKey = (storyId: number | null) => ["story-suggestions", 
 export const draftCommentsKey = (storyId: number | null) => ["story-draft-comments", storyId] as const;
 export const alternativesKey = (storyId: number | null) => ["story-alternatives", storyId] as const;
 
+export type ShownComment = { id: number; resolved: boolean; alternative: number | null };
 export type StoryCollab = {
   session: CollabSession | undefined;
   /** The open shared document, once it has synced with the server. */
@@ -63,6 +64,10 @@ export type StoryCollab = {
   setPanel: (panel: WritingPanel | null) => void;
   /** Counts up each time someone asks to comment on the words they selected. */
   commentRequest: number;
+  /** A comment someone asked to see from outside Write (Plan's Comments). A new object each time. */
+  shownComment: ShownComment | null;
+  /** Opens the draft the comment is on, then points the panel at it. */
+  showComment: (comment: ShownComment) => Promise<void>;
   /** The person whose place in the article this browser follows. */
   following: number | null;
   follow: (clientId: number | null) => void;
@@ -153,6 +158,7 @@ export function StoryCollabProvider({ api, storyId, socket, userId, readOnly, po
   const [canvas, setCanvas] = useState<StoryCanvas | null>(null);
   const [following, setFollowing] = useState<number | null>(null);
   const [commentRequest, setCommentRequest] = useState(0);
+  const [shownComment, setShownComment] = useState<ShownComment | null>(null);
   const panelRef = useRef(onPanel);
   panelRef.current = onPanel;
 
@@ -331,6 +337,11 @@ export function StoryCollabProvider({ api, storyId, socket, userId, readOnly, po
     setChosen(null);
     setOther(next);
   }, [api, storyId, whenSaved]);
+  const openedAlternative = other?.alternative.id ?? null;
+  const showComment = useCallback(async ({ id, resolved, alternative }: ShownComment) => {
+    if (alternative !== openedAlternative) await openAlternative(alternative);
+    setShownComment({ id, resolved, alternative });
+  }, [openAlternative, openedAlternative]);
   // Leaving writing together, or a restore, closes the alternative that was open beside it.
   useEffect(() => { if (!main?.enabled) setOther(null); }, [main?.enabled]);
 
@@ -350,9 +361,9 @@ export function StoryCollabProvider({ api, storyId, socket, userId, readOnly, po
   const blocked = pending || (enabled !== null && !writing);
   const value = useMemo<StoryCollab>(() => ({
     session, doc, status, facts, collaborators, mode, modes, setMode, whenSaved, setEnabled, reload, editor, readOnly: blocked, failed, changed,
-    suggesting: binding === "suggesting" ? syncState : null, suggestions: suggested.data ?? null, canvas, panel, setPanel, commentRequest, following, follow: setFollowing,
+    suggesting: binding === "suggesting" ? syncState : null, suggestions: suggested.data ?? null, canvas, panel, setPanel, commentRequest, shownComment, showComment, following, follow: setFollowing,
     alternative: main?.enabled ? other?.alternative ?? null : null, openAlternative
-  }), [binding, blocked, canvas, changed, collaborators, commentRequest, doc, editor, facts, failed, following, main?.enabled, mode, modes, openAlternative, other, panel, reload, session, setEnabled, setMode, setPanel, status, suggested.data, syncState, whenSaved]);
+  }), [binding, blocked, canvas, changed, collaborators, commentRequest, doc, editor, facts, failed, following, main?.enabled, mode, modes, openAlternative, other, panel, reload, session, setEnabled, setMode, setPanel, showComment, shownComment, status, suggested.data, syncState, whenSaved]);
   return <Context value={value}>{children}</Context>;
 }
 

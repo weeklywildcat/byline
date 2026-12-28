@@ -95,7 +95,7 @@ export function PlanWorkspace({ context, location, go }: { context: StoryScreenC
           actions={<Button type="button" size="sm" variant="ghost" className="-mr-2 text-muted-foreground" onClick={() => go({ mode: "history" })}>View history</Button>}
           className="@min-[780px]/plan:sticky @min-[780px]/plan:top-16 @min-[780px]/plan:col-start-2 @min-[780px]/plan:row-span-3 @min-[780px]/plan:row-start-1 @min-[780px]/plan:max-h-[calc(100dvh-5.5rem)] @min-[780px]/plan:overflow-y-auto @min-[780px]/plan:overscroll-contain @min-[780px]/plan:[--card-spacing:--spacing(4)]"
         >
-          <StoryComments context={context} />
+          <StoryComments context={context} onWrite={() => go({ workspace: "write", panel: "comments" })} />
         </PlanSectionFrame>
 
         <PlanSectionFrame section="todo" count={<TodoCount />}>
