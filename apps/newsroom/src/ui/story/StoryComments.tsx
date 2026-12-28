@@ -14,7 +14,7 @@ import { Message, MessageContent, MessageFooter, MessageHeader } from "@byline/n
 import { Skeleton } from "@byline/newsroom-ui/ui/skeleton";
 import { Spinner } from "@byline/newsroom-ui/ui/spinner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Quote } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { StoryNotes } from "../../newsroom/story-notes";
@@ -128,8 +128,9 @@ function CommentThread({ context, thread, onWrite }: { context: StoryScreenConte
   // Where the draft can be opened with its comments beside it (the Story is written together).
   const onDraft = Boolean(thread.anchor || thread.suggestion || thread.alternative);
   const show = onDraft && collab?.session?.enabled ? () => { void collab.showComment(thread).then(onWrite, (error: Error) => toast.error(error.message)); } : null;
+  // Nudged so the labels line up with the words in the bubble above.
   const actions = thread.resolved && !thread.canResolve && !show ? null : (
-    <div className="flex gap-1">
+    <div className="ml-1 flex flex-wrap gap-x-1">
       {thread.resolved ? null : <Button type="button" size="xs" variant="ghost" className="touch-hit text-muted-foreground" onClick={() => setReplying(true)}>Reply</Button>}
       {thread.canResolve ? <Button type="button" size="xs" variant="ghost" className="touch-hit text-muted-foreground" disabled={resolve.isPending} onClick={() => resolve.mutate()}>{thread.resolved ? "Reopen" : "Resolve"}</Button> : null}
       {show ? <Button type="button" size="xs" variant="ghost" className="touch-hit text-muted-foreground" onClick={show}>Show in Write</Button> : null}
@@ -149,18 +150,15 @@ function CommentThread({ context, thread, onWrite }: { context: StoryScreenConte
   );
 }
 
-/** What a comment made in Write is about: its words in their sentence, or a suggested change. */
+/** What a comment made in Write is about: its words in their sentence, or a suggested change. Quoted at the top of its bubble. */
 function About({ thread }: { thread: Thread }) {
   const context = thread.anchor ? wordsInContext(thread.anchor) : null;
   return (
-    <div className="flex min-w-0 gap-1.5 text-xs text-muted-foreground" data-comment-about="">
-      <Quote className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-      <div className="min-w-0">
-        {context
-          ? <blockquote className="m-0 line-clamp-4 [overflow-wrap:anywhere]"><span className="sr-only">On the words: </span>{context.lead}<mark className="rounded-xs bg-amber-200/70 text-foreground dark:bg-amber-400/25">{context.words}</mark>{context.tail}</blockquote>
-          : thread.suggestion ? <p className="m-0">About a suggested change</p> : null}
-        {thread.alternative ? <p className="m-0">In an alternative draft</p> : null}
-      </div>
+    <div className="mb-1.5 border-l-2 border-foreground/20 pl-2 text-xs leading-normal whitespace-normal text-muted-foreground" data-comment-about="">
+      {context
+        ? <blockquote className="m-0 line-clamp-4"><span className="sr-only">On the words: </span>{context.lead}<mark className="rounded-xs bg-amber-200/70 text-foreground dark:bg-amber-400/25">{context.words}</mark>{context.tail}</blockquote>
+        : thread.suggestion ? <p className="m-0">About a suggested change</p> : null}
+      {thread.alternative ? <p className="m-0">In an alternative draft</p> : null}
     </div>
   );
 }
@@ -171,8 +169,7 @@ function Comment({ context, author, via, at, text, about, children }: { context:
       <span className="shrink-0 pt-0.5"><CommentAttribution author={author} via={via} /></span>
       <MessageContent className="gap-1">
         <MessageHeader className="gap-1.5 px-0"><span className="truncate text-foreground">{author.name}</span><time dateTime={at} title={new Date(at).toLocaleString("en-US", { timeZone: context.timeZone })} className="shrink-0 font-normal">{relativeTime(at, context.timeZone)}</time></MessageHeader>
-        {about}
-        <Bubble variant="muted" className="max-w-full"><BubbleContent className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</BubbleContent></Bubble>
+        <Bubble variant="muted" className="max-w-full"><BubbleContent className="whitespace-pre-wrap [overflow-wrap:anywhere]">{about}{text}</BubbleContent></Bubble>
         {children ? <MessageFooter className="px-0">{children}</MessageFooter> : null}
       </MessageContent>
     </Message>
