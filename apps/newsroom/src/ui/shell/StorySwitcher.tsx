@@ -16,6 +16,7 @@ import { workspaceKey } from "@byline/newsroom-screens/workspace/workspace-query
 import { usePreferences } from "@payloadcms/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useStoryStars } from "@byline/newsroom-screens/story/story-stars";
+import { lifecyclePhase } from "@byline/newsroom-screens/story/lifecycle";
 import { ArrowRight, ChevronDown, Star } from "lucide-react";
 import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPayloadHomeFetchers } from "../home/payload-fetchers";
@@ -24,9 +25,10 @@ import { useNewsroomAccount, useNewsroomRoutes } from "./account";
 import { ShellLayer } from "./layer";
 import { useShellLayout } from "./layout";
 import { ShellLink } from "./navigation";
+import { PHASE_ROW_TINTS } from "../story/PhaseBadge";
 import { useStoryPreload } from "../story/preload";
 import { STORY_SWITCHER_QUEUE_PREFERENCE } from "./shell-config";
-import { pinnedCurrentStory, STORY_SWITCHER_DEFAULT_QUEUE, storySwitcherFilters, storySwitcherMeta, storySwitcherQueue, storySwitcherQueues, storySwitcherRows, type StorySwitcherQueueId } from "./story-switcher-model";
+import { pinnedCurrentStory, STORY_SWITCHER_DEFAULT_QUEUE, storySwitcherFilters, storySwitcherMeta, storySwitcherQueue, storySwitcherQueues, storySwitcherRows, withoutDroppedStories, type StorySwitcherQueueId } from "./story-switcher-model";
 
 type StorySwitcher = {
   /** The chosen queue; null until the remembered one has been read. */
@@ -35,6 +37,9 @@ type StorySwitcher = {
   chooseQueue: (queue: StorySwitcherQueueId) => void;
   search: string;
   setSearch: (search: string) => void;
+  /** Dropped stories are hidden until asked for; the choice lasts while the newsroom is open. */
+  showDropped: boolean;
+  setShowDropped: (show: boolean) => void;
   fetchers: Pick<PlanningFetchers, "getPlanning">;
   homeFetchers: ReturnType<typeof createPayloadHomeFetchers>;
   preloadStory: (storyId: number) => void;
@@ -68,6 +73,7 @@ export function StorySwitcherProvider({ children }: { children: ReactNode }) {
   const queues = useMemo(() => (account ? storySwitcherQueues(account.role) : []), [account?.role]);
   const [queue, setQueue] = useState<StorySwitcherQueueId | null>(null);
   const [search, setSearch] = useState("");
+  const [showDropped, setShowDropped] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const scrollTops = useRef<Partial<Record<"sidebar" | "sheet", number>>>({});
   const fetchers = useMemo(() => createPayloadPlanningFetchers(routes.api, { getPreference, setPreference }), [routes.api, getPreference, setPreference]);
@@ -100,6 +106,8 @@ export function StorySwitcherProvider({ children }: { children: ReactNode }) {
     chooseQueue,
     search,
     setSearch,
+    showDropped,
+    setShowDropped,
     fetchers,
     homeFetchers,
     preloadStory,
@@ -107,7 +115,7 @@ export function StorySwitcherProvider({ children }: { children: ReactNode }) {
     sheetOpen,
     openSheet: () => setSheetOpen(true),
     closeSheet: () => setSheetOpen(false)
-  }), [queue, queues, chooseQueue, search, fetchers, homeFetchers, preloadStory, sheetOpen]);
+  }), [queue, queues, chooseQueue, search, showDropped, fetchers, homeFetchers, preloadStory, sheetOpen]);
 
   return (
     <SwitcherContext value={value}>
@@ -178,7 +186,7 @@ export function StorySwitcherContent({ variant = "sidebar", title, description, 
 }
 
 function StorySwitcherResults({ queue, queueLabel, onNavigate, scroller, variant }: { queue: StorySwitcherQueueId; queueLabel: string; onNavigate?: () => void; scroller: RefObject<HTMLDivElement | null>; variant: "sidebar" | "sheet" }) {
-  const { search, fetchers, homeFetchers, preloadStory, scrollTops } = useStorySwitcher();
+  const { search, showDropped, setShowDropped, fetchers, homeFetchers, preloadStory, scrollTops } = useStorySwitcher();
   const stars = useStoryStars();
   const starredIds = stars?.ids;
   const account = useNewsroomAccount();
@@ -191,7 +199,8 @@ function StorySwitcherResults({ queue, queueLabel, onNavigate, scroller, variant
   const data = planning.data;
   const timezone = data?.timezone || "UTC";
   const userId = account ? Number(account.id) : (data?.currentUser?.id ?? null);
-  const rows = useMemo(() => storySwitcherRows(data?.stories ?? [], applied, userId, starredIds), [data, applied, userId, starredIds]);
+  const matching = useMemo(() => storySwitcherRows(data?.stories ?? [], applied, userId, starredIds), [data, applied, userId, starredIds]);
+  const { rows, droppedCount } = withoutDroppedStories(matching, applied, showDropped);
   const listed = rows.some((story) => story.id === storyId);
 
   // The open story stays in view even when the queue leaves it out, from the
@@ -237,6 +246,11 @@ function StorySwitcherResults({ queue, queueLabel, onNavigate, scroller, variant
               {rows.map((story) => <li key={story.id}><StorySwitcherRow story={story} current={story.id === storyId} timezone={timezone} href={routes.story(story.id)} onNavigate={onNavigate} onPrefetch={() => preloadStory(story.id)} /></li>)}
             </ul>
           ) : <p className="p-4 text-sm text-muted-foreground">{empty}</p>}
+          {droppedCount ? (
+            <Button type="button" variant="ghost" size="sm" className="m-2 text-muted-foreground" aria-pressed={showDropped} onClick={() => setShowDropped(!showDropped)} data-story-switcher-dropped="">
+              {showDropped ? "Hide dropped" : `Show ${droppedCount} dropped`}
+            </Button>
+          ) : null}
         </SidebarGroupContent>
       </SidebarGroup>
       <p role="status" aria-live="polite" className="sr-only">{`${rows.length} ${rows.length === 1 ? "story" : "stories"} in ${queueLabel}.`}</p>
@@ -244,10 +258,11 @@ function StorySwitcherResults({ queue, queueLabel, onNavigate, scroller, variant
   );
 }
 
-/** One story: its headline and one line of context. Choosing it opens its Story screen. */
+/** One story: its headline and one line of context, tinted by stage. Choosing it opens its Story screen. */
 export function StorySwitcherRow({ story, current, timezone, href, onNavigate, onPrefetch }: { story: PlanningStory; current: boolean; timezone: string; href: string; onNavigate?: () => void; onPrefetch?: () => void }) {
   const meta = storySwitcherMeta(story, timezone);
   const starred = useStoryStars()?.ids.has(story.id);
+  const phase = lifecyclePhase(story.workflow.id, story.publicationState.isPublished ? "published" : undefined);
   return (
     <ShellLink
       href={href}
@@ -255,7 +270,8 @@ export function StorySwitcherRow({ story, current, timezone, href, onNavigate, o
       onClick={onNavigate}
       onPrefetchIntent={onPrefetch}
       data-story-id={story.id}
-      className="flex flex-col items-start gap-1 border-b border-sidebar-border px-4 py-3 text-sm leading-tight text-sidebar-foreground outline-hidden ring-sidebar-ring ring-inset hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:shadow-[inset_2px_0_0_var(--sidebar-primary)]"
+      data-story-phase={phase}
+      className={cn("flex flex-col items-start gap-1 border-b border-sidebar-border px-4 py-3 text-sm leading-tight text-sidebar-foreground outline-hidden ring-sidebar-ring ring-inset hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:shadow-[inset_2px_0_0_var(--sidebar-primary)]", PHASE_ROW_TINTS[phase])}
     >
       <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{starred ? <Star aria-hidden="true" className="mr-1 inline size-3.5 fill-current text-amber-600 dark:text-amber-400" /> : null}{story.title.trim() || "Untitled story"}</span>
       {meta ? <span className="text-xs text-muted-foreground">{meta}</span> : null}

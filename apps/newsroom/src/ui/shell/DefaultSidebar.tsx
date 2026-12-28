@@ -55,7 +55,8 @@ export function DefaultSidebar({ items, active, homeHref, user, systemHref, logo
             </SidebarGroupContent>
           </SidebarGroup>
           {items.some((item) => item.group === "publish") ? (
-            <SidebarGroup>
+            // The Publish desks are listed only while the sidebar has room for names.
+            <SidebarGroup className="group-data-[collapsible=icon]:hidden">
               <SidebarGroupLabel>Publish</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu className="gap-0.5">

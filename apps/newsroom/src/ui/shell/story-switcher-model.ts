@@ -33,14 +33,26 @@ export function storySwitcherFilters(queue: StorySwitcherQueueId, query: string)
   return normalizePlanningFilters({ ...builtInStoryView(queue)!.filters, query: query.trim() });
 }
 
+const isDroppedStory = (story: PlanningStory) => story.workflow.id === "dropped" && !story.publicationState.isPublished;
+
 /**
  * The stories to list, as Stories' List shows them: the same filtering and
  * the default (deadline) order, without finished published stories, which
- * reappear when searched for by name.
+ * reappear when searched for by name. Dropped stories always come last.
  */
 export function storySwitcherRows(stories: PlanningStory[], filters: PlanningFilters, currentUserId: number | null, starredIds?: ReadonlySet<number>): PlanningStory[] {
   const matching = sortPlanningStories(filterPlanningStories(stories, filters, currentUserId ?? undefined, new Date(), starredIds), DEFAULT_PLANNING_SORT);
-  return hideFinishedPublished(matching, { showPublished: Boolean(filters.query || filters.starred) });
+  const listed = hideFinishedPublished(matching, { showPublished: Boolean(filters.query || filters.starred) });
+  return [...listed.filter((story) => !isDroppedStory(story)), ...listed.filter(isDroppedStory)];
+}
+
+/**
+ * Dropped stories are left out until asked for. Searching and Starred are
+ * already asking, so they list them all and offer nothing to toggle.
+ */
+export function withoutDroppedStories(rows: PlanningStory[], filters: PlanningFilters, showDropped: boolean): { rows: PlanningStory[]; droppedCount: number } {
+  const droppedCount = filters.query || filters.starred ? 0 : rows.filter(isDroppedStory).length;
+  return { rows: droppedCount && !showDropped ? rows.filter((story) => !isDroppedStory(story)) : rows, droppedCount };
 }
 
 /** The open story, shown above the queue when the queue does not include it, so it never disappears from the list. */

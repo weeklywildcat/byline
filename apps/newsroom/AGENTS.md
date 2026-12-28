@@ -58,7 +58,8 @@ The private Byline newsroom uses Payload, Next.js, and PostgreSQL. The public si
 - **One SidebarProvider, contextual composition.** `BylineSidebar` keeps one
   outer `Sidebar collapsible="icon"` and chooses its contents from the route
   and viewport (`ui/shell/layout.tsx`). Normal screens get the global app
-  sidebar (256px). A wide Story workspace (a saved story, viewport ≥1300px)
+  sidebar (256px). Icon-only navigation (the collapsed sidebar and every
+  workspace's icon rail) leaves out the Publish desks. A wide Story workspace (a saved story, viewport ≥1300px)
   gets shadcn `sidebar-09`: the global icon rail (`BylineIconRail`) plus the
   Story list (`StorySwitcherContent`), 350px. Collapsed, it is the icon rail
   only. A narrow Story workspace keeps the normal global sidebar plus a
