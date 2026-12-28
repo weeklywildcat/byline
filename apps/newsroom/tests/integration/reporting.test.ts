@@ -1,4 +1,5 @@
 import { createLocalReq, getPayload, type Payload, type PayloadRequest } from "payload";
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readCurrentRevision } from "../../src/db/publication-state";
 import { inTransaction, lockRow } from "../../src/db/locks";
@@ -103,6 +104,38 @@ describe("notes: capture, inheritance and idempotency", () => {
     expect((await call("post", "/byline/stories/:id/reporting/notes", "alice", { params: { id: ids.story }, data: { text: "x", sourceId: otherSource } })).status).toBe(400);
     expect((await call("post", "/byline/stories/:id/reporting/notes", "alice", { params: { id: ids.story }, data: { text: "   " } })).status).toBe(400);
     expect((await call("post", "/byline/stories/:id/reporting/notes", "stranger", { params: { id: ids.story }, data: { text: "hi" } })).status).toBe(403);
+  });
+});
+
+describe("files dropped into a Story", () => {
+  const upload = (key: string, file: NonNullable<PayloadRequest["file"]>, data: Record<string, unknown> = {}) => call("post", "/byline/stories/:id/reporting/files", key, { params: { id: ids.story }, data, file });
+  async function preview(key: string | null, id: number) {
+    const endpoint = reportingEndpoints.find((candidate) => candidate.method === "get" && candidate.path === "/byline/reporting/files/:id/preview")!;
+    const req = await reqAs(key);
+    Object.assign(req, { routeParams: { id: String(id) }, searchParams: new URLSearchParams() });
+    return (await endpoint.handler(req)) as Response;
+  }
+
+  it("keeps ordinary newsroom files and refuses programs", async () => {
+    expect((await upload("alice", text("board.md", "# Board notes", "text/markdown"))).status).toBe(200);
+    expect((await upload("alice", text("statement.rtf", "{\\rtf1\\ansi A statement.}", "application/rtf"))).status).toBe(200);
+    expect((await upload("alice", text("setup.exe", "MZ", "application/x-msdownload"))).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("shows a small preview of a private image only to people who can see the image", async () => {
+    const data = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: "#c09050" } }).jpeg().toBuffer();
+    const image = await upload("alice", { data, mimetype: "image/jpeg", name: "menu.jpg", size: data.length });
+    expect(image.status).toBe(200);
+    const shown = await preview("bob", image.body.id);
+    expect(shown.status).toBe(200);
+    expect(shown.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await sharp(Buffer.from(await shown.arrayBuffer())).metadata()).toMatchObject({ format: "webp", width: 480, height: 360 });
+    expect((await preview("stranger", image.body.id)).status).toBeGreaterThanOrEqual(403);
+    expect((await preview(null, image.body.id)).status).toBeGreaterThanOrEqual(401);
+
+    const secret = await upload("alice", { data, mimetype: "image/jpeg", name: "tip.jpg", size: data.length }, { confidential: true });
+    expect((await preview("assigned", secret.body.id)).status).toBe(200);
+    for (const key of ["editor", "bob"]) expect((await preview(key, secret.body.id)).status, key).toBe(404);
   });
 });
 

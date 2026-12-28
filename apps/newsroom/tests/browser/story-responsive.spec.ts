@@ -68,7 +68,7 @@ test("Write stays focused at wide widths and planning controls are in Plan", asy
   await expect(headline).toBeVisible();
   await expect(page.locator("[data-story-context-rail]")).toHaveCount(0);
   await tab(page, "Plan").click();
-  await expect(page.locator("#plan-brief").getByRole("heading", { name: "Angle and assignment" })).toBeVisible();
+  await expect(page.locator("#plan-brief").getByRole("group", { name: "Story details" })).toBeVisible();
 });
 
 test("every control on the Story screen has an accessible name, and focus is visible", async ({ page }) => {
