@@ -99,8 +99,10 @@ export class CollabServer {
     this.timers.push(setInterval(() => void this.recheckAll(), COLLAB_LIMITS.recheckMs));
     this.timers.push(setInterval(() => this.heartbeat(), 30_000));
     for (const timer of this.timers) timer.unref?.();
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      this.http.once("error", reject);
       this.http.listen(this.options.port ?? 0, this.options.host ?? "0.0.0.0", () => {
+        this.http.off("error", reject);
         const address = this.http.address();
         resolve(typeof address === "object" && address ? address.port : 0);
       });

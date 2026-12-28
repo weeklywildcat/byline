@@ -2,12 +2,12 @@
 
 Several people can write in one Story at the same time, suggest changes instead of making them, comment on exact words, keep named versions, compare any two, and work on an alternative draft that is merged back later.
 
-Status: on by default. Editors choose who writes together on the Review workflows screen; `BYLINE_COLLABORATION`, when set, overrides them. Stories are only shared once the collaboration process and its proxy route are running ([rollout](#rollout)). Why it is built this way: [ADR 0001](adr/0001-collaborative-editing.md). What was asked for: [the brief](collaborative-writing-brief.md).
+Status: on by default. Editors choose who writes together on the Review workflows screen; `BYLINE_COLLABORATION`, when set, overrides them. A normal deploy is all it needs ([rollout](#rollout)). Why it is built this way: [ADR 0001](adr/0001-collaborative-editing.md). What was asked for: [the brief](collaborative-writing-brief.md).
 
 ## How it works
 
 - A shared Story has one authoritative draft in PostgreSQL (`byline_collab_documents`, `byline_collab_updates`). Every change is stored **before** it is acknowledged, and the browser says "Saved" only after that.
-- The collaboration process (`npm run collab -w @byline/newsroom`) serves `/api/byline/collab/<story id>` over WebSocket beside the newsroom. It signs people in from the newsroom session cookie, checks `Origin`, and decides what each may do from story context (`src/collab/access.ts`), never from what the browser says. It checks again every 30 seconds.
+- The newsroom's web process serves `/api/byline/collab/<story id>` over WebSocket (`src/collab/embedded.ts`; `next.config.mjs` forwards the path). It signs people in from the newsroom session cookie, checks `Origin`, and decides what each may do from story context (`src/collab/access.ts`), never from what the browser says. It checks again every 30 seconds.
 - Payload still owns drafts, versions, review and publishing. The shared draft is saved into a normal Payload draft version (a checkpoint) after a pause in writing, on shutdown, and before anything that needs an exact revision: submit, publish, schedule, restore, or turning sharing off. That is the revision fence (`checkpointStory`).
 - While a Story is shared its article changes only through the shared draft. Saving the Story form keeps the shared words; an integration that writes article fields straight to the collection gets a 409. Payload's "someone else is editing" lock is hidden.
 - Suggestions, changesets, version names and alternative drafts are rows beside the Story (`src/writing/db.ts`). None is ever part of the article, a version, or a public snapshot.
@@ -121,26 +121,23 @@ The script resets that throwaway database and says how to sign in. Then run `npm
 | Setting | Default | |
 | --- | --- | --- |
 | `BYLINE_COLLABORATION` | unset | Unset: editors choose under Review workflows → Writing together (default Every story). `off`, `pilot` or `on` fixes it and locks the setting |
-| `BYLINE_COLLAB_PORT` | `3012` | Where the collaboration process listens |
-| `BYLINE_COLLAB_URL` | same origin | Public address, when it isn't `/api/byline/collab` on the newsroom's own |
+| `BYLINE_COLLAB_URL` | unset | Only when running the server as a separate process: its public address |
+| `BYLINE_COLLAB_PORT` | `3012` | Where that separate process listens |
 | `BYLINE_COLLAB_ALLOWED_ORIGINS` | the newsroom | Extra origins allowed to connect |
 
-1. Back up the database and run the migration (`20261228_041709_collaborative_writing`). It only adds tables and columns.
-2. Run one collaboration process from the newsroom image with `npm run collab`, the newsroom's environment, and a restart policy. `GET /healthz` answers `ok`, or 503 while it is stopping. Give it at least 30 seconds to stop: it saves open drafts first.
-3. Route `/api/byline/collab` to it in the reverse proxy, with WebSocket upgrades, cookies and `Origin` passed through, and an idle timeout over a minute.
-4. Editors choose Every story, Only stories you choose, or Off on the Review workflows screen. Until a browser can reach the process (`/api/byline/collab/healthz`), Stories keep Payload's lock and autosave.
-5. Open an unpublished Story. With two people: type at once, go offline and return, suggest and accept, submit, and check the saved version in History.
+Deploy as usual: the migrations run, and the web process serves writing together. There is no second service and no proxy route to add; the proxy or tunnel in front of the newsroom only has to pass WebSockets, which Cloudflare Tunnel does. `BYLINE_NEWSROOM_URL` must be the address staff use, because other origins are refused.
 
+`/api/byline/collab/healthz` answers `ok` when it is running. Until a browser can reach it, Stories keep Payload's lock and autosave. Editors choose Every story, Only stories you choose, or Off on the Review workflows screen.
 
-Run one process. A second is safe (they tell each other about changes through PostgreSQL) but isn't needed for one newsroom.
+A separate process (`npm run collab`, with `BYLINE_COLLAB_URL` pointing browsers at it) is still possible, and is how development runs.
 
 ## Recovery
 
 | What happened | What to do |
 | --- | --- |
-| The collaboration process stopped | Restart it. Browsers reconnect and send what they hold. Nothing that said "Saved" is lost. |
+| The newsroom restarted or stopped | Start it again. Browsers reconnect and send what they hold. Nothing that said "Saved" is lost. |
 | It lost the database | It reconnects by itself and catches up. Browsers say "Saving…" meanwhile. |
-| Drafts stay on "Connecting…" | Check `/healthz`, then the proxy's WebSocket route, then that `Origin` is allowed. |
+| Drafts stay on "Connecting…" | Check `/api/byline/collab/healthz`, then that the proxy passes WebSockets, then that `BYLINE_NEWSROOM_URL` matches the address in the browser. |
 | A Story won't save into Payload | The log names the Story and the reason. Its changes are still stored. |
 | One Story misbehaves | **Stop writing together** in its menu saves it and returns it to one writer at a time. |
 
@@ -148,7 +145,7 @@ Run one process. A second is safe (they tell each other about changes through Po
 
 ## Rollback
 
-1. Set `BYLINE_COLLABORATION=off` and restart the newsroom and the collaboration process, so no Story can be shared again behind the next step.
+1. Set `BYLINE_COLLABORATION=off` and restart the newsroom, so no Story can be shared again behind the next step.
 2. Save and close every shared draft:
 
    ```bash

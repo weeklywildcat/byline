@@ -104,7 +104,7 @@ function WritingTogetherCard({ api }: { api: string }) {
     <Card role="region" aria-labelledby={heading}>
       <CardHeader>
         <CardTitle id={heading} role="heading" aria-level={2}>Writing together</CardTitle>
-        <CardDescription>{locked ? "Set on the server with BYLINE_COLLABORATION, so it can’t be changed here." : "Needs the collaboration process on your server. Without it, one person writes at a time."}</CardDescription>
+        <CardDescription>{locked ? "Set on the server with BYLINE_COLLABORATION, so it can’t be changed here." : "It applies the next time a story is opened."}</CardDescription>
       </CardHeader>
       <CardContent>
         <RadioGroup value={mode} disabled={locked || save.isPending} aria-labelledby={heading} className="grid gap-4"

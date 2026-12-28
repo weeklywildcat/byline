@@ -45,6 +45,10 @@ const nextConfig = {
     // release helper seeds each versioned build from the previous release.
     turbopackFileSystemCacheForBuild: true
   },
+  // Writing together runs inside this server (src/collab/embedded.ts); Next forwards its WebSockets too.
+  async rewrites() {
+    return { beforeFiles: [{ source: "/api/byline/collab/:path*", destination: "http://127.0.0.1:3012/api/byline/collab/:path*" }] };
+  },
   async redirects() {
     return [{ source: "/", destination: "/admin", permanent: false }];
   },

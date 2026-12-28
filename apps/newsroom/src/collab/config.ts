@@ -21,6 +21,9 @@ export function collaborationUrl(env: NodeJS.ProcessEnv = process.env): string {
 
 export const COLLAB_PATH = "/api/byline/collab";
 
+/** Where the newsroom's own web process serves writing together. next.config.mjs forwards to the same port. */
+export const EMBEDDED_PORT = 3012;
+
 export function collaborationPort(env: NodeJS.ProcessEnv = process.env): number {
   const port = Number(env.BYLINE_COLLAB_PORT ?? 3012);
   return Number.isInteger(port) && port > 0 && port < 65536 ? port : 3012;
