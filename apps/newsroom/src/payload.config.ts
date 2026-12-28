@@ -57,6 +57,7 @@ import { FrontPageRevisions } from "./collections/FrontPage";
 import { DistributionItems, DistributionSettings } from "./collections/Distribution";
 import { distributionEndpoints } from "./distribution/endpoints";
 import { Publication } from "./globals/Publication";
+import { StoryFlowSettings } from "./globals/StoryFlow";
 import { withPublicTracking } from "./public/tracking";
 import { preparePublicSnapshotTask } from "./public/snapshot/task";
 import { deployPublicSiteTask } from "./public/deployment";
@@ -169,7 +170,7 @@ export default buildConfig({
     : {}),
   collections: collections.map((collection) => withImportIdGuard(withPublicTracking(collection))),
   // The publication's public configuration (administrators; drafts stage changes, only the published Global is public).
-  globals: [Publication, DistributionSettings, AnalyticsIntegration],
+  globals: [Publication, DistributionSettings, AnalyticsIntegration, StoryFlowSettings],
   // Camera originals are larger than Payload's 20 MB multipart default, and interview recordings larger still.
   // The multipart limit is the larger of the two; Media refuses anything over its own limit (collections/Media.ts).
   upload: { limits: { fileSize: Math.max(MEDIA_UPLOAD_MAX_BYTES, REPORTING_LIMITS.fileBytes) } },

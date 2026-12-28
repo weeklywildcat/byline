@@ -1525,792 +1525,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.byline_collab_documents": {
-      "name": "byline_collab_documents",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "serial",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "story_id": {
-          "name": "story_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "doc_key": {
-          "name": "doc_key",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "generation": {
-          "name": "generation",
-          "type": "varchar(36)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "varchar(12)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "schema_version": {
-          "name": "schema_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "base_version": {
-          "name": "base_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "snapshot": {
-          "name": "snapshot",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "snapshot_seq": {
-          "name": "snapshot_seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "last_seq": {
-          "name": "last_seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "materialized_seq": {
-          "name": "materialized_seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "materialized_version": {
-          "name": "materialized_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "materialized_at": {
-          "name": "materialized_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "retired_at": {
-          "name": "retired_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "retired_reason": {
-          "name": "retired_reason",
-          "type": "varchar(32)",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "byline_collab_documents_active": {
-          "name": "byline_collab_documents_active",
-          "columns": [
-            {
-              "expression": "story_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "doc_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "state = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "byline_collab_documents_story": {
-          "name": "byline_collab_documents_story",
-          "columns": [
-            {
-              "expression": "story_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.byline_collab_updates": {
-      "name": "byline_collab_updates",
-      "schema": "",
-      "columns": {
-        "document_id": {
-          "name": "document_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "update": {
-          "name": "update",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor": {
-          "name": "actor",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "origin": {
-          "name": "origin",
-          "type": "varchar(12)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "application": {
-          "name": "application",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "authors": {
-          "name": "authors",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "byline_collab_updates_actor": {
-          "name": "byline_collab_updates_actor",
-          "columns": [
-            {
-              "expression": "document_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "actor",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "byline_collab_updates_document_id_byline_collab_documents_id_fk": {
-          "name": "byline_collab_updates_document_id_byline_collab_documents_id_fk",
-          "tableFrom": "byline_collab_updates",
-          "tableTo": "byline_collab_documents",
-          "columnsFrom": [
-            "document_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "byline_collab_updates_document_id_seq_pk": {
-          "name": "byline_collab_updates_document_id_seq_pk",
-          "columns": [
-            "document_id",
-            "seq"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.byline_story_changesets": {
-      "name": "byline_story_changesets",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "serial",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "story_id": {
-          "name": "story_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "varchar(200)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "base_version": {
-          "name": "base_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "author": {
-          "name": "author",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "origin": {
-          "name": "origin",
-          "type": "varchar(12)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "application": {
-          "name": "application",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "byline_story_changesets_story": {
-          "name": "byline_story_changesets_story",
-          "columns": [
-            {
-              "expression": "story_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.byline_story_suggestions": {
-      "name": "byline_story_suggestions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "serial",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "story_id": {
-          "name": "story_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "changeset_id": {
-          "name": "changeset_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "generation": {
-          "name": "generation",
-          "type": "varchar(36)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "passages": {
-          "name": "passages",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "after_passage": {
-          "name": "after_passage",
-          "type": "varchar(40)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "after_node": {
-          "name": "after_node",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "varchar(12)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "base": {
-          "name": "base",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "proposed": {
-          "name": "proposed",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "base_version": {
-          "name": "base_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "varchar(12)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "reason": {
-          "name": "reason",
-          "type": "varchar(12)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "author": {
-          "name": "author",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "origin": {
-          "name": "origin",
-          "type": "varchar(12)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "application": {
-          "name": "application",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "decided_by": {
-          "name": "decided_by",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_application": {
-          "name": "decided_application",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_version": {
-          "name": "decided_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "byline_story_suggestions_story": {
-          "name": "byline_story_suggestions_story",
-          "columns": [
-            {
-              "expression": "story_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "byline_story_suggestions_changeset": {
-          "name": "byline_story_suggestions_changeset",
-          "columns": [
-            {
-              "expression": "changeset_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "byline_story_suggestions_changeset_id_byline_story_changesets_id_fk": {
-          "name": "byline_story_suggestions_changeset_id_byline_story_changesets_id_fk",
-          "tableFrom": "byline_story_suggestions",
-          "tableTo": "byline_story_changesets",
-          "columnsFrom": [
-            "changeset_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.byline_story_checkpoints": {
-      "name": "byline_story_checkpoints",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "serial",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "story_id": {
-          "name": "story_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version_id": {
-          "name": "version_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "varchar(120)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "origin": {
-          "name": "origin",
-          "type": "varchar(12)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "application": {
-          "name": "application",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "byline_story_checkpoints_version": {
-          "name": "byline_story_checkpoints_version",
-          "columns": [
-            {
-              "expression": "version_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "byline_story_checkpoints_story": {
-          "name": "byline_story_checkpoints_story",
-          "columns": [
-            {
-              "expression": "story_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.byline_story_alternatives": {
-      "name": "byline_story_alternatives",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "serial",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "story_id": {
-          "name": "story_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "varchar(120)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "varchar(12)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'open'"
-        },
-        "author": {
-          "name": "author",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "origin": {
-          "name": "origin",
-          "type": "varchar(12)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "application": {
-          "name": "application",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "base_version": {
-          "name": "base_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "base": {
-          "name": "base",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content": {
-          "name": "content",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "closed_by": {
-          "name": "closed_by",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "merged_version": {
-          "name": "merged_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "byline_story_alternatives_story": {
-          "name": "byline_story_alternatives_story",
-          "columns": [
-            {
-              "expression": "story_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.stories": {
       "name": "stories",
       "schema": "",
@@ -2470,12 +1684,6 @@
         "version_restored": {
           "name": "version_restored",
           "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version_contributors": {
-          "name": "version_contributors",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -3041,12 +2249,6 @@
         "version_version_restored": {
           "name": "version_version_restored",
           "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version_version_contributors": {
-          "name": "version_version_contributors",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -3733,13 +2935,6 @@
           "type": "timestamp(3) with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "collaborative": {
-          "name": "collaborative",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
         },
         "live_coverage_mode": {
           "name": "live_coverage_mode",
@@ -4679,31 +3874,6 @@
           "notNull": false,
           "default": false
         },
-        "on_draft": {
-          "name": "on_draft",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
-        },
-        "anchor": {
-          "name": "anchor",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "suggestion": {
-          "name": "suggestion",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "alternative": {
-          "name": "alternative",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
         "origin": {
           "name": "origin",
           "type": "enum_story_notes_origin",
@@ -4781,36 +3951,6 @@
           "columns": [
             {
               "expression": "resolved",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "story_notes_suggestion_idx": {
-          "name": "story_notes_suggestion_idx",
-          "columns": [
-            {
-              "expression": "suggestion",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "story_notes_alternative_idx": {
-          "name": "story_notes_alternative_idx",
-          "columns": [
-            {
-              "expression": "alternative",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -23293,6 +22433,45 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.story_flow": {
+      "name": "story_flow",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "mode": {
+          "name": "mode",
+          "type": "enum_story_flow_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'guided'"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.payload_jobs_stats": {
       "name": "payload_jobs_stats",
       "schema": "",
@@ -23623,15 +22802,6 @@
         "review-override",
         "review-routing-failed",
         "review-cancelled",
-        "suggestions-made",
-        "suggestions-accepted",
-        "suggestions-rejected",
-        "conflict-resolved",
-        "version-named",
-        "passage-restored",
-        "alternative-created",
-        "alternative-submitted",
-        "alternative-merged",
         "comment-added",
         "distribution-assigned",
         "distribution-ready",
@@ -23777,10 +22947,7 @@
         "taskAssignments",
         "liveDesk",
         "assignmentBlocked",
-        "storyPublished",
-        "mentions",
-        "suggestions",
-        "suggestionDecisions"
+        "storyPublished"
       ]
     },
     "public.enum_notifications_email_state": {
@@ -24597,6 +23764,14 @@
         "always",
         "ask"
       ]
+    },
+    "public.enum_story_flow_mode": {
+      "name": "enum_story_flow_mode",
+      "schema": "public",
+      "values": [
+        "guided",
+        "open"
+      ]
     }
   },
   "schemas": {},
@@ -24609,6 +23784,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "a35460dd-f7c4-4140-8eee-05167d22c93a",
+  "id": "bb957aa8-4b6b-46a2-9272-41f5f7a2a61e",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

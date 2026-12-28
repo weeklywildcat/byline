@@ -25,6 +25,7 @@ import { scheduledPublicationsForStories } from "./scheduled-publication";
 import { collectionNames } from "./collections";
 import { personAvatarUrls } from "./portraits";
 import { interviewAppointment } from "./schedule";
+import { storyFlow } from "./story-flow";
 import { assignmentsPayload } from "../assignments/server";
 import { homeNewsroomDesk } from "../assignments/home";
 
@@ -61,10 +62,12 @@ export const STATUSES = PHASE_STATUSES.map((status) => ({ ...status }));
  * The phases as this reader may set them. Review and Ready come from the
  * review engine; only an editor's manual override may choose them, so for
  * everyone else they are not selectable (no Move to, no drop target).
+ * In the open flow anyone may choose Review, which sends the Story to an editor.
  */
-export function statusesFor(ctx: Pick<ScreenContext, "user">) {
-  const editor = atLeast(ctx.user, "editor");
-  return STATUSES.map((status) => (!editor && (status.id === "review" || status.id === "ready") ? { ...status, selectable: false } : status));
+export async function statusesFor(ctx: Pick<ScreenContext, "user" | "req">) {
+  if (atLeast(ctx.user, "editor")) return STATUSES;
+  const open = (await storyFlow(ctx.req)) === "open";
+  return STATUSES.map((status) => (status.id === "ready" || (status.id === "review" && !open) ? { ...status, selectable: false } : status));
 }
 
 /* --------------------------------------------------------------- people */
@@ -554,7 +557,7 @@ export async function storyWorkspace(ctx: ScreenContext, storyId: number): Promi
     format: { format: story.format === "video" ? "video" : "standard", videoUrl: story.video?.url ?? "", video: null },
     sections: row.sections ?? [],
     contributors: { storyId, contributors, available: manager ? everyone : [], canEdit: manager, canCreateGuests: manager && editor },
-    statuses: statusesFor(ctx),
+    statuses: await statusesFor(ctx),
     tasks: work.tasks.map((task) => editorialTask(people, task)),
     sources: sources.docs.map((source) => storySource(people, source)),
     appointments: work.appointments.map((appointment) => storyAppointment(people, appointment, sourceLabels)),

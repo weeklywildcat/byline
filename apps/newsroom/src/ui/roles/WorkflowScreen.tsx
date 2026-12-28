@@ -13,6 +13,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@byline/newsroom-ui/ui/empty";
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@byline/newsroom-ui/ui/field";
 import { Input } from "@byline/newsroom-ui/ui/input";
+import { RadioGroup, RadioGroupItem } from "@byline/newsroom-ui/ui/radio-group";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@byline/newsroom-ui/ui/item";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@byline/newsroom-ui/ui/select";
 import { Skeleton } from "@byline/newsroom-ui/ui/skeleton";
@@ -24,9 +25,10 @@ import { ArrowDown, ArrowUp, CircleAlert, GitBranch, GripVertical, Plus } from "
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { STORY_FLOW_OPTIONS, isStoryFlow } from "../../domain/story-flow";
 import { blankStep, moveStep, workflowSaveProblems } from "../../domain/role-admin";
 import { REVIEW_TARGET_LABELS, type WorkflowStep } from "../../domain/newsroom-roles";
-import { problemsOf, rememberInUrl, searchStoryHits, usePreviewRouting, useWorkflowWrites, useWorkflows, type PreviewStep, type RoutingPreview, type StoryHit, type WorkflowRow, type WorkflowsOverview } from "./api";
+import { problemsOf, rememberInUrl, searchStoryHits, usePreviewRouting, useStoryFlow, useStoryFlowWrite, useWorkflowWrites, useWorkflows, type PreviewStep, type RoutingPreview, type StoryHit, type WorkflowRow, type WorkflowsOverview } from "./api";
 import { ChoicesCombobox } from "./pickers";
 import { StepSheet } from "./StepSheet";
 import { TeamNav } from "./TeamNav";
@@ -45,8 +47,46 @@ const appliesNarrowly = (workflow: WorkflowRow) => Boolean(workflow.appliesTo.se
 /** Which stories a workflow is used for, as the list and the editor both say it. */
 const appliesLabel = (workflow: WorkflowRow) => (appliesNarrowly(workflow) ? "Specific stories" : workflow.isDefault ? "Any story" : "No stories yet");
 
+const FLOW_HELP = {
+  guided: "An editor accepts each pitch, and stories sent for review follow the workflows below.",
+  open: "Writers move a story to any stage themselves, including straight from Pitch. When it's done they mark it Needs review and its editor gets it (any editor if none is set). Only editors mark a story Ready."
+} as const;
+
+/** The newsroom's one choice about how stories move (docs/story-lifecycle.md#flow). It saves as soon as it is chosen. */
+function StoryFlowCard({ api }: { api: string }) {
+  const flow = useStoryFlow(api);
+  const save = useStoryFlowWrite(api);
+  const heading = useId();
+  const id = useId();
+  if (flow.isPending) return <Skeleton className="h-36 rounded-xl" />;
+  if (!flow.data) return <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>The story workflow setting couldn’t be loaded</AlertTitle><AlertDescription>{problemsOf(flow.error)[0]}</AlertDescription></Alert>;
+  return (
+    <Card role="region" aria-labelledby={heading}>
+      <CardHeader>
+        <CardTitle id={heading} role="heading" aria-level={2}>How stories move</CardTitle>
+        <CardDescription>This applies to every story. Changing it leaves each one at its current stage.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <RadioGroup value={flow.data.mode} disabled={save.isPending} aria-labelledby={heading} className="grid gap-4"
+          onValueChange={(next) => { if (isStoryFlow(next) && next !== flow.data.mode) save.mutate(next, { onSuccess: () => toast.success("Saved."), onError: (error) => toast.error(problemsOf(error)[0]) }); }}>
+          {STORY_FLOW_OPTIONS.map((option) => (
+            <Field key={option.value} orientation="horizontal">
+              <RadioGroupItem value={option.value} id={`${id}-${option.value}`} />
+              <FieldContent>
+                <FieldLabel htmlFor={`${id}-${option.value}`}>{option.label}</FieldLabel>
+                <FieldDescription>{FLOW_HELP[option.value]}</FieldDescription>
+              </FieldContent>
+            </Field>
+          ))}
+        </RadioGroup>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function WorkflowScreen() {
   const { api } = useNewsroomRoutes();
+  const openFlow = useStoryFlow(api).data?.mode === "open";
   const params = useSearchParams();
   const workflows = useWorkflows(api);
   const data = workflows.data;
@@ -74,6 +114,8 @@ export function WorkflowScreen() {
           <Button type="button" onClick={() => setCreating(true)} disabled={!data}><Plus data-icon="inline-start" aria-hidden="true" />New workflow</Button>
         </header>
         <TeamNav current="workflows" />
+        <StoryFlowCard api={api} />
+        {openFlow ? <p className="text-sm text-muted-foreground">The workflows below are not used while writers move their own stories. A review already in progress still finishes its steps.</p> : null}
 
         {workflows.isError ? <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>Workflows couldn’t be loaded</AlertTitle><AlertDescription>{problemsOf(workflows.error)[0]}</AlertDescription><AlertAction><Button type="button" size="xs" variant="outline" onClick={() => void workflows.refetch()}>Try again</Button></AlertAction></Alert> : null}
         {workflows.isPending ? <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]" aria-busy="true"><Skeleton className="hidden h-48 rounded-xl lg:block" /><div className="grid gap-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-64 rounded-xl" /></div></div> : null}

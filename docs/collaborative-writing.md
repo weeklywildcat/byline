@@ -125,7 +125,7 @@ The script resets that throwaway database and says how to sign in. Then run `npm
 | `BYLINE_COLLAB_URL` | same origin | Public address, when it isn't `/api/byline/collab` on the newsroom's own |
 | `BYLINE_COLLAB_ALLOWED_ORIGINS` | the newsroom | Extra origins allowed to connect |
 
-1. Back up the database and run the migration (`20261228_025154_collaborative_writing`). It only adds tables and columns.
+1. Back up the database and run the migration (`20261228_041709_collaborative_writing`). It only adds tables and columns.
 2. Run one collaboration process from the newsroom image with `npm run collab`, the newsroom's environment, and a restart policy. `GET /healthz` answers `ok`, or 503 while it is stopping. Give it at least 30 seconds to stop: it saves open drafts first.
 3. Route `/api/byline/collab` to it in the reverse proxy, with WebSocket upgrades, cookies and `Origin` passed through, and an idle timeout over a minute.
 4. Set `BYLINE_COLLABORATION=pilot` for both processes and restart them.
