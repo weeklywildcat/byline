@@ -3,7 +3,6 @@
 import { Alert, AlertDescription, AlertTitle } from "@byline/newsroom-ui/ui/alert";
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { Field, FieldError } from "@byline/newsroom-ui/ui/field";
-import { Input } from "@byline/newsroom-ui/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@byline/newsroom-ui/ui/input-group";
 import { Textarea } from "@byline/newsroom-ui/ui/textarea";
 import { parseYouTubeVideoId } from "@byline/core";
@@ -74,7 +73,6 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
   const collab = useStoryCollab();
   // The body keeps the account's own setting: the collaboration plugin decides when a shared body can be typed in.
   const readOnly = context.readOnly || (collab?.readOnly ?? false);
-  const kicker = useStoryField<string>("kicker");
   const headline = useStoryField<string>("headline");
   const deck = useStoryField<string>("deck");
   const topics = useStoryField<Id[]>("topics");
@@ -82,7 +80,6 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
   const format = useStoryField<string>("format");
   const videoUrl = useStoryField<string>("video.url");
   const reportingNote = useStoryField<string>("reportingNote");
-  const [kickerOpen, setKickerOpen] = useState(false);
   const [reportingNoteOpen, setReportingNoteOpen] = useState(false);
 
   const topicOptions = useOptions(context.api, "topics", "name");
@@ -90,7 +87,6 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
   const legacy = contentFormat.value === "legacy-html";
   const url = videoUrl.value ?? "";
   const videoProblem = format.value === "video" && url.trim() !== "" && !parseYouTubeVideoId(url) ? "That is not a YouTube video link." : null;
-  const showKicker = kickerOpen || Boolean(kicker.value?.trim());
   const showReportingNote = reportingNoteOpen || Boolean(reportingNote.value?.trim());
   const newsroomHost = useNewsroomEditorHost();
   // Writing together: the editor binds to the shared document this Story's collaboration session provides.
@@ -103,24 +99,6 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
       <WritingSurface context={context}>
         <article className="flex w-full flex-col gap-6" aria-label="Article">
           <div className="mx-auto flex w-full max-w-[760px] flex-col gap-3 px-4 md:px-0">
-            {showKicker ? (
-              <Input
-                aria-label="Label above headline"
-                onKeyDown={noSubmit}
-                placeholder="Label above headline"
-                value={kicker.value ?? ""}
-                onChange={(event) => kicker.setValue(event.target.value)}
-                onFocus={() => setKickerOpen(true)}
-                disabled={readOnly}
-                autoFocus={kickerOpen && !kicker.value}
-                className="h-7 w-auto max-w-sm border-transparent bg-transparent px-0 text-xs font-medium tracking-wide uppercase shadow-none focus-visible:ring-0"
-              />
-            ) : readOnly ? null : (
-              <Button type="button" variant="ghost" size="xs" className="-ml-2 w-fit text-muted-foreground" onClick={() => setKickerOpen(true)}>
-                <Plus />
-                Add label above headline
-              </Button>
-            )}
             <Textarea
               aria-label="Headline"
               placeholder="Headline"

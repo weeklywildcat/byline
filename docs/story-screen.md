@@ -51,7 +51,7 @@ Four parts, each in its own card (the UI kit's shadcn `Card`). On a wide screen 
 
 ## Write {#write}
 
-The article: label, headline and deck, then byline, section, story type and topics on one wrapping line of compact pickers, the lead image (a single row until there is one) with its caption and alt text, the body with its blocks, and the optional "How we reported this" note. Workflow forms never sit inside the article.
+The article: headline and deck, then byline, section, story type and topics on one wrapping line of compact pickers, the lead image (a single row until there is one) with its caption and alt text, the body with its blocks, and the optional "How we reported this" note. Workflow forms never sit inside the article.
 
 **Story mode** (Standard / Live) is in **Story details**, in the overflow menu. Only editors change it, and Live coverage keeps its own setup, desk and publication rules. The header says when a Story is Live: **Live · not started**, **LIVE** or **Ended**. If the live desk fails to load, Write says so with a retry.
 
