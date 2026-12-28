@@ -82,6 +82,9 @@ async function draft(maya: Person, info: TestInfo, story: number): Promise<strin
   return compared.rows.map((row) => row.after?.text ?? "").join("\n");
 }
 
+/** For looking at: BYLINE_COLLAB_SHOTS=<folder>. */
+const shot = async (page: Page, info: TestInfo, name: string) => { if (process.env.BYLINE_COLLAB_SHOTS) await page.screenshot({ path: `${process.env.BYLINE_COLLAB_SHOTS}/${info.project.name}-${name}.png` }); };
+
 test("two people write at once, and a dropped connection loses nothing", async ({ browser }, info) => {
   const [maya, jordan] = [await signIn(browser, info, "maya"), await signIn(browser, info, "jordan")];
   const story = await newStory(maya, info, "Two writers");
@@ -275,4 +278,101 @@ test("history says what changed, keeps a named version, and puts one passage bac
   const text = await draft(maya, info, story);
   expect(text).toContain(OPENING);
   expect(text).toContain("The new budget adds weekend hours at the main branch.");
+});
+
+test("a clash gets a decision, a set is previewed before it goes in, and publishing says what stays out", async ({ browser }, info) => {
+  const [maya, jordan] = [await signIn(browser, info, "maya"), await signIn(browser, info, "jordan")];
+  const story = await newStory(maya, info, "Clashes");
+  // What publishing asks of any story.
+  const section = await api<{ doc: { id: number } }>(maya, info, "post", "/api/sections", { name: `City ${info.project.name}`, slug: `city-${info.project.name}-${story}` });
+  const { docs: [writer] } = await api<{ docs: Array<{ id: number }> }>(maya, info, "get", "/api/people?where[slug][equals]=maya-torres");
+  await api(maya, info, "patch", `/api/stories/${story}?draft=true`, { section: section.doc.id, contributors: [writer!.id] });
+  await openStory(jordan, story);
+  await saved(jordan.page);
+  await mode(jordan.page, "suggesting");
+  await suggesting(jordan.page);
+  await select(jordan.page, "Tuesday");
+  await jordan.page.keyboard.type("Wednesday");
+  await select(jordan.page, "more than an hour");
+  await jordan.page.keyboard.type("nearly two hours");
+  await select(jordan.page, "main branch");
+  await jordan.page.keyboard.type("Eastside branch");
+  await stored(jordan, info, story, 3);
+  await jordan.context.close();
+
+  await openStory(maya, story);
+  await saved(maya.page);
+  await select(maya.page, "Tuesday");
+  await maya.page.keyboard.type("Thursday");
+  await saved(maya.page);
+  await maya.page.locator("[data-writing-panel-button]").click();
+  const cards = maya.page.locator("[data-suggestion]");
+  await expect(cards).toHaveCount(3);
+  await maya.page.locator("[data-accept-all]").click();
+  const preview = maya.page.getByRole("alertdialog");
+  await expect(preview).toContainText("2 will go into the draft. 1 no longer fits and will wait for a decision.");
+  await expect(preview.locator("li")).toHaveCount(3);
+  await maya.page.locator("[data-bulk-confirm]").click();
+  await expect(editor(maya.page)).toContainText("nearly two hours before the vote");
+  await expect(editor(maya.page)).toContainText("at the Eastside branch");
+  await expect(editor(maya.page)).toContainText("Thursday night");
+  await expect(cards).toHaveCount(1);
+
+  // One is still open, so publishing says it stays out.
+  await maya.page.getByRole("button", { name: /^Close/ }).first().click();
+  await maya.page.getByRole("button", { name: "More story actions" }).click();
+  await maya.page.getByRole("menuitem", { name: "Publish now, without review" }).click();
+  const warning = maya.page.getByRole("alertdialog");
+  await expect(warning).toContainText("Publish with 1 open suggestion?");
+  await shot(maya.page, info, "publish");
+  await warning.locator("[data-publish-anyway]").click();
+  const live = async () => JSON.stringify((await api<{ docs: Array<{ body: unknown }> }>(maya, info, "get", `/api/stories?where[id][equals]=${story}&where[_status][equals]=published&depth=0`)).docs.map((doc) => doc.body));
+  await expect.poll(live, { timeout: 30_000 }).toContain("Thursday");
+  expect(await live()).not.toContain("Wednesday");
+
+  await maya.page.locator("[data-writing-panel-button]").click();
+  await cards.getByRole("button", { name: "Resolve…" }).click();
+  const dialog = maya.page.locator("[data-conflict-dialog]");
+  await expect(dialog).toContainText("The same words were changed since this was suggested.");
+  await dialog.getByText("Write a version that combines them").click();
+  await dialog.getByRole("textbox", { name: "Combined version" }).fill("The council approved the library budget late on Thursday night.");
+  await dialog.getByRole("button", { name: "Save this version" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(cards).toHaveCount(0);
+  await expect(editor(maya.page)).toContainText("The council approved the library budget late on Thursday night.");
+  // Resolving it changed the draft, not what readers see.
+  expect(await live()).not.toContain("late on Thursday");
+});
+
+test("someone reading along can comment, see suggestions in place and follow a writer", async ({ browser }, info) => {
+  const [maya, jordan] = [await signIn(browser, info, "maya"), await signIn(browser, info, "jordan")];
+  const story = await newStory(maya, info, "Reading along");
+  await Promise.all([openStory(maya, story), openStory(jordan, story)]);
+  await Promise.all([saved(maya.page), saved(jordan.page)]);
+  await mode(jordan.page, "viewing");
+  await expect(editor(jordan.page)).toHaveAttribute("contenteditable", "false");
+  await select(maya.page, "main branch", "end");
+  await maya.page.keyboard.type(" from March");
+  await expect(editor(jordan.page)).toContainText("at the main branch from March.");
+  await jordan.page.locator("[data-collab-menu]").click();
+  await jordan.page.locator(`[data-collab-person="${maya.id}"]`).click();
+  await expect(jordan.page.locator(".byline-followed-passage")).toContainText("from March");
+  await select(maya.page, "Residents", "end");
+  await maya.page.keyboard.type(" and staff");
+  await expect(jordan.page.locator(".byline-followed-passage")).toContainText("Residents and staff");
+  await jordan.page.keyboard.press("Shift");
+  await expect(jordan.page.locator(".byline-followed-passage")).toHaveCount(0);
+  await mode(maya.page, "suggesting");
+  await suggesting(maya.page);
+  await select(maya.page, "Tuesday");
+  await maya.page.keyboard.type("Wednesday");
+  await expect(editor(jordan.page).locator('span[style*="--byline-suggested"]')).toHaveText("Tuesday");
+  await select(jordan.page, "library budget");
+  await jordan.page.locator("[data-comment-on-selection]").click();
+  await jordan.page.getByRole("textbox", { name: "Comment" }).fill("Which budget?");
+  await jordan.page.locator("[data-comment-composer]").getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(jordan.page.locator("[data-comment]")).toContainText("Which budget?");
+  await shot(jordan.page, info, "panel");
+  await maya.page.evaluate(() => window.scrollTo(0, 0));
+  await shot(maya.page, info, "header");
 });

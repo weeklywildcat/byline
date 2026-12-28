@@ -13,6 +13,7 @@ import type { AlternativeView } from "../../writing/alternatives";
 import type { SuggestionView } from "../../writing/suggestions";
 import { ApiError, getJson, postJson, putJson } from "../story/api";
 import type { WritingPanel } from "../story/story-view";
+import { modesFor, type EditingMode } from "./modes";
 import { createSuggestionSync, type SyncState } from "./suggestion-sync";
 
 /**
@@ -33,16 +34,10 @@ import { createSuggestionSync, type SyncState } from "./suggestion-sync";
  * only for a shared Story (./share.ts).
  */
 
+export type { EditingMode };
 export type Collaborator = { clientId: number; userId: number; name: string; color: string; avatar: string | null; mode: EditingMode; self: boolean; /** The passage their cursor is in. */ passage: string | null };
-export type EditingMode = "writing" | "suggesting" | "viewing";
 export type SuggestionList = { role: CollabRole; suggestions: SuggestionView[]; open: number };
 type OpenAlternative = Extract<CollabSession, { enabled: true }> & { draft: string; alternative: AlternativeView };
-
-/** What each role may do, its usual one first. */
-export function modesFor(role: CollabRole, alternative: boolean): EditingMode[] {
-  if (role === "write") return alternative ? ["writing", "viewing"] : ["writing", "suggesting", "viewing"];
-  return role === "suggest" && !alternative ? ["suggesting", "viewing"] : ["viewing"];
-}
 
 export const suggestionsKey = (storyId: number | null) => ["story-suggestions", storyId] as const;
 export const draftCommentsKey = (storyId: number | null) => ["story-draft-comments", storyId] as const;

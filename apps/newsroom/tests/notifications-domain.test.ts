@@ -24,8 +24,9 @@ describe("notification preferences", () => {
     for (const value of [undefined, null, "x", 3, []]) expect(resolveNotificationPreferences(value)).toEqual(defaultNotificationPreferences());
   });
 
-  it("recognizes the eight WordPress kinds plus Reporting's, Front Page's, Distribution's, Review's and task assignments", () => {
-    expect(NOTIFICATION_KINDS).toHaveLength(19);
+  it("recognizes the eight WordPress kinds plus Reporting's, Front Page's, Distribution's, Review's, task assignments and writing together's", () => {
+    expect(NOTIFICATION_KINDS).toHaveLength(22);
+    for (const kind of ["mentions", "suggestions", "suggestionDecisions"]) expect(isNotificationKind(kind)).toBe(true);
     expect(isNotificationKind("taskAssignments")).toBe(true);
     expect(isNotificationKind("reviewRouting")).toBe(true);
     expect(isNotificationKind("transcriptReady")).toBe(true);

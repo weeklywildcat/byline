@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bodyPassages, comparePassages, countChanges, mapRange, mergePassages, placeSuggestion, plainPassage, relocate, retext, settleMerge, splitChange, stable, suggestionParts, toBody, toPassage, wordDiff, withTokens,
+  bodyPassages, comparePassages, countChanges, mapRange, mergePassages, placeSuggestion, plainPassage, relocate, retext, settleMerge, splitChange, stable, suggestionParts, suggestionRanges, toBody, toPassage, wordDiff, withTokens,
   type Passage, type SerializedNode
 } from "../src/passages";
 
@@ -184,5 +184,26 @@ describe("suggestions", () => {
     expect(mapRange("The council met.", "The mayor met.", quote, wordDiff)).toBeNull();
     expect(toBody(null, []).root.children).toHaveLength(1);
     expect(bodyPassages(null)).toEqual([]);
+  });
+});
+
+describe("where a suggestion is marked", () => {
+  const marked = (base: SerializedNode[], proposed: SerializedNode[], current: string) => suggestionRanges({ base, proposed }, 0, current).map(({ start, end, change }) => [change, current.slice(start, end)]);
+  it("marks the words taken out, wherever they are now", () => {
+    expect(marked([p("The council met on Tuesday.")], [p("The council met on Monday.")], "The council met on Tuesday.")).toEqual([["removed", "Tuesday"]]);
+    expect(marked([p("The council met on Tuesday.")], [p("The council met on Monday.")], "Yesterday the council met on Tuesday.")).toEqual([["removed", "Tuesday"]]);
+  });
+  it("marks the word an addition goes beside", () => {
+    expect(marked([p("The council met.")], [p("The council met again.")], "The council met.")).toEqual([["changed", "met"]]);
+  });
+  it("marks new formatting without striking the words", () => {
+    expect(marked([p("The council met.")], [p("The ", text("council", 1), " met.")], "The council met.")).toEqual([["changed", "council"]]);
+  });
+  it("marks a whole passage that would go or become a heading", () => {
+    expect(marked([p("The council met.")], [], "The council met.")).toEqual([["removed", "The council met."]]);
+    expect(marked([p("Sunday hours")], [{ ...p("Sunday hours"), type: "heading", tag: "h2" }], "Sunday hours")).toEqual([["changed", "Sunday hours"]]);
+  });
+  it("marks nothing once those words are gone", () => {
+    expect(marked([p("The council met on Tuesday.")], [p("The council met on Monday.")], "The council met on Friday.")).toEqual([]);
   });
 });

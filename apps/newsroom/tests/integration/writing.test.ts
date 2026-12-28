@@ -11,7 +11,7 @@ import { changeAlternative, createAlternative, discardAlternative, mergeAlternat
 import { nameVersion, pruneVersions } from "../../src/writing/checkpoints";
 import { compareDrafts, restorePassage, versionCounts } from "../../src/writing/compare";
 import { changeDraft, readDraft } from "../../src/writing/draft";
-import { createChangeset, decideSuggestions, openSuggestionCount, saveOwnSuggestions, settleSuggestion, storySuggestionList } from "../../src/writing/suggestions";
+import { createChangeset, decideSuggestions, openSuggestionCount, saveOwnSuggestions, settleSuggestion, storySuggestionList, suggestionConflict } from "../../src/writing/suggestions";
 
 let payload: Payload;
 const accounts: Record<string, User> = {};
@@ -125,6 +125,9 @@ describe("suggested changes", () => {
     expect(result.outcomes).toEqual([{ id, result: "conflicted", reason: "edited" }]);
     expect((await texts(story))[0]).toContain("Monday");
     const passage = (await draftOf(story)).passages[0]!;
+    // Side by side: what it was made to, what it says, and the passage it most likely belongs in.
+    expect(await suggestionConflict(writer, story, id)).toMatchObject({ original: "The city council met on Wednesday to vote on the budget.", proposed: "The city council met on Friday to vote on the budget.", reason: "edited", passage: passage.id, passages: [{ id: passage.id, text: passage.passage.text }] });
+    await expect(suggestionConflict(await ctxFor("Reader"), story, id)).rejects.toEqual(status(403));
     await expect(settleSuggestion(writer, story, id, { use: "proposed", passage: passage.id, current: "something older" })).rejects.toEqual(status(409));
     await settleSuggestion(writer, story, id, { use: "text", text: "The city council met Monday, not Friday.", passage: passage.id, current: passage.passage.text });
     expect(await texts(story)).toEqual(["The city council met Monday, not Friday."]);
@@ -166,6 +169,10 @@ describe("suggested changes", () => {
     await expect(decideSuggestions(await ctxFor("Writer"), story, { ids, decision: "withdraw" })).rejects.toEqual(status(403));
     await decideSuggestions(await ctxFor("Writer"), story, { ids, decision: "reject" });
     expect(await texts(story)).toEqual(["A quiet afternoon."]);
+    // A browser that hadn't heard sends it again: it is told, and nothing is suggested twice.
+    const again = await suggest("Reader", story, [await rewrite(story, 0, "A loud evening.")]);
+    expect(again.suggestions).toHaveLength(0);
+    expect(again.decided).toEqual([{ index: 0, status: "rejected" }]);
     expect(await received("Reader", "suggestionDecisions", story)).toHaveLength(1);
   });
 

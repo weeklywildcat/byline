@@ -32,7 +32,7 @@ export function WritingSurface({ context, children }: { context: StoryScreenCont
   const on = collab?.session?.enabled === true;
   const [frame, width] = useElementWidth<HTMLDivElement>();
   const beside = width >= BESIDE;
-  return <div ref={frame} className="flex w-full items-start justify-center gap-4" data-writing-surface="">
+  return <div ref={frame} className="flex w-full items-start justify-center gap-4" data-writing-surface="" data-beside={on && beside && collab.panel !== null ? "" : undefined}>
     <div className="flex min-w-0 flex-1 flex-col gap-8">
       {on ? <AlternativeBanner /> : null}
       {children}
@@ -99,15 +99,18 @@ function Panel({ context, beside }: { context: StoryScreenContext; beside: boole
   </Tabs>;
 
   if (!beside) return <Sheet open={panel !== null} onOpenChange={(open) => { if (!open) close(); }}>
-    <SheetContent side="right" className="w-full gap-3 px-3 pt-3 sm:max-w-md" data-writing-panel="sheet">
+    <SheetContent side="right" className="gap-3 px-3 data-[side=right]:w-full data-[side=right]:sm:max-w-md" data-writing-panel="sheet">
       <SheetHeader className="p-0 pt-3 pr-10"><SheetTitle>Beside the article</SheetTitle><SheetDescription className="sr-only">Suggestions, comments and alternative drafts for this story.</SheetDescription></SheetHeader>
       {body}
     </SheetContent>
   </Sheet>;
   if (panel === null) return null;
-  return <aside className="sticky top-[calc(var(--byline-safe-top)+4.5rem)] mr-4 flex h-[calc(100dvh-6rem)] w-80 shrink-0 flex-col gap-2 border-l pl-4" aria-label="Beside the article" data-writing-panel="beside">
-    <div className="flex justify-end"><Button type="button" size="icon-xs" variant="ghost" aria-label="Close this panel" onClick={close}><X aria-hidden="true" /></Button></div>
-    {body}
+  return <aside className="mr-4 w-[21rem] shrink-0 self-stretch border-l pl-4" aria-label="Beside the article" data-writing-panel="beside">
+    {/* As tall as what is in it, so it stays in view beside a short article too. */}
+    <div className="sticky top-[calc(var(--byline-safe-top)+4.5rem)] flex max-h-[calc(100dvh-6rem)] flex-col gap-2">
+      <div className="flex justify-end"><Button type="button" size="icon-xs" variant="ghost" aria-label="Close this panel" onClick={close}><X aria-hidden="true" /></Button></div>
+      {body}
+    </div>
   </aside>;
 }
 

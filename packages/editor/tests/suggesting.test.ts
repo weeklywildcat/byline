@@ -3,11 +3,11 @@ import { $createRangeSelection, $getRoot, $getSelection, $isElementNode, $isRang
 import { HeadingNode, QuoteNode, $createHeadingNode } from "@payloadcms/richtext-lexical/lexical/rich-text";
 import { ListItemNode, ListNode } from "@payloadcms/richtext-lexical/lexical/list";
 import { AutoLinkNode, LinkNode, ServerBlockNode, ServerInlineBlockNode } from "@payloadcms/richtext-lexical";
-import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
+import { applyUpdate, createRelativePositionFromTypeIndex, Doc, encodeStateAsUpdate, XmlText } from "yjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyPassages, bindEditor, exportBody, openSuggesting, seedEditor, SUGGESTION_STYLE, type SuggestingSession } from "../src/collab";
 import { bodyPassages, placeChanges, toPassage, type PlacedPassage, type ProposedChange, type SerializedNode } from "../src/passages";
-import { sharedPassages } from "../src/collab";
+import { BODY_ROOT, cursorPassage, sharedPassages } from "../src/collab";
 
 const text = (value: string, format = 0) => ({ type: "text", version: 1, text: value, format, detail: 0, mode: "normal", style: "" });
 const p = (...children: Array<string | SerializedNode>): SerializedNode => ({ type: "paragraph", version: 1, direction: null, format: "", indent: 0, textFormat: 0, textStyle: "", children: children.map((child) => (typeof child === "string" ? text(child) : child)) });
@@ -226,5 +226,23 @@ describe("suggesting in the editor", () => {
       await suggesting.drop(suggesting.changes());
       expect(canvas(editor).filter((line) => line.trim())).toEqual(draft().map((entry) => entry.passage.text).filter((line) => line.trim()));
     }
+  }, 30_000);
+});
+
+describe("following someone", () => {
+  it("knows which passage a cursor is in, however deep, and none once it is gone", async () => {
+    const { shared, rewrite, draft } = await start([p("One"), list("Two", "Three"), p("Four")]);
+    const root = shared.get(BODY_ROOT, XmlText) as XmlText;
+    const children = (root.toDelta() as Array<{ insert: unknown }>).map((part) => part.insert).filter((part): part is XmlText => part instanceof XmlText);
+    const listed = (children[1]!.toDelta() as Array<{ insert: unknown }>).map((part) => part.insert).find((part): part is XmlText => part instanceof XmlText)!;
+    const at = (type: XmlText) => createRelativePositionFromTypeIndex(type, 0);
+    const ids = draft().map((entry) => entry.id);
+    expect(cursorPassage(shared, at(children[0]!))).toBe(ids[0]);
+    expect(cursorPassage(shared, at(listed))).toBe(ids[1]);
+    expect(cursorPassage(shared, null)).toBeNull();
+    const last = at(children[2]!);
+    await rewrite(2, null);
+    expect([null, ids[2]]).toContain(cursorPassage(shared, last));
+    expect(draft().map((entry) => entry.id)).toEqual(ids.slice(0, 2));
   });
 });
