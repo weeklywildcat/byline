@@ -5978,6 +5978,24 @@ html[data-byline-theme="weekly-wildcat"] :is(.section-page-shell h1, .author-pro
   margin-bottom: 0;
 }
 
+.byline-page .about-prose blockquote {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  border-left: 3px solid var(--accent);
+  font-family: var(--font-ui);
+  font-size: 0.98rem;
+  line-height: 1.55;
+  margin: 0 0 1.2em;
+  padding: 14px 18px;
+}
+
+.byline-page .about-prose ul {
+  font-family: var(--font-serif);
+  font-size: 1.12rem;
+  line-height: 1.62;
+  margin: 0 0 1.05em;
+  padding-left: 1.2em;
+}
+
 .about-prose h3,
 .about-editors h3 {
   font-family: var(--font-ui);

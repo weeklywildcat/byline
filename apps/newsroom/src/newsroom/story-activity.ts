@@ -1,4 +1,5 @@
 import type { CollectionAfterChangeHook, CollectionBeforeChangeHook, PayloadRequest } from "payload";
+import { COLLAB_WRITE, type CollabWriteContext } from "../collab/context";
 import { relationChanged, relationId, relationIds } from "../access/user";
 import { actAsScheduledJob, actorFor, attributionData, attributionFor } from "../activity/attribution";
 import { inTransaction } from "../db/locks";
@@ -85,6 +86,9 @@ export const stampStoryVersion: CollectionBeforeChangeHook = async ({ data, req,
   data.versionActor = actorFor(req);
   data.versionOrigin = origin;
   data.versionApplication = application;
+  // A checkpoint of a shared draft names everyone who wrote since the last one; any other version, its one actor.
+  const collab = req.context?.[COLLAB_WRITE] as CollabWriteContext | undefined;
+  data.versionContributors = collab ? collab.contributors : data.versionActor ? [data.versionActor] : [];
   return data;
 };
 

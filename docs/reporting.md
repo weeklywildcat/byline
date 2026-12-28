@@ -28,8 +28,8 @@ A capture is routed to **one canonical home** by `routeCapture()`
 | --- | --- |
 | typed private note | `reporting-notes` |
 | pasted reporting URL | the Story plan's existing Files & links |
-| photograph | Media (the one asset system), with capture provenance |
-| interview recording, PDF, document | private `reporting-files` |
+| photograph taken for publication (Field Mode) | Media (the one asset system), with capture provenance |
+| interview recording, document, anything dropped into Files | private `reporting-files` |
 | imported transcript | `reporting-transcripts` |
 | live text for readers | `live-updates` |
 
@@ -92,6 +92,11 @@ read access, with `Cache-Control: private, no-store`. Nothing here is in any
 public projection, snapshot, feed or build. Promoting outside material for
 publication is a separate, deliberate Media workflow.
 
+It keeps audio, PDF, Word, Excel, PowerPoint, RTF, text, Markdown, CSV, zip,
+MP4 and QuickTime video, and images (`REPORTING_FILE_MIME_TYPES`). An image's
+tile uses `GET /api/byline/reporting/files/:id/preview`: a small copy made for
+that request under the same read access and never stored. HEIC has no preview.
+
 Payload's multipart limit is the larger of Media's (50 MB, still enforced for
 Media) and reporting's (300 MB, for long interviews).
 
@@ -131,7 +136,7 @@ The chain stays inspectable (`GET /api/byline/reporting/selections/:id/provenanc
 Source → Appointment → Recording → Transcript → Selection → Verified quote → Reported Quote → Story
 ```
 
-A Reported Quote inserted from Write's **Reporting reference** carries the
+Existing Reported Quote blocks with linked reporting provenance carry the
 selection's id in a private block field (`reportingSelection`). The semantic
 article body never includes it (tested), so it never reaches Live Preview, a
 snapshot or the public site. Each Story save maintains the indexed reverse
@@ -146,11 +151,11 @@ transcription service.
 
 A reporter adds a transcript deliberately:
 
-- **For a recording:** use **Add transcript** on the audio item and upload
+- **For a recording:** use **Add transcript** in the recording's menu and upload
   `.txt`, `.srt` or `.vtt`. The transcript attaches to that exact recording
   and inherits its Story, Source, Appointment, confidentiality and ground-rule
   snapshot.
-- **Without a recording:** use **Capture → Transcript only**. Byline keeps the
+- **Without a recording:** use **New → Transcript without a recording**. Byline keeps the
   uploaded transcript file as the private reporting document that owns the
   transcript.
 - **Replace:** an existing transcript can be replaced by uploading a new file
@@ -172,32 +177,30 @@ explicit destructive confirmation in the UI.
 
 ## Screens
 
-- **Plan → Reporting**: search, `+ Capture` (Note, Interview, Upload file,
-  Upload photo, Add link, Upload transcript), Up next, a single Material feed with
-  view filters (All, Audio, Documents, Photos, Notes), and Sources and
-  Appointments (a rail at ≥880px of the section, otherwise a Sheet), then the
-  Story's saved quotes and whether each is verified. Capturing from
-  a Source or Appointment pre-binds it. Ground rules are edited from the
-  Source's badge. The Interview panel records in the browser or uploads an
-  existing audio file (MP3, M4A, WAV, AAC, Ogg, WebM, checked by
-  `recordingUploadProblem` before sending); either becomes the same private
-  recording with the bound Source and Appointment. Save the recording first;
-  audio rows then expose **Add transcript**, **Upload replacement** or
-  **Replace transcript** so the transcript is always attached to the correct
-  interview. **Capture → Transcript only** is reserved for a transcript that
-  intentionally has no recording.
+- **Plan → Files**: one folder. Drop files anywhere on it or use **New** (Upload
+  files, Note, Link, Record an interview, Transcript without a recording, Open
+  in Field Mode). Everything shows together, newest first, as tiles or a list
+  (remembered per account), with search and a filter that offers only the kinds
+  the Story has. Clicking opens a thing; its menu (or a right-click) has the
+  rest: edit, make confidential, add or replace a transcript, remove. A file
+  Byline can't keep says so before it uploads (`reportingUploadProblem`).
+  Whatever is dropped or uploaded here is private to the Story, photos
+  included; photos for publication go in through Media (or Field Mode).
+- **Sources** (a Sheet from Files): the Story's sources with their ground rules,
+  and its appointments. **Record** or a note started there is filed with that
+  person. The Interview panel records in the browser or uploads an existing
+  audio file (`recordingUploadProblem`); either becomes the same private
+  recording. Add the transcript from the recording's own menu so it is always
+  attached to the right interview.
 - **Transcript** (`?transcript=<id>`, a focused view with Back to Plan): pinned audio, timestamps
   that seek, the active passage following playback, an `InputGroup` search
   with next/previous and a count, in-place speaker and text edits, and a
   selection bar docked in the layout (never over the words) with Save
   highlight, Save quote and Copy. Source, ground rules and saved quotes sit in
   a Resizable panel at ≥880px, otherwise a Sheet.
-- **Write → Reporting reference**: the Story's saved quotes, notes,
-  recordings and sources, searchable; a pane beside the article when there is
-  room, otherwise a Sheet. Verified quotes: Play source, Copy, Insert quote
-  (the existing Reported Quote block with words and attribution). Unverified:
-  Verify before inserting. Off the record: no insert. Notes can be copied;
-  transcripts open in full.
+Saved quotes and their verification status remain under Plan → Files.
+Open a transcript to read or copy a quote and return to Write to edit the
+article. Existing linked quote blocks retain their provenance.
 
 ## Privacy
 

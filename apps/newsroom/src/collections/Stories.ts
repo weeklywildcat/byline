@@ -25,6 +25,10 @@ import {
 import { legacyIdField, slugField } from "../fields/slug";
 import { storyLivePreview } from "../preview/config";
 import { staleApprovalsAfterStoryChange } from "../newsroom/review";
+import { collabDb, deleteStoryDocuments } from "../collab/db";
+import { deleteStoryWriting } from "../writing/alternatives";
+import { pruneStoryVersions } from "../writing/checkpoints";
+import { fenceCollaborativeStory, guardCollaborativeContent, retireAfterRestore } from "../collab/guard";
 
 /**
  * Keep the story's plan in step: create it with the story, and copy the
@@ -151,7 +155,8 @@ export const Stories: CollectionConfig = {
     livePreview: storyLivePreview
   },
   versions: {
-    maxPerDoc: 200,
+    // Pruned by writing/checkpoints.ts instead, which keeps versions something still depends on.
+    maxPerDoc: 0,
     drafts: {
       autosave: { interval: 1200 },
       schedulePublish: true,
@@ -193,7 +198,7 @@ export const Stories: CollectionConfig = {
     }
   },
   hooks: {
-    beforeOperation: [({ args, operation, req, overrideAccess }) => {
+    beforeOperation: [fenceCollaborativeStory, ({ args, operation, req, overrideAccess }) => {
       if ((operation === "update" || operation === "restoreVersion") && !overrideAccess && !args.draft && !atLeast(requestUser(req), "editor")) {
         throw new APIError("Only editors can change a public story. Save your edits as a draft.", 403);
       }
@@ -207,11 +212,14 @@ export const Stories: CollectionConfig = {
       data.versionRestored = Boolean(restore);
       delete req.context.bylineVersionRestore;
       return data;
-    }, stampStoryVersion, pinContentFormat, requireStoryFacts, guardPrivilegedBlocks, requireCompleteBody, requirePublishableMedia, guardOffRecordQuotes, stampFirstPublication, urlChanges.beforeChange, beforeStoryActivity],
-    afterChange: [syncPlan, urlChanges.afterChange, afterStoryActivity, queueFactsAfterStoryChange, notifyAfterStoryChange, syncQuoteProvenance, seedDistributionAfterStoryChange, staleApprovalsAfterStoryChange],
+    }, guardCollaborativeContent, stampStoryVersion, pinContentFormat, requireStoryFacts, guardPrivilegedBlocks, requireCompleteBody, requirePublishableMedia, guardOffRecordQuotes, stampFirstPublication, urlChanges.beforeChange, beforeStoryActivity],
+    afterChange: [retireAfterRestore, syncPlan, urlChanges.afterChange, afterStoryActivity, queueFactsAfterStoryChange, notifyAfterStoryChange, syncQuoteProvenance, seedDistributionAfterStoryChange, staleApprovalsAfterStoryChange, pruneStoryVersions],
     beforeDelete: [async ({ id, req }) => {
       // A hard delete removes private dependents; the ordinary trash update keeps them.
       const where = { story: { equals: id } };
+      const db = await collabDb(req.payload, req);
+      await deleteStoryDocuments(db, Number(id));
+      await deleteStoryWriting(db, Number(id));
       await req.payload.db.deleteMany({ collection: "story-notes", where, req });
       await req.payload.db.deleteMany({ collection: "story-activity", where, req });
       await req.payload.db.deleteMany({ collection: "notifications", where, req });
@@ -324,6 +332,8 @@ export const Stories: CollectionConfig = {
     { name: "plan", type: "join", collection: "story-plans", on: "story", admin: { hidden: true } },
     { name: "versionActor", type: "number", admin: { hidden: true }, access: { create: () => false, update: () => false } },
     { name: "versionRestored", type: "checkbox", admin: { hidden: true }, access: { create: () => false, update: () => false } },
+    // Everyone whose writing went into this version of a collaborative draft (account ids). Never the public byline.
+    { name: "versionContributors", type: "json", admin: { hidden: true }, access: { create: () => false, update: () => false } },
     // How this version was saved: in Byline, through a connected app, or by Byline itself (docs/newsroom-activity.md).
     ...attributionFields("version"),
     // Migration provenance only. Keep the imported ID in storage, but never let

@@ -74,6 +74,7 @@ export interface Config {
     'content-health': ContentHealth;
     'video-facts': VideoFact;
     notifications: Notification;
+    'push-subscriptions': PushSubscription;
     'donation-waitlist': DonationWaitlist;
     people: Person;
     media: Media;
@@ -140,6 +141,7 @@ export interface Config {
     'content-health': ContentHealthSelect<false> | ContentHealthSelect<true>;
     'video-facts': VideoFactsSelect<false> | VideoFactsSelect<true>;
     notifications: NotificationsSelect<false> | NotificationsSelect<true>;
+    'push-subscriptions': PushSubscriptionsSelect<false> | PushSubscriptionsSelect<true>;
     'donation-waitlist': DonationWaitlistSelect<false> | DonationWaitlistSelect<true>;
     people: PeopleSelect<false> | PeopleSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
@@ -195,12 +197,14 @@ export interface Config {
     publication: Publication;
     'distribution-settings': DistributionSetting;
     'analytics-integration': AnalyticsIntegration;
+    'story-flow': StoryFlow;
     'payload-jobs-stats': PayloadJobsStat;
   };
   globalsSelect: {
     publication: PublicationSelect<false> | PublicationSelect<true>;
     'distribution-settings': DistributionSettingsSelect<false> | DistributionSettingsSelect<true>;
     'analytics-integration': AnalyticsIntegrationSelect<false> | AnalyticsIntegrationSelect<true>;
+    'story-flow': StoryFlowSelect<false> | StoryFlowSelect<true>;
     'payload-jobs-stats': PayloadJobsStatsSelect<false> | PayloadJobsStatsSelect<true>;
   };
   locale: null;
@@ -217,6 +221,7 @@ export interface Config {
       'scan-content-health': TaskScanContentHealth;
       'refresh-video-facts': TaskRefreshVideoFacts;
       'deliver-notification': TaskDeliverNotification;
+      'deliver-push': TaskDeliverPush;
       'send-due-digest': TaskSendDueDigest;
       'deliver-mcp-events': TaskDeliverMcpEvents;
       'activate-front-page': TaskActivateFrontPage;
@@ -322,6 +327,15 @@ export interface Story {
   };
   versionActor?: number | null;
   versionRestored?: boolean | null;
+  versionContributors?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   versionOrigin?: ('direct' | 'integration' | 'system') | null;
   versionApplication?: {
     clientId?: string | null;
@@ -630,6 +644,7 @@ export interface StoryPlan {
   createdBy?: (number | null) | User;
   preset?: string | null;
   distributionSeededAt?: string | null;
+  collaborative?: boolean | null;
   /**
    * May publish live updates on this story (only live updates; never the article).
    */
@@ -714,6 +729,15 @@ export interface StoryActivity {
     | 'review-override'
     | 'review-routing-failed'
     | 'review-cancelled'
+    | 'suggestions-made'
+    | 'suggestions-accepted'
+    | 'suggestions-rejected'
+    | 'conflict-resolved'
+    | 'version-named'
+    | 'passage-restored'
+    | 'alternative-created'
+    | 'alternative-submitted'
+    | 'alternative-merged'
     | 'comment-added'
     | 'distribution-assigned'
     | 'distribution-ready'
@@ -837,6 +861,18 @@ export interface StoryNote {
   author?: (number | null) | User;
   text: string;
   resolved?: boolean | null;
+  onDraft?: boolean | null;
+  anchor?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  suggestion?: number | null;
+  alternative?: number | null;
   replies?:
     | {
         author?: (number | null) | User;
@@ -925,7 +961,13 @@ export interface Notification {
     | 'frontPageFailures'
     | 'reviewComplete'
     | 'reviewRouting'
-    | 'taskAssignments';
+    | 'taskAssignments'
+    | 'liveDesk'
+    | 'assignmentBlocked'
+    | 'storyPublished'
+    | 'mentions'
+    | 'suggestions'
+    | 'suggestionDecisions';
   story?: (number | null) | Story;
   actor?: (number | null) | User;
   detail?: string | null;
@@ -945,6 +987,21 @@ export interface Notification {
   inbox?: boolean | null;
   readAt?: string | null;
   emailState?: ('none' | 'pending' | 'sent' | 'failed' | 'skipped') | null;
+  pushState?: ('none' | 'pending' | 'sent' | 'failed' | 'skipped') | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "push-subscriptions".
+ */
+export interface PushSubscription {
+  id: number;
+  user: number | User;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  label?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2013,6 +2070,7 @@ export interface PayloadJob {
           | 'scan-content-health'
           | 'refresh-video-facts'
           | 'deliver-notification'
+          | 'deliver-push'
           | 'send-due-digest'
           | 'deliver-mcp-events'
           | 'activate-front-page'
@@ -2059,6 +2117,7 @@ export interface PayloadJob {
         | 'scan-content-health'
         | 'refresh-video-facts'
         | 'deliver-notification'
+        | 'deliver-push'
         | 'send-due-digest'
         | 'deliver-mcp-events'
         | 'activate-front-page'
@@ -2256,6 +2315,7 @@ export interface StoriesSelect<T extends boolean = true> {
   plan?: T;
   versionActor?: T;
   versionRestored?: T;
+  versionContributors?: T;
   versionOrigin?: T;
   versionApplication?:
     | T
@@ -2295,6 +2355,7 @@ export interface StoryPlansSelect<T extends boolean = true> {
   createdBy?: T;
   preset?: T;
   distributionSeededAt?: T;
+  collaborative?: T;
   livePublishers?: T;
   liveCoverage?:
     | T
@@ -2345,6 +2406,10 @@ export interface StoryNotesSelect<T extends boolean = true> {
   author?: T;
   text?: T;
   resolved?: T;
+  onDraft?: T;
+  anchor?: T;
+  suggestion?: T;
+  alternative?: T;
   replies?:
     | T
     | {
@@ -2411,6 +2476,20 @@ export interface NotificationsSelect<T extends boolean = true> {
   inbox?: T;
   readAt?: T;
   emailState?: T;
+  pushState?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "push-subscriptions_select".
+ */
+export interface PushSubscriptionsSelect<T extends boolean = true> {
+  user?: T;
+  endpoint?: T;
+  p256dh?: T;
+  auth?: T;
+  label?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -3616,6 +3695,16 @@ export interface AnalyticsIntegration {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "story-flow".
+ */
+export interface StoryFlow {
+  id: number;
+  mode: 'guided' | 'open';
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-jobs-stats".
  */
 export interface PayloadJobsStat {
@@ -3836,6 +3925,16 @@ export interface AnalyticsIntegrationSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "story-flow_select".
+ */
+export interface StoryFlowSelect<T extends boolean = true> {
+  mode?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-jobs-stats_select".
  */
 export interface PayloadJobsStatsSelect<T extends boolean = true> {
@@ -3936,6 +4035,16 @@ export interface TaskRefreshVideoFacts {
  * via the `definition` "TaskDeliver-notification".
  */
 export interface TaskDeliverNotification {
+  input: {
+    notificationId: number;
+  };
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDeliver-push".
+ */
+export interface TaskDeliverPush {
   input: {
     notificationId: number;
   };

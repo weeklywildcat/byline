@@ -2,6 +2,7 @@ import type { Endpoint } from "payload";
 import { body, handle, idParam } from "../newsroom/http";
 import { createReportingNote, deleteReportingMaterial, setSourceGroundRules, updateReportingFile, updateReportingNote, uploadCapturePhoto, uploadReportingFile, type FileInput, type NoteInput, type PhotoInput } from "./capture";
 import { storyReporting } from "./material";
+import { reportingFilePreview } from "./preview";
 import {
   createSelection,
   deleteSelection,
@@ -39,6 +40,8 @@ export const reportingEndpoints: Endpoint[] = [
   { path: "/byline/reporting/files/:id", method: "patch", handler: handle(async (ctx, req) => updateReportingFile(ctx, idParam(req), await body(req))) },
   { path: "/byline/reporting/files/:id", method: "delete", handler: handle((ctx, req) => deleteReportingMaterial(ctx, "reporting-files", idParam(req))) },
   { path: "/byline/reporting/sources/:id/ground-rules", method: "patch", handler: handle(async (ctx, req) => setSourceGroundRules(ctx, idParam(req), await body(req))) },
+  // A small picture of a private image, made for this request and never stored.
+  { path: "/byline/reporting/files/:id/preview", method: "get", handler: handle((ctx, req) => reportingFilePreview(ctx, idParam(req))) },
   // Transcripts load only when opened.
   { path: "/byline/reporting/transcripts/:id", method: "get", handler: handle((ctx, req) => transcriptDetail(ctx, idParam(req))) },
   { path: "/byline/reporting/transcripts/:id", method: "patch", handler: handle(async (ctx, req) => editTranscript(ctx, idParam(req), await body<TranscriptEdit>(req))) },

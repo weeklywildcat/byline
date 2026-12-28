@@ -6,6 +6,7 @@ import { repositoryInteractiveRegistry } from "@byline/story-presentations/inter
 import { repositoryTrackerRegistry } from "@byline/story-presentations/trackers";
 import { ValidationError, type CollectionBeforeChangeHook, type FieldHook, type Payload, type PayloadRequest } from "payload";
 import { atLeast, requestUser } from "../access/user";
+import { COLLAB_WRITE } from "../collab/context";
 import { embeddableDataProjects } from "../data/embed";
 import { loadPreviewPublication } from "../preview/publication";
 import { publicEventReference, publicStoryReference } from "../public/references";
@@ -37,6 +38,8 @@ export const repositoryTrackersForServer = () => repositoryTrackerRegistry({ fix
 export const guardPrivilegedBlocks: CollectionBeforeChangeHook = ({ data, originalDoc, req }) => {
   if (req.context?.bylineImport === true || req.context?.bylineSystem === true) return data;
   if (data.body === undefined) return data;
+  // A shared draft mixes several writers; each one's changes to these blocks were checked as they arrived (collab/room.ts).
+  if (req.context?.[COLLAB_WRITE]) return data;
   // Scripts, jobs and the importer run without an account; access control already decided who may reach an HTTP save.
   if (!req.user) return data;
   if (atLeast(requestUser(req), "editor")) return data;

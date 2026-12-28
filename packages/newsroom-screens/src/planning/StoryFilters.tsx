@@ -47,6 +47,7 @@ function moreFilterChips(filters: PlanningFilters): Array<{ key: string; label: 
   if (filters.visualStatus) chips.push({ key: "visual", label: `Visuals: ${VISUAL_STATUSES.find((item) => item.value === filters.visualStatus)?.label || filters.visualStatus}`, clear: { visualStatus: "" } });
   if (filters.deadlineFrom || filters.deadlineTo) chips.push({ key: "deadline", label: `Deadline ${filters.deadlineFrom || "…"} – ${filters.deadlineTo || "…"}`, clear: { deadlineFrom: "", deadlineTo: "" } });
   if (filters.plannedFrom || filters.plannedTo) chips.push({ key: "planned", label: `Planned ${filters.plannedFrom || "…"} – ${filters.plannedTo || "…"}`, clear: { plannedFrom: "", plannedTo: "" } });
+  if (filters.starred) chips.push({ key: "starred", label: "Starred", clear: { starred: false } });
   if (filters.mine) chips.push({ key: "mine", label: "Mine", clear: { mine: false } });
   if (filters.unassigned) chips.push({ key: "unassigned", label: "Unassigned", clear: { unassigned: false } });
   if (filters.overdue) chips.push({ key: "overdue", label: "Overdue", clear: { overdue: false } });

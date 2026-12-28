@@ -37,9 +37,10 @@ export function LeadImage({ readOnly }: { readOnly: boolean }) {
   if (id === null) {
     return (
       <MediaPlaceholder
+        compact
         kind="image"
         title="Lead image"
-        description="The photograph at the top of the story. Choose it from Media or upload it; its credit comes from Media."
+        description="The photograph at the top of the story."
         readOnly={readOnly}
         onChosen={(assets) => { if (assets[0]) setLeadImage(assets[0].id); }}
       />

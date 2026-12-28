@@ -2,9 +2,10 @@ import { StoryNotes } from "./collections/StoryNotes";
 import { ContentHealth } from "./collections/ContentHealth";
 import { VideoFacts } from "./collections/VideoFacts";
 import { Notifications } from "./collections/Notifications";
+import { PushSubscriptions } from "./collections/PushSubscriptions";
 import { DonationWaitlist } from "./collections/DonationWaitlist";
 import { deliverMcpEventsTask } from "./mcp/events";
-import { deliverNotificationTask, sendDueDigestTask, withFailureNotice } from "./newsroom/notifications";
+import { deliverNotificationTask, deliverPushTask, sendDueDigestTask, withFailureNotice } from "./newsroom/notifications";
 import { refreshVideoFactsTask } from "./newsroom/video-facts";
 import { contentHealthTask } from "./newsroom/health/content-health";
 import { StoryActivity } from "./collections/StoryActivity";
@@ -21,6 +22,10 @@ import { WEB_APP_ICON_BASE, WEB_APP_MANIFEST_PATH } from "./newsroom/web-app-man
 import { atLeast, newsroomUser } from "./access/user";
 import { googleEndpoints } from "./auth/google-endpoints";
 import { addModernAuthTables } from "./auth/modern-db";
+import { collaborationMode } from "./collab/config";
+import { addCollabTables } from "./collab/db";
+import { addWritingTables } from "./writing/db";
+import { hideCollaborativeLocks } from "./collab/guard";
 import { passkeyEndpoints } from "./auth/passkey-endpoints";
 import { dbscEndpoints } from "./auth/dbsc-endpoints";
 import { AnalyticsIntegration } from "./globals/AnalyticsIntegration";
@@ -52,6 +57,7 @@ import { FrontPageRevisions } from "./collections/FrontPage";
 import { DistributionItems, DistributionSettings } from "./collections/Distribution";
 import { distributionEndpoints } from "./distribution/endpoints";
 import { Publication } from "./globals/Publication";
+import { StoryFlowSettings } from "./globals/StoryFlow";
 import { withPublicTracking } from "./public/tracking";
 import { preparePublicSnapshotTask } from "./public/snapshot/task";
 import { deployPublicSiteTask } from "./public/deployment";
@@ -103,6 +109,7 @@ const collections: CollectionConfig[] = [
   ContentHealth,
   VideoFacts,
   Notifications,
+  PushSubscriptions,
   DonationWaitlist,
   People,
   Media,
@@ -163,7 +170,7 @@ export default buildConfig({
     : {}),
   collections: collections.map((collection) => withImportIdGuard(withPublicTracking(collection))),
   // The publication's public configuration (administrators; drafts stage changes, only the published Global is public).
-  globals: [Publication, DistributionSettings, AnalyticsIntegration],
+  globals: [Publication, DistributionSettings, AnalyticsIntegration, StoryFlowSettings],
   // Camera originals are larger than Payload's 20 MB multipart default, and interview recordings larger still.
   // The multipart limit is the larger of the two; Media refuses anything over its own limit (collections/Media.ts).
   upload: { limits: { fileSize: Math.max(MEDIA_UPLOAD_MAX_BYTES, REPORTING_LIMITS.fileBytes) } },
@@ -176,9 +183,10 @@ export default buildConfig({
     migrationDir: path.resolve(dirname, "migrations"),
     // The WordPress import keeps existing IDs; `dropClientIds` stops anyone else choosing one.
     allowIDOnCreate: true,
-    beforeSchemaInit: [addPublicationStateTable, addPresenceSessionsTable, addPollTables, addMcpTables, addModernAuthTables]
+    beforeSchemaInit: [addPublicationStateTable, addPresenceSessionsTable, addPollTables, addMcpTables, addModernAuthTables, addCollabTables, addWritingTables]
   }),
   graphQL: { disable: true },
+  onInit: hideCollaborativeLocks,
   // The newsroom screens' API (/api/byline/...); every handler re-checks the account.
   endpoints: [...donationWaitlistEndpoints, ...newsroomEndpoints, ...reportingEndpoints, ...fieldEndpoints, ...frontPageEndpoints, ...distributionEndpoints, ...dataEndpoints, ...pollEndpoints, ...googleEndpoints, ...passkeyEndpoints, ...dbscEndpoints, ...analyticsEndpoints],
   admin: {
@@ -202,6 +210,8 @@ export default buildConfig({
     // Read by Byline's client screens: dates show in the newsroom's timezone, never the browser's.
     custom: {
       newsroomTimeZone: newsroomTimeZone(),
+      // Whether Stories here may be written together: the Story screen holds typing until it knows if this one is (ui/collab/StoryCollab.tsx).
+      collaboration: collaborationMode() !== "off",
       // The repository's story presentations as plain identities, for the Story header's status (the
       // components themselves never enter the admin bundle). Fixtures (story IDs 6 and 10) are development only.
       storyPresentations: describeStoryPresentations(storyPresentationRegistry({ fixtures: process.env.BYLINE_STORY_PRESENTATION_FIXTURES === "1" && process.env.NODE_ENV !== "production" })),
@@ -280,7 +290,7 @@ export default buildConfig({
       withFailureNotice(preparePublicationMediaTask, "Media preparation"),
       withFailureNotice(preparePublicSnapshotTask, "Public snapshot preparation"),
       withFailureNotice(deployPublicSiteTask, "Public site deployment"),
-      advancePublicRevisionTask, contentHealthTask, refreshVideoFactsTask, deliverNotificationTask, sendDueDigestTask, deliverMcpEventsTask,
+      advancePublicRevisionTask, contentHealthTask, refreshVideoFactsTask, deliverNotificationTask, deliverPushTask, sendDueDigestTask, deliverMcpEventsTask,
       withFailureNotice(activateFrontPageTask, "Front Page activation")
     ]
   },

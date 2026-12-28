@@ -3,7 +3,6 @@ import { canChangeMaterial, reportingAudience } from "../access/reporting-contex
 import { canPublishLive, readLiveSettings } from "../access/live-context";
 import { scopeManages, scopeParticipates } from "../access/story-context";
 import { atLeast, relationId } from "../access/user";
-import { localDay } from "../domain/dates";
 import {
   normalizeGroundRules,
   sortMaterial,
@@ -64,8 +63,6 @@ export type ReportingWorkspace = {
     postLive: boolean;
     overrideOffRecord: boolean;
   };
-  /** Appointments still to happen (or without a time yet), soonest first. */
-  upNext: ReportingAppointment[];
   sources: ReportingSource[];
   appointments: ReportingAppointment[];
   materials: StoryMaterialItem[];
@@ -196,13 +193,6 @@ export async function storyReporting(ctx: ScreenContext, storyId: number): Promi
     text: [row.headline, lexicalToPlainText(row.body)].filter(Boolean).join(" — ").slice(0, 400), state: row.state === "draft" ? "draft" : "published", source: null, appointment: null
   }));
 
-  const today = localDay(ctx.now, ctx.timeZone);
-  const upNext = appointments
-    .filter((appointment) => appointment.status !== "completed" && appointment.status !== "cancelled")
-    .filter((appointment) => appointment.startAt ? appointment.startAt >= new Date(ctx.now.getTime() - 3 * 3600_000).toISOString() : (appointment.windowEnd ?? appointment.windowStart ?? today) >= today)
-    .sort((a, b) => (a.startAt ?? `${a.windowStart ?? "9999"}T99`).localeCompare(b.startAt ?? `${b.windowStart ?? "9999"}T99`))
-    .slice(0, 5);
-
   return {
     story: { id: storyId, headline: story.headline ?? "Untitled story", published: story._status === "published", liveState: liveSettings.mode === "live" ? liveSettings.state : "off" },
     capabilities: {
@@ -211,7 +201,6 @@ export async function storyReporting(ctx: ScreenContext, storyId: number): Promi
       postLive,
       overrideOffRecord: atLeast(ctx.user, "editor")
     },
-    upNext,
     sources,
     appointments,
     materials: sortMaterial([...notes, ...files, ...captured.docs.map((row) => mediaItem(row, "capture")), ...assigned.map((row) => mediaItem(row, "assignment")), ...resources, ...liveItems]),

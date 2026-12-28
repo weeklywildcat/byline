@@ -16,7 +16,7 @@ export function toolMetadata(write = false, scopes: AdvancedScope | AdvancedScop
   };
 }
 
-const writeReads = new Set(["story_readiness", "story_history_list", "story_history_get", "story_review_get", "media_list"]);
+const writeReads = new Set(["story_readiness", "story_history_list", "story_history_get", "story_review_get", "media_list", "story_passages_get", "story_versions_compare", "story_suggestions_list"]);
 const reportingReads = new Set(["event_plan_notes_get", "meeting_notes_get", "project_decisions_list", "collection_reporting_get", "story_resources_list", "reporting_files_list", "reporting_transcripts_list", "reporting_transcript_get", "story_notes_list", "sources_list", "reporting_notes_list"]);
 const publishReads = new Set(["front_page_get", "story_distribution_get", "distribution_get", "story_corrections_list", "story_live_desk"]);
 export function expandedReadMetadata(name: string) {

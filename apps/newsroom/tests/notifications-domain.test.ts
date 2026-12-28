@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  defaultNotificationPreferences, describeNotification, isNotificationKind, NOTIFICATION_KINDS, notificationEmail, relativeTime, reminderFacts, resolveNotificationPreferences
+  asksForAction, assignmentKey, defaultNotificationPreferences, describeNotification, isNotificationKind, isPushEndpoint, isUrgent, NOTIFICATION_KINDS, notificationEmail, notificationPath, pushMessage, quietUntil, relativeTime, reminderFacts, resolveNotificationPreferences
 } from "../src/domain/notifications";
 
 describe("notification preferences", () => {
@@ -24,8 +24,9 @@ describe("notification preferences", () => {
     for (const value of [undefined, null, "x", 3, []]) expect(resolveNotificationPreferences(value)).toEqual(defaultNotificationPreferences());
   });
 
-  it("recognizes the eight WordPress kinds plus Reporting's, Front Page's, Distribution's, Review's and task assignments", () => {
-    expect(NOTIFICATION_KINDS).toHaveLength(16);
+  it("recognizes the eight WordPress kinds plus Reporting's, Front Page's, Distribution's, Review's, task assignments and writing together's", () => {
+    expect(NOTIFICATION_KINDS).toHaveLength(22);
+    for (const kind of ["mentions", "suggestions", "suggestionDecisions"]) expect(isNotificationKind(kind)).toBe(true);
     expect(isNotificationKind("taskAssignments")).toBe(true);
     expect(isNotificationKind("reviewRouting")).toBe(true);
     expect(isNotificationKind("transcriptReady")).toBe(true);
@@ -168,5 +169,47 @@ describe("relative time", () => {
     expect(relativeTime("2026-11-09T11:59:40Z", now)).toBe("just now");
     expect(relativeTime("2026-11-09T11:55:00Z", now)).toBe("5 min ago");
     expect(relativeTime("2026-11-09T09:00:00Z", now)).toBe("3 h ago");
+  });
+});
+
+describe("push", () => {
+  const zone = "America/New_York";
+
+  it("is on by default with quiet hours, and only an explicit false turns either off", () => {
+    expect(resolveNotificationPreferences(undefined)).toMatchObject({ quietHours: true, push: { liveDesk: true } });
+    expect(resolveNotificationPreferences({ quietHours: false, push: { liveDesk: false } })).toMatchObject({ quietHours: false, push: { liveDesk: false, readyForReview: true } });
+  });
+
+  it("holds a push from 9 p.m. until 7 the next morning, newsroom time", () => {
+    expect(quietUntil(new Date("2026-11-09T17:00:00Z"), zone)).toBeNull(); // noon
+    expect(quietUntil(new Date("2026-11-10T01:59:00Z"), zone)).toBeNull(); // 8:59 p.m.
+    expect(quietUntil(new Date("2026-11-10T02:00:00Z"), zone)?.toISOString()).toBe("2026-11-10T12:00:00.000Z"); // 9 p.m.
+    expect(quietUntil(new Date("2026-11-10T08:00:00Z"), zone)?.toISOString()).toBe("2026-11-10T12:00:00.000Z"); // 3 a.m.
+    expect(quietUntil(new Date("2026-11-10T12:00:00Z"), zone)).toBeNull(); // 7 a.m.
+  });
+
+  it("lets only the live desk and an appointment about to start through at night", () => {
+    expect(isUrgent({ kind: "liveDesk" })).toBe(true);
+    expect(isUrgent({ kind: "appointments", reminder: { type: "appointment", target: "appointment", when: "in 1 hour" } })).toBe(true);
+    expect(isUrgent({ kind: "readyForReview" })).toBe(false);
+  });
+
+  it("asks for action on work, not on news or reminders", () => {
+    expect(asksForAction({ kind: "storyReturned" })).toBe(true);
+    expect(asksForAction({ kind: "storyPublished" })).toBe(false);
+    expect(asksForAction({ kind: "appointments", reminder: { type: "appointment", target: "appointment", when: "in 1 hour" } })).toBe(false);
+  });
+
+  it("opens the exact screen and replaces an earlier push about the same thing", () => {
+    expect(assignmentKey({ productionId: 3 })).toBe("production-3");
+    expect(notificationPath("assignmentBlocked", 4, { taskId: 12 })).toBe("/assignments?item=task-12");
+    expect(notificationPath("liveDesk", 4, { tab: "live" })).toBe("/collections/stories/4?tab=live");
+    const message = pushMessage({ kind: "liveDesk", actor: "Ada", story: "The game", detail: null }, { id: 9, storyId: 4, path: "/admin/collections/stories/4?tab=live", unread: 2 });
+    expect(message).toEqual({ id: 9, title: "Live desk", body: "Ada sent a live update to the desk for “The game”", tag: "liveDesk:4", url: "/admin/collections/stories/4?tab=live", unread: 2 });
+  });
+
+  it("only posts to browsers' push services", () => {
+    for (const good of ["https://fcm.googleapis.com/fcm/send/abc", "https://web.push.apple.com/QF1", "https://updates.push.services.mozilla.com/wpush/v2/x", "https://wns2-ch1p.notify.windows.com/w/?token=x"]) expect(isPushEndpoint(good)).toBe(true);
+    for (const bad of ["http://fcm.googleapis.com/x", "https://localhost/x", "https://fcm.googleapis.com.evil.example/x", "https://evil.example/push.apple.com", "https://user@web.push.apple.com/x", "https://web.push.apple.com:8443/x", 7]) expect(isPushEndpoint(bad)).toBe(false);
   });
 });

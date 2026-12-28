@@ -7,7 +7,7 @@ const postcss = require("postcss");
 const tailwind = require("@tailwindcss/postcss");
 const nesting = require("postcss-nesting");
 const scope = require("@byline/newsroom-ui/postcss-scope");
-const adaptTouchLayout = require("./input-layout.cjs");
+const adaptTouchLayout = require("@byline/newsroom-ui/postcss-input-layout");
 
 // Payload pins the admin's root font size to 13px. Nova is sized in rem against
 // the browser's 16px, as in the WordPress admin, so Byline compiles its rem

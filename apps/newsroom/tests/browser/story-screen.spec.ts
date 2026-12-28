@@ -3,8 +3,8 @@ import { body, createStory, lexical, login, paragraph, readDraft, signIn, waitFo
 
 /**
  * The Story screen's two workspaces (docs/story-screen.md): Plan and Write,
- * as tabs under the Story header. Plan holds the brief, Reporting, To do and
- * Activity; Write is the article. Review, History and a Transcript are
+ * as tabs under the Story header. Plan holds the brief, comments, to-do and
+ * files; Write is the article. Review, History and a Transcript are
  * focused views with a way back. Moving between any of them never remounts
  * the editor and never changes the Story's stage.
  */
@@ -38,8 +38,6 @@ async function seedReporting(request: APIRequestContext, baseURL: string, storyI
   transcriptId = (await imported.json()).transcriptId;
   const quote = await request.post(`/api/byline/reporting/transcripts/${transcriptId}/selections`, { headers: headers(baseURL), data: { segmentIds: ["s1"], kind: "quote" } });
   expect(quote.ok(), await quote.text()).toBeTruthy();
-  const verified = await request.post(`/api/byline/reporting/selections/${(await quote.json()).id}/verify`, { headers: headers(baseURL), data: { verified: true } });
-  expect(verified.ok(), await verified.text()).toBeTruthy();
 }
 
 test.beforeAll(async ({ request, baseURL }) => {
@@ -78,17 +76,16 @@ test("a new Pitch opens Plan, with its brief first, under exactly two tabs", asy
   await expect(tab(page, "Plan")).toHaveAttribute("aria-selected", "true");
   await expect(page).not.toHaveURL(/view=/);
   const brief = page.locator("#plan-brief");
-  await expect(brief.getByRole("heading", { name: "Story brief", level: 2 })).toBeVisible();
-  for (const name of ["Reporting", "To do", "Activity"]) await expect(page.getByRole("heading", { name, level: 2, exact: true })).toBeVisible();
+  await expect(brief.getByRole("heading", { name: "Brief", level: 2 })).toBeVisible();
+  for (const name of ["Comments", "To-do", "Files"]) await expect(page.getByRole("heading", { name, level: 2, exact: true })).toBeVisible();
   // No other permanent tabs, and no Reporting button: Reporting is part of Plan.
   await expect(page.getByRole("tab")).toHaveCount(2);
   await expect(page.locator("[data-story-header]").getByRole("button", { name: "Reporting", exact: true })).toHaveCount(0);
   // The assignment is edited in place and is a planning record: it survives a reload without saving the Story.
-  await brief.getByRole("button", { name: /Add angle and assignment/ }).click();
-  await brief.getByRole("textbox", { name: "Angle and assignment" }).fill("Why did the canteen close, and can it come back? Talk to the principal and the district.");
+  await brief.getByRole("button", { name: /Write the brief/ }).click();
+  await brief.getByRole("textbox", { name: "Story brief" }).fill("Why did the canteen close, and can it come back? Talk to the principal and the district.");
   await brief.getByRole("button", { name: "Save" }).click();
   await expect(brief.locator("[data-story-brief-text]")).toContainText("Why did the canteen close");
-  await expect(brief.locator("[data-story-deliverables]")).toHaveText(/Article/);
   await page.reload();
   await expect(page.locator("#plan-brief [data-story-brief-text]")).toContainText("Why did the canteen close", { timeout: 60_000 });
   // Switching tabs never moves the Story through its lifecycle.
@@ -101,17 +98,17 @@ test("a new Pitch opens Plan, with its brief first, under exactly two tabs", asy
 test("Plan edits reporters and section in the same autosaving Story form as Write", async ({ page, request, baseURL }) => {
   await open(page, assignmentId, "?view=plan");
   const brief = page.locator("#plan-brief");
-  await brief.getByRole("button", { name: "Reporters: none" }).click();
+  await brief.getByRole("combobox", { name: "Reporters: none" }).click();
   await page.getByRole("option", { name: personName, exact: true }).click();
   await page.keyboard.press("Escape");
-  await expect(brief.getByRole("button", { name: `Reporters: ${personName}` })).toBeVisible();
+  await expect(brief.getByRole("combobox", { name: `Reporters: ${personName}` })).toBeVisible();
 
   await brief.getByRole("combobox", { name: "Section" }).click();
   await page.getByRole("option", { name: "No section" }).click();
   await expect(brief.getByRole("combobox", { name: "Section" })).toContainText("No section");
 
   await tab(page, "Write").click();
-  await expect(page.locator("[data-story-article]").getByRole("button", { name: `Byline: ${personName}` })).toBeVisible();
+  await expect(page.locator("[data-story-article]").getByRole("combobox", { name: `Byline: ${personName}` })).toBeVisible();
   await expect(page.locator("[data-story-article]").getByRole("combobox", { name: "Section" })).toContainText("No section");
   await waitForSaved(page);
   await expect.poll(async () => {
@@ -121,66 +118,136 @@ test("Plan edits reporters and section in the same autosaving Story form as Writ
 
   await tab(page, "Plan").click();
   await page.reload();
-  await expect(page.locator("#plan-brief").getByRole("button", { name: `Reporters: ${personName}` })).toBeVisible();
+  await expect(page.locator("#plan-brief").getByRole("combobox", { name: `Reporters: ${personName}` })).toBeVisible();
   await expect(page.locator("#plan-brief").getByRole("combobox", { name: "Section" })).toContainText("No section");
 });
 
-test("Plan's Reporting holds the notebook; interviews show in To do; a source is added there", async ({ page }) => {
+test("Plan's Files hold the material; interviews show in To-do; a source is added from Sources", async ({ page }) => {
   await open(page, draftId, "?view=plan");
   const reporting = page.locator("#plan-reporting");
-  await expect(reporting.getByText("Principal Smith interview").first()).toBeVisible();
+  await expect(reporting.locator('[data-material="file"]').filter({ hasText: `principal-${stamp}.txt` })).toBeVisible();
   await expect(page.locator("#plan-todo").getByText("Principal Smith interview")).toBeVisible();
   await expect(reporting.locator("[data-plan-quotes]")).toContainText("Students deserve a hot lunch");
-  const toggle = reporting.getByRole("button", { name: "Sources & appointments" });
-  if (await toggle.isVisible()) await toggle.click();
-  const rail = page.locator("aside[aria-label='Sources and appointments'], [role=dialog]:has-text('Sources & appointments')").first();
+  await reporting.getByRole("button", { name: "Sources & appointments" }).click();
+  const rail = page.getByRole("dialog", { name: "Sources & appointments" });
   await rail.getByRole("button", { name: "Add source" }).click();
   const dialog = page.getByRole("dialog", { name: /source/i });
   await dialog.getByRole("textbox", { name: "Label" }).fill(`District food services ${stamp}`);
   await dialog.getByRole("button", { name: /Add source|Save/ }).click();
   await expect(rail.getByText(`District food services ${stamp}`)).toBeVisible();
   await page.keyboard.press("Escape");
-  // Jump links move between Plan's sections without a second tab bar.
-  await page.getByRole("navigation", { name: "Plan sections" }).getByRole("button", { name: /^To do/ }).click();
+  await expect(rail).toBeHidden();
+  // On a narrow screen jump links move between Plan's sections; a wide one shows them side by side.
+  const jump = page.getByRole("navigation", { name: "Plan sections" });
+  await expect(jump).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await jump.getByRole("button", { name: /^To-do/ }).click();
   await expect(page.locator("#plan-todo-title")).toBeFocused();
+  await jump.getByRole("button", { name: "Files" }).click();
+  await expect(jump.getByRole("button", { name: "Files" })).toHaveAttribute("aria-current", "true");
 });
 
-test("Plan media assignments can be checked off and reopened without opening the edit dialog", async ({ page }) => {
+test("To-do is one list: anything is added in one box, media included, and checked off in place", async ({ page }) => {
   await open(page, draftId, "?view=plan");
-  await page.getByRole("navigation", { name: "Plan sections" }).getByRole("button", { name: /^To do/ }).click();
   const todo = page.locator("#plan-todo");
-  await todo.getByRole("button", { name: "Add media assignment" }).click();
+  const add = todo.getByRole("textbox", { name: "New to-do" });
 
-  const dialog = page.getByRole("dialog", { name: "Add assignment" });
+  const plain = `Confirm the vendor ${stamp}`;
+  await add.fill(plain);
+  await add.press("Enter");
+  await expect(todo.getByRole("button", { name: `Edit ${plain}` })).toBeVisible();
+  await expect(add).toHaveValue("");
+
+  // Clicking anywhere on a row edits it, whatever it is.
+  await todo.locator("[data-todo^='task:']").filter({ hasText: plain }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit to-do" });
+  await dialog.getByRole("textbox", { name: "What needs doing?" }).fill(`${plain} by phone`);
+  await dialog.getByRole("button", { name: "Save to-do" }).click();
+  await expect(todo.getByRole("button", { name: `Edit ${plain} by phone` })).toBeVisible();
+  await todo.locator("[data-todo^='appointment:']").first().click();
+  await expect(page.getByRole("dialog", { name: "Edit appointment" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await todo.getByRole("button", { name: `Edit ${plain} by phone` }).click();
+  await dialog.getByRole("button", { name: "Remove to-do" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(todo.getByText(`${plain} by phone`)).toBeHidden();
+
   const title = `Homepage photo ${stamp}`;
-  await dialog.getByRole("textbox", { name: "Title" }).fill(title);
-  await dialog.getByRole("button", { name: "Add assignment" }).click();
+  await add.fill(title);
+  await todo.getByRole("combobox", { name: "Needs media" }).click();
+  await page.getByRole("option", { name: "Photo", exact: true }).click();
+  await todo.getByRole("button", { name: "Add", exact: true }).click();
+  const row = todo.locator("[data-todo^='media:']").filter({ hasText: title });
+  await expect(row).toContainText("Photo");
 
-  const row = todo.locator("[data-plan-media-assignment]").filter({ hasText: title });
-  await expect(row).toBeVisible();
-  const complete = row.getByRole("checkbox", { name: `Mark ${title} done` });
-  await complete.click();
-  await expect(row.getByRole("checkbox", { name: `Reopen ${title}` })).toBeChecked();
-  await expect(row).toContainText("Done");
+  await row.click();
+  await dialog.getByRole("textbox", { name: "Title" }).fill(`${title} (cover)`);
+  await dialog.getByRole("button", { name: "Save to-do" }).click();
+  await expect(row).toContainText("(cover)");
 
-  await row.getByRole("checkbox", { name: `Reopen ${title}` }).click();
-  await expect(row.getByRole("checkbox", { name: `Mark ${title} done` })).not.toBeChecked();
+  await row.getByRole("checkbox", { name: `Check off ${title} (cover)` }).click();
+  await expect(row).toBeHidden();
+  await todo.getByRole("button", { name: /done$/ }).click();
+  await row.getByRole("checkbox", { name: `Reopen ${title} (cover)` }).click();
+  await expect(row.getByRole("checkbox", { name: `Check off ${title} (cover)` })).not.toBeChecked();
 });
 
-test("Cancel discards an unfinished story note instead of reopening stale text", async ({ page }) => {
+test("comments are written, answered and resolved beside the brief", async ({ page }) => {
   await open(page, pitchId, "?view=plan");
-  const notes = page.locator("#plan-story-notes");
-  await notes.getByRole("button", { name: "Add note" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add a story note" });
-  await dialog.getByRole("textbox", { name: "Note text" }).fill("Discard this unfinished note");
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await notes.getByRole("button", { name: "Add note" }).click();
-  await expect(page.getByRole("dialog", { name: "Add a story note" }).getByRole("textbox", { name: "Note text" })).toBeEmpty();
+  const comments = page.locator("#plan-activity");
+  await comments.getByRole("textbox", { name: "Comment" }).fill(`Who signs the contract? ${stamp}`);
+  await comments.getByRole("button", { name: "Comment", exact: true }).click();
+  const thread = comments.locator("[data-comment]").filter({ hasText: `Who signs the contract? ${stamp}` });
+  await expect(thread).toBeVisible();
+  await expect(comments.getByRole("textbox", { name: "Comment" })).toHaveValue("");
+
+  await thread.getByRole("button", { name: "Reply" }).click();
+  await thread.getByRole("textbox", { name: "Reply" }).fill("Discard this unfinished reply");
+  await thread.getByRole("button", { name: "Cancel" }).click();
+  await thread.getByRole("button", { name: "Reply" }).click();
+  await expect(thread.getByRole("textbox", { name: "Reply" })).toHaveValue("");
+  await thread.getByRole("textbox", { name: "Reply" }).fill("The superintendent.");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(thread.getByText("The superintendent.")).toBeVisible();
+
+  await thread.getByRole("button", { name: "Resolve" }).click();
+  await expect(thread).toBeHidden();
+  await comments.getByRole("button", { name: /resolved$/ }).click();
+  await expect(thread.getByRole("button", { name: "Reopen" })).toBeVisible();
+});
+
+test("files dropped on Plan are kept with the Story, and ones Byline can't keep say why", async ({ page }) => {
+  await open(page, draftId, "?view=plan&section=reporting");
+  const files = page.locator("#plan-reporting");
+  await expect(files.locator("[data-files-view]")).toBeVisible();
+  const transfer = await page.evaluateHandle((name) => {
+    const data = new DataTransfer();
+    data.items.add(new File(["# Board notes"], `${name}.md`, { type: "" }));
+    data.items.add(new File(["MZ"], "setup.exe", { type: "application/x-msdownload" }));
+    return data;
+  }, `board-${stamp}`);
+  const bucket = files.locator("[data-reporting]");
+  await bucket.dispatchEvent("dragenter", { dataTransfer: transfer });
+  await expect(files.getByText("Drop to add to this story")).toBeVisible();
+  await bucket.dispatchEvent("drop", { dataTransfer: transfer });
+  await expect(files.getByText("Drop to add to this story")).toBeHidden();
+  await expect(files.locator('[data-material="file"]').filter({ hasText: `board-${stamp}.md` })).toBeVisible();
+  const refused = files.getByRole("list", { name: "Uploads" });
+  await expect(refused).toContainText("Byline can't keep this kind of file");
+  await expect(refused.getByRole("button", { name: "Retry" })).toHaveCount(0);
+
+  // Grid or list is the reader's choice and is remembered.
+  await files.getByRole("button", { name: "List" }).click();
+  await expect(files.locator("[data-files-view=list]")).toBeVisible();
+  await page.reload();
+  await expect(files.locator("[data-files-view=list]")).toBeVisible();
+  await files.getByRole("button", { name: "Grid" }).click();
+  await expect(files.locator("[data-files-view=grid]")).toBeVisible();
 });
 
 test("a transcript opens from Plan as a focused view, with Back to Plan and browser Back/Forward", async ({ page }) => {
   await open(page, draftId, "?view=plan");
-  await page.locator("#plan-reporting").getByRole("button", { name: "Open transcript" }).first().click();
+  await page.locator("#plan-reporting [data-plan-quotes]").getByRole("button", { name: "Open transcript" }).first().click();
   await expect(page).toHaveURL(new RegExp(`[?&]transcript=${transcriptId}`));
   await expect(page.getByRole("heading", { name: "Transcript", level: 1 })).toBeVisible();
   await expect(page.getByRole("tablist")).toBeHidden();
@@ -193,18 +260,18 @@ test("a transcript opens from Plan as a focused view, with Back to Plan and brow
   await expect(tab(page, "Plan")).toHaveAttribute("aria-selected", "true");
 });
 
-test("Reporting links can be edited and removed from the material feed", async ({ page }) => {
+test("links can be edited and removed from Files", async ({ page }) => {
   await open(page, draftId, "?view=plan&section=reporting");
   const reporting = page.locator("#plan-reporting");
 
-  await reporting.getByRole("button", { name: "Capture" }).click();
+  await reporting.getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("menuitem", { name: "Link" }).click();
   await reporting.getByRole("textbox", { name: "Link address" }).fill("https://example.com/reporting-notes");
   await reporting.getByRole("button", { name: "Add link" }).click();
 
   const row = reporting.locator('[data-material="resource"]').filter({ hasText: "example.com" }).first();
   await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "Actions for example.com" }).click();
+  await row.getByRole("button", { name: "More actions for example.com" }).click();
   await page.getByRole("menuitem", { name: "Edit link" }).click();
 
   const dialog = page.getByRole("dialog", { name: "Edit link" });
@@ -213,7 +280,7 @@ test("Reporting links can be edited and removed from the material feed", async (
 
   const renamed = reporting.locator('[data-material="resource"]').filter({ hasText: "Source notes" }).first();
   await expect(renamed).toBeVisible();
-  await renamed.getByRole("button", { name: "Actions for Source notes" }).click();
+  await renamed.getByRole("button", { name: "More actions for Source notes" }).click();
   await page.getByRole("menuitem", { name: "Remove link" }).click();
   await expect(renamed).toBeHidden();
 });
@@ -238,10 +305,11 @@ test("an interview recording accepts a transcript upload and attaches it to that
   await open(page, draftId, "?view=plan&section=reporting");
   const row = page.locator(`[data-key="file:${recordingId}"]`);
   await expect(row).toContainText(`interview-${stamp}.wav`);
-  await expect(row.getByRole("button", { name: "Add transcript" })).toBeVisible();
+  const more = row.getByRole("button", { name: `More actions for interview-${stamp}.wav` });
 
   const chooserPromise = page.waitForEvent("filechooser");
-  await row.getByRole("button", { name: "Add transcript" }).click();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Add transcript" }).click();
   const chooser = await chooserPromise;
   await chooser.setFiles({
     name: `interview-${stamp}.txt`,
@@ -249,7 +317,7 @@ test("an interview recording accepts a transcript upload and attaches it to that
     buffer: Buffer.from("[00:00] Principal Smith: Students deserve a hot lunch.\n\n[00:03] Principal Smith: The district is reviewing the schedule.")
   });
 
-  await expect(row.getByRole("button", { name: "Open transcript" })).toBeVisible();
+  await expect(row).toContainText("Transcript");
   const transcript = await request.get(`/api/reporting-transcripts?where[file][equals]=${recordingId}&depth=0`, { headers: headers(baseURL!) });
   expect(transcript.ok(), await transcript.text()).toBeTruthy();
   const docs = (await transcript.json()).docs;
@@ -260,7 +328,7 @@ test("an interview recording accepts a transcript upload and attaches it to that
     { startMs: 3000, endMs: null }
   ]);
 
-  await row.getByRole("button", { name: "Open transcript" }).click();
+  await row.getByRole("button", { name: `Open interview-${stamp}.wav` }).click();
   const transcriptView = page.locator("[data-transcript-view]");
   const finalPassage = transcriptView.locator('[data-segment="s1"]');
   await expect(finalPassage).toBeVisible();
@@ -290,7 +358,7 @@ test("an interview recording accepts a transcript upload and attaches it to that
     audio.dispatchEvent(new Event("timeupdate", { bubbles: true }));
   });
   await expect(finalPassage).toHaveAttribute("data-active", "");
-  await transcriptView.getByRole("button", { name: "Reporting" }).click();
+  await page.getByRole("button", { name: "Back to Plan" }).click();
   await expect(page.locator(`[data-key="file:${recordingId}"]`)).toBeVisible();
 
   const quote = await request.post(`/api/byline/reporting/transcripts/${docs[0].id}/selections`, {
@@ -301,7 +369,8 @@ test("an interview recording accepts a transcript upload and attaches it to that
 
   await page.reload();
   const refreshed = page.locator(`[data-key="file:${recordingId}"]`);
-  await refreshed.getByRole("button", { name: "Replace transcript" }).click();
+  await refreshed.getByRole("button", { name: `More actions for interview-${stamp}.wav` }).click();
+  await page.getByRole("menuitem", { name: "Replace transcript" }).click();
   const replace = page.getByRole("alertdialog");
   await expect(replace).toContainText("The saved quote or highlight stays exactly as saved, including any verification.");
   await replace.getByRole("button", { name: "Cancel" }).click();
@@ -339,34 +408,86 @@ test("switching Write → Plan → Write keeps the same editor, its unsaved word
   expect(JSON.stringify((await readDraft(request, baseURL!, token, draftId)).body)).toContain("Bids are due in March.");
 });
 
-test("Reporting reference sits beside the article when there is room, inserts only a verified quote, and is a Sheet when narrow", async ({ page }) => {
+test("Write is only the article; saved quotes remain reachable in Plan", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1000 });
   await open(page, draftId, "?view=write");
-  const toggle = page.locator("[data-reporting-reference-toggle]");
-  await toggle.click();
-  const pane = page.locator("[data-reporting-reference=pane]");
-  await expect(pane).toBeVisible();
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  // The article keeps a comfortable measure beside it.
-  expect((await page.locator("[data-story-article] textarea[aria-label='Headline']").boundingBox())!.width).toBeGreaterThanOrEqual(600);
-  const quote = pane.locator("[data-saved-quote][data-state=verified]").filter({ hasText: "Students deserve a hot lunch" });
-  await quote.getByRole("button", { name: "Insert quote" }).click();
-  await expect(body(page).locator(":scope > .byline-block-reportedQuote")).toHaveCount(1);
-  await pane.getByRole("button", { name: "Close reporting reference" }).click();
-  await expect(pane).toHaveCount(0);
-  await expect(toggle).toBeFocused();
-  // Undo the insertion so later runs start from the same article.
-  await body(page).click();
-  await page.keyboard.press("ControlOrMeta+z");
+  const article = page.locator("[data-story-article]");
+  await expect(article).toBeVisible();
+  await expect(page.locator("[data-reporting-reference-toggle], [data-reporting-reference], [data-story-context-rail]")).toHaveCount(0);
+  expect((await article.getByRole("textbox", { name: "Headline", exact: true }).boundingBox())!.width).toBeGreaterThanOrEqual(700);
 
-  await page.setViewportSize({ width: 820, height: 1180 });
-  await toggle.click();
-  const sheet = page.getByRole("dialog", { name: "Reporting reference" });
-  await expect(sheet).toBeVisible();
-  await expect(sheet.getByText("Students deserve a hot lunch")).toBeVisible();
-  await sheet.getByRole("button", { name: "Back to article" }).click();
-  await expect(sheet).toBeHidden();
-  await expect(toggle).toBeFocused();
+  await tab(page, "Plan").click();
+  const quote = page.locator("[data-plan-quotes] [data-saved-quote]").filter({ hasText: "Students deserve a hot lunch" });
+  await expect(quote).toContainText("Not verified");
+  await quote.getByRole("button", { name: "Open transcript" }).click();
+  await expect(page.getByRole("heading", { name: "Transcript", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Plan" }).click();
+  await tab(page, "Write").click();
+  await expect(article).toBeVisible();
+  await expect(body(page)).toContainText("The canteen closed in May");
+});
+
+test("focus mode hides newsroom chrome and preserves the mounted article and undo history", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await open(page, draftId, "?view=write");
+  const handle = await editor(page).elementHandle();
+  const trigger = page.getByRole("button", { name: "Focus mode", exact: true });
+  await trigger.click();
+  await expect(page.locator("[data-writing-focus=true]")).toBeVisible();
+  await expect(page.locator(".byline-app-header")).toBeHidden();
+  await expect(page.locator(".byline-shell-nav")).toBeHidden();
+  await expect(tabs(page)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Exit focus mode" })).toBeVisible();
+  await expect(page.locator("[data-focus-toolbar]").getByRole("status")).toBeVisible();
+  expect(await handle!.evaluate((node) => node.isConnected && node === document.querySelector("[data-story-article] [contenteditable=true]"))).toBe(true);
+  expect((await page.locator("[data-story-article] textarea[aria-label='Headline']").boundingBox())!.width).toBeGreaterThanOrEqual(700);
+  await body(page).getByText("The canteen closed in May").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Focus mode keeps my edits.");
+  await page.getByRole("button", { name: "Exit focus mode" }).click();
+  await expect(trigger).toBeFocused();
+  await expect(page.locator(".byline-app-header")).toBeVisible();
+  await expect(page.locator(".byline-shell-nav")).toBeVisible();
+  await expect(editor(page)).toContainText("Focus mode keeps my edits.");
+  expect(await handle!.evaluate((node) => node.isConnected && node === document.querySelector("[data-story-article] [contenteditable=true]"))).toBe(true);
+  await body(page).getByText("Focus mode keeps my edits.").click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor(page)).not.toContainText("Focus mode keeps my edits.");
+  await waitForSaved(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await trigger.click();
+  await expect(page.locator(".byline-primary-navigation")).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeVisible();
+});
+
+test("starred stories persist and can be reached from Stories and the story switcher", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await open(page, draftId, "?view=write");
+  const star = page.locator("[data-story-star]");
+  await expect(star).toBeEnabled();
+  if (await star.getAttribute("aria-pressed") === "true") {
+    await star.click();
+    await expect(star).toHaveAttribute("aria-pressed", "false");
+  }
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(star).toBeEnabled();
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/admin/stories?view=list&starred=1");
+  await expect(page.getByRole("button", { name: `Canteen could return next semester ${stamp}`, exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("button", { name: `A new pitch ${stamp}`, exact: true })).toHaveCount(0);
+  await open(page, draftId, "?view=write");
+  await page.getByRole("button", { name: /^Story queue:/ }).click();
+  await page.getByRole("menuitemradio", { name: "Starred", exact: true }).click();
+  await expect(page.locator("[data-byline-story-pane] ul a[data-story-id='" + draftId + "']")).toBeVisible();
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("[data-byline-story-pane] ul a[data-story-id='" + draftId + "']")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Story queue:/ }).click();
+  await page.getByRole("menuitemradio", { name: "My stories", exact: true }).click();
 });
 
 test("the tabs work from the keyboard and follow the WAI-ARIA tabs pattern", async ({ page }) => {
@@ -398,17 +519,30 @@ test("old links land where they meant: Reporting and Production in Plan, Live in
   await expect(page.getByRole("tablist", { name: "Story workspace" })).toBeVisible();
 });
 
-test("Standard and Live are a Write setting, and switching tabs leaves the mode alone", async ({ page }) => {
+test("Standard and Live are set in Story details, and switching tabs leaves the mode alone", async ({ page }) => {
   await open(page, draftId, "?view=write");
   const mode = page.getByRole("group", { name: "Story mode" });
+  const openDetails = async () => {
+    await page.getByRole("button", { name: "More story actions" }).click();
+    await page.getByRole("menuitem", { name: "Story details" }).click();
+  };
+  const header = page.locator("[data-story-header]");
+  await expect(mode).toHaveCount(0);
+  await openDetails();
   await mode.getByRole("button", { name: "Live", exact: true }).click();
   // Live coverage has its own setup; this Story isn't published, so set it up for later.
-  await page.getByRole("dialog", { name: "Set up live coverage" }).getByRole("button", { name: "Set up for later" }).click();
-  await expect(page.locator("[data-story-mode=live]")).toBeVisible();
+  await page.getByRole("dialog", { name: "Set up live coverage" }).getByRole("button", { name: "Set up without publishing" }).click();
+  // Details closed ahead of the setup dialog; the header says the Story is Live.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(header.getByText("Live · not started")).toBeVisible();
   await tab(page, "Plan").click();
   await tab(page, "Write").click();
+  await expect(header.getByText("Live · not started")).toBeVisible();
+  await openDetails();
   await expect(page.locator("[data-story-mode=live]")).toBeVisible();
   await mode.getByRole("button", { name: "Standard", exact: true }).click();
+  await expect(header.getByText("Live · not started")).toHaveCount(0);
+  await openDetails();
   await expect(page.locator("[data-story-mode=standard]")).toBeVisible();
 });
 
@@ -480,6 +614,37 @@ test("a Pitch can be moved to Trash from either workspace", async ({ page, reque
   await expect(page).toHaveURL(/\/admin\/stories/);
   const trashed = await request.get(`/api/stories/${id}?depth=0&draft=true&trash=true`, { headers: headers(baseURL!) });
   expect((await trashed.json()).deletedAt).toBeTruthy();
+});
+
+test("History previews the old saved article in a separate tab without restoring it", async ({ page, request, baseURL }) => {
+  const id = await createStory(request, baseURL!, token, {
+    headline: `Original history draft ${stamp}`, section: sectionId,
+    body: lexical([paragraph("This is the original article text.")])
+  });
+  const history = async () => {
+    const response = await request.get(`/api/byline/stories/${id}/versions`, { headers: headers(baseURL!) });
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  const originalVersion = (await history()).latest;
+  const updated = await request.patch(`/api/stories/${id}?draft=true`, { headers: headers(baseURL!), data: {
+    headline: `Revised history draft ${stamp}`, body: lexical([paragraph("This is the revised article text.")])
+  } });
+  expect(updated.ok(), await updated.text()).toBeTruthy();
+  await open(page, id, "?view=history");
+  const preview = page.locator(`a[href="/preview/story-version?story=${id}&version=${originalVersion}"]`);
+  await expect(preview).toBeVisible();
+  const before = (await history()).latest;
+  const popupPromise = page.waitForEvent("popup");
+  await preview.click();
+  const popup = await popupPromise;
+  await expect(popup.getByText("Read-only. The current draft is unchanged.", { exact: false })).toBeVisible({ timeout: 60_000 });
+  await expect(popup.getByRole("heading", { name: `Original history draft ${stamp}` })).toBeVisible({ timeout: 60_000 });
+  await expect(popup.getByText("This is the original article text.")).toBeVisible();
+  await expect(popup.getByText("This is the revised article text.")).toHaveCount(0);
+  await popup.close();
+  expect((await history()).latest).toBe(before);
+  expect((await readDraft(request, baseURL!, token, id)).headline).toBe(`Revised history draft ${stamp}`);
 });
 
 test("the breadcrumb is Stories › this Story, and a focused view adds its name and a way back", async ({ page }) => {

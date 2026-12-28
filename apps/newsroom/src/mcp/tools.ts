@@ -22,6 +22,17 @@ import { scopesFor } from "./config";
 import { actThroughApplication } from "../activity/attribution";
 import { homeBootstrap, loadPeople, screenContext, storyWorkspace, type ScreenContext } from "../newsroom/screen-models";
 
+/**
+ * What an app needs to try an edit again (docs/collaborative-writing.md#connected-apps): which kind of conflict,
+ * where, and what is there now. Only these, and only from errors about a draft the caller may read.
+ */
+const CONFLICTS = new Set(["stale_revision", "missing_passage", "original_changed", "overlapping_edits", "block", "collaborative_story", "not_shared"]);
+export function conflictDetail(error: unknown): { conflict?: Record<string, string | number> } {
+  const data = error instanceof APIError ? error.data as Record<string, unknown> | null : null;
+  if (!data || typeof data.code !== "string" || !CONFLICTS.has(data.code)) return {};
+  return { conflict: Object.fromEntries(["code", "revision", "passage", "current", "edit", "field"].flatMap((key) => (typeof data[key] === "string" || typeof data[key] === "number" ? [[key, data[key] as string | number]] : []))) };
+}
+
 const person = (row: PlanningPerson | null | undefined) => row ? { id: row.id, name: row.name, kind: row.kind ?? "user" } : null;
 function story(row: PlanningStory) {
   return {
@@ -69,7 +80,7 @@ export function createBylineServer(ctx: ScreenContext | null, access: McpAccess,
         : code === 409 ? "Conflict: the record changed, is locked, or the request ID was reused. Read again before retrying."
         : code >= 400 && code < 500 ? "Byline rejected this operation. Check the input, state and permissions."
         : "Byline could not complete this operation.";
-      return { isError: true, content: [{ type: "text" as const, text: message }], structuredContent: { error: message, status: code } };
+      return { isError: true, content: [{ type: "text" as const, text: message }], structuredContent: { error: message, status: code, ...(denied ? {} : conflictDetail(error)) } };
     }
   };
   registerEventHandlers(server, ctx, access);

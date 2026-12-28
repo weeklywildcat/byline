@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { materialDayGroups, materialMatchesFilter, quoteUse, recordingMimeType, recordingUploadProblem, REPORTING_LIMITS, routeCapture, sortMaterial, type StoryMaterialItem } from "../src/domain/reporting";
+import { materialFiltersFor, reportingMimeType, reportingUploadProblem, materialMatchesFilter, quoteUse, recordingMimeType, recordingUploadProblem, REPORTING_LIMITS, routeCapture, sortMaterial, type StoryMaterialItem } from "../src/domain/reporting";
 import {
   activeSegmentAt,
   editSegment,
@@ -79,9 +79,23 @@ describe("material feed", () => {
     expect(items.filter((item) => materialMatchesFilter(item, "photos")).map((item) => item.key)).toEqual(["media:3"]);
     expect(items.filter((item) => materialMatchesFilter(item, "notes")).map((item) => item.key)).toEqual(["note:1"]);
   });
-  it("groups by the newsroom's day", () => {
-    const groups = materialDayGroups(sortMaterial(items), "America/New_York", new Date("2026-11-08T22:00:00Z"));
-    expect(groups.map((group) => group.label)).toEqual(["Today", "Yesterday"]);
+  it("only offers the kinds a story actually has", () => {
+    expect(materialFiltersFor(items).map((entry) => entry.value)).toEqual(["all", "audio", "photos", "notes"]);
+    expect(materialFiltersFor([])).toHaveLength(1);
+  });
+});
+
+describe("dropped files", () => {
+  it("goes by the name when the browser has no useful type", () => {
+    expect(reportingMimeType("notes.md", "")).toBe("text/markdown");
+    expect(reportingMimeType("Budget.PPTX", "application/octet-stream")).toBe("application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    expect(reportingMimeType("agenda.pdf", "application/pdf")).toBe("application/pdf");
+  });
+  it("says at once why a file can't be kept", () => {
+    expect(reportingUploadProblem("agenda.pdf", "application/pdf", 10)).toBeNull();
+    expect(reportingUploadProblem("run.exe", "application/x-msdownload", 10)).toBeTruthy();
+    expect(reportingUploadProblem("empty.pdf", "application/pdf", 0)).toBeTruthy();
+    expect(reportingUploadProblem("game.mp4", "video/mp4", REPORTING_LIMITS.fileBytes + 1)).toBeTruthy();
   });
 });
 

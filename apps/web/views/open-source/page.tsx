@@ -14,7 +14,7 @@ type Project = {
 const projects: Project[] = [
   {
     name: "Byline",
-    label: "Newsroom platform",
+    label: "Newsroom platform · MIT",
     paragraphs: [
       `Byline is ${publication.identity.shortName}'s custom newsroom and publishing platform. Development began in June 2026 as part of a rebuild of our WordPress-based website and has since expanded to include most of our newsroom operations.`,
       "Our staff use Byline to organize coverage, manage assignments, write and edit stories, upload photos and publish articles. It also includes tools for live reporting, conducting polls, managing datasets and editing the website's front page.",
@@ -22,6 +22,7 @@ const projects: Project[] = [
       "Development takes place publicly on GitHub."
     ],
     links: [
+      { label: "Use it in your newsroom", href: "/byline/" },
       { label: "Source code", href: "https://github.com/weeklywildcat/byline" },
       { label: "Documentation", href: "https://github.com/weeklywildcat/byline/tree/main/docs" }
     ]

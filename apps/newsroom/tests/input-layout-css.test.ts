@@ -5,7 +5,7 @@ import postcss from "postcss";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
-const adaptTouchLayout = require("../postcss/input-layout.cjs");
+const adaptTouchLayout = require("@byline/newsroom-ui/postcss-input-layout");
 const newsroomCSS = require("../postcss/byline-ui.cjs");
 
 describe("input layout CSS", () => {

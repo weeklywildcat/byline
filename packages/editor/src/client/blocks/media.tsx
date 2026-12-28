@@ -6,6 +6,7 @@ import { Button } from "@byline/newsroom-ui/ui/button";
 import { ButtonGroup } from "@byline/newsroom-ui/ui/button-group";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@byline/newsroom-ui/ui/empty";
 import { DropdownMenuItem } from "@byline/newsroom-ui/ui/dropdown-menu";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@byline/newsroom-ui/ui/item";
 import { Spinner } from "@byline/newsroom-ui/ui/spinner";
 import { Textarea } from "@byline/newsroom-ui/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@byline/newsroom-ui/ui/toggle-group";
@@ -27,9 +28,10 @@ const ACCEPT = { image: PHOTO_FILE_ACCEPT, document: "application/pdf", audio: "
 
 /**
  * An unfinished media slot, drawn where the media will be: choose from Byline
- * Media, upload, or drop a file. One sentence says what is needed.
+ * Media, upload, or drop a file. One sentence says what is needed. `compact`
+ * is the same slot as a single row, for outside the article canvas.
  */
-export function MediaPlaceholder({ kind, title, description, multiple = false, readOnly, onChosen, chooseRef }: {
+export function MediaPlaceholder({ kind, title, description, multiple = false, readOnly, onChosen, chooseRef, compact = false }: {
   kind: "image" | "document" | "audio";
   title: string;
   description: string;
@@ -37,6 +39,7 @@ export function MediaPlaceholder({ kind, title, description, multiple = false, r
   readOnly: boolean;
   onChosen: (assets: ArticleMediaAsset[]) => void;
   chooseRef?: React.Ref<HTMLButtonElement>;
+  compact?: boolean;
 }) {
   const pick = usePickMedia();
   const upload = useUploadMedia();
@@ -74,37 +77,52 @@ export function MediaPlaceholder({ kind, title, description, multiple = false, r
     void send([...event.dataTransfer.files]);
   };
 
+  const slot = {
+    "data-kind": kind,
+    "data-dragging": dragging || undefined,
+    onDragOver: upload && !readOnly ? (event: DragEvent) => { event.preventDefault(); setDragging(true); } : undefined,
+    onDragLeave: () => setDragging(false),
+    onDrop: upload && !readOnly ? onDrop : undefined
+  };
+  const icon = progress !== null ? <Spinner /> : <BlockIcon icon={kind === "image" ? (multiple ? "gallery" : "photo") : kind === "audio" ? "audio" : "document"} />;
+  const heading = progress !== null ? `Uploading… ${Math.round(progress * 100)}%` : title;
+  const actions = readOnly ? null : (
+    <>
+      <Button ref={chooseRef} type="button" size="sm" variant={compact ? "outline" : "default"} onClick={() => void choose()} disabled={progress !== null}>
+        <Images />
+        Choose from Media
+      </Button>
+      {upload ? (
+        <>
+          <Button type="button" size="sm" variant="outline" onClick={() => input.current?.click()} disabled={progress !== null}>
+            <ImageUp />
+            Upload
+          </Button>
+          <input ref={input} type="file" hidden className="hidden" accept={ACCEPT[kind]} multiple={multiple} onChange={(event) => { void send([...(event.target.files ?? [])]); event.target.value = ""; }} />
+        </>
+      ) : null}
+    </>
+  );
+
+  if (compact) return (
+    <Item variant="outline" className="border-dashed data-dragging:border-ring data-dragging:bg-muted" {...slot}>
+      <ItemMedia variant="icon">{icon}</ItemMedia>
+      <ItemContent className="min-w-48">
+        <ItemTitle>{heading}</ItemTitle>
+        <ItemDescription>{description}</ItemDescription>
+      </ItemContent>
+      {actions ? <ItemActions className="flex-wrap">{actions}</ItemActions> : null}
+    </Item>
+  );
+
   return (
-    <Empty
-      className="byline-media-empty"
-      data-kind={kind}
-      data-dragging={dragging || undefined}
-      onDragOver={upload && !readOnly ? (event) => { event.preventDefault(); setDragging(true); } : undefined}
-      onDragLeave={() => setDragging(false)}
-      onDrop={upload && !readOnly ? onDrop : undefined}
-    >
+    <Empty className="byline-media-empty" {...slot}>
       <EmptyHeader>
-        <EmptyMedia variant="icon">{progress !== null ? <Spinner /> : <BlockIcon icon={kind === "image" ? (multiple ? "gallery" : "photo") : kind === "audio" ? "audio" : "document"} />}</EmptyMedia>
-        <EmptyTitle>{progress !== null ? `Uploading… ${Math.round(progress * 100)}%` : title}</EmptyTitle>
+        <EmptyMedia variant="icon">{icon}</EmptyMedia>
+        <EmptyTitle>{heading}</EmptyTitle>
         <EmptyDescription>{description}</EmptyDescription>
       </EmptyHeader>
-      {readOnly ? null : (
-        <EmptyContent className="flex-row flex-wrap justify-center gap-2">
-          <Button ref={chooseRef} type="button" size="sm" onClick={() => void choose()} disabled={progress !== null}>
-            <Images />
-            Choose from Media
-          </Button>
-          {upload ? (
-            <>
-              <Button type="button" size="sm" variant="outline" onClick={() => input.current?.click()} disabled={progress !== null}>
-                <ImageUp />
-                Upload
-              </Button>
-              <input ref={input} type="file" hidden className="hidden" accept={ACCEPT[kind]} multiple={multiple} onChange={(event) => { void send([...(event.target.files ?? [])]); event.target.value = ""; }} />
-            </>
-          ) : null}
-        </EmptyContent>
-      )}
+      {actions ? <EmptyContent className="flex-row flex-wrap justify-center gap-2">{actions}</EmptyContent> : null}
     </Empty>
   );
 }

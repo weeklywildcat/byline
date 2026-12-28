@@ -13,6 +13,7 @@ import { Input } from "@byline/newsroom-ui/ui/input";
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@byline/newsroom-ui/ui/item";
 import { Spinner } from "@byline/newsroom-ui/ui/spinner";
 import { describeEditorialError } from "../editorial/editorial-model";
+import { useStoryStars } from "../story/story-stars";
 import { savedViewsKey } from "../story/story-query";
 import type { PlanningFetchers } from "./planning-api";
 import type { PlanningFilters, PlanningSort, SavedPlanningView } from "./planning-model";
@@ -74,6 +75,7 @@ export type StoryViewsController = {
 };
 
 export function useStoryViews({ fetchers, filters, sort, selectedId, onApply, initialViews, timezone }: StoryViewsOptions): StoryViewsController {
+  const stars = useStoryStars();
   const client = useQueryClient();
   const [dialog, setDialog] = useState<ViewsDialog>(null);
   const [error, setError] = useState("");
@@ -161,7 +163,7 @@ export function useStoryViews({ fetchers, filters, sort, selectedId, onApply, in
   return {
     active,
     label: activeStoryViewLabel(active),
-    builtIns: BUILT_IN_STORY_VIEWS,
+    builtIns: BUILT_IN_STORY_VIEWS.filter((view) => view.id !== "starred" || stars !== null),
     savedViews,
     canSave,
     canDelete,

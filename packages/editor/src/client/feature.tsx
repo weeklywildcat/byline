@@ -1,5 +1,7 @@
 "use client";
 
+import { CollaborationPlugin } from "./collaboration";
+import { useOptionalEditorHost } from "./host";
 import { articleBlockFrameClassNameOf, type ArticleBlockFrameInput } from "@byline/ui/article-body";
 import { isArticleBlockType } from "@byline/article-body";
 import { Button } from "@byline/newsroom-ui/ui/button";
@@ -19,13 +21,11 @@ import {
 import { useLexicalComposerContext } from "@payloadcms/richtext-lexical/lexical/react/LexicalComposerContext";
 import { useLexicalEditable } from "@payloadcms/richtext-lexical/lexical/react/useLexicalEditable";
 import { mergeRegister } from "@payloadcms/richtext-lexical/lexical/utils";
-import { Plus } from "lucide-react";
+import { MessageSquarePlus, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { withNewBlockFields } from "../fields";
 import { markCreated } from "./focus";
 import { AddBlockBar, AddBlockMenu } from "./inserter";
-import { useOptionalEditorHost } from "./host";
-import { insertStoryBlock } from "./lexical";
 
 /** The body element is the article's: the shared CSS styles it as `.article-body`. */
 const ROOT_CLASSES = ["article-body", "byline-article-canvas-body"];
@@ -50,19 +50,6 @@ const isHistoryKey = (event: KeyboardEvent) => (event.metaKey || event.ctrlKey) 
  */
 function BylineCanvasPlugin() {
   const [editor] = useLexicalComposerContext();
-  const register = useOptionalEditorHost()?.registerInserter;
-
-  // Hands the host this canvas's inserter (the Reporting sheet's "Insert quote"): the same command as the slash menu.
-  useEffect(() => {
-    if (!register) return;
-    register((type, fields) => {
-      if (!editor.isEditable()) return false;
-      insertStoryBlock(editor, type, fields);
-      return true;
-    });
-    return () => register(null);
-  }, [editor, register]);
-
   useLayoutEffect(() => mergeRegister(
     editor.registerRootListener((root, previous) => {
       previous?.classList.remove(...ROOT_CLASSES);
@@ -148,7 +135,8 @@ function GutterInserterPlugin({ anchorElem }: { anchorElem: HTMLElement }) {
     return mergeRegister(editor.registerUpdateListener(update), editor.registerRootListener(() => update()));
   }, [anchorElem, editor]);
 
-  if (!editable || !position) return null;
+  const wordsOnly = useWordsOnly();
+  if (!editable || !position || wordsOnly) return null;
   return (
     <div className="byline-gutter-inserter" data-empty={position.empty || undefined} style={{ top: `${position.top}px` }} data-byline-chrome="">
       <AddBlockMenu
@@ -163,10 +151,50 @@ function GutterInserterPlugin({ anchorElem }: { anchorElem: HTMLElement }) {
   );
 }
 
+/** Suggesting covers words; blocks are changed in Writing, so their tools are put away. */
+function useWordsOnly(): boolean {
+  const collaboration = useOptionalEditorHost()?.collaboration;
+  return typeof collaboration === "object" && collaboration?.wordsOnly === true;
+}
+
+/** "Comment" beside the selected words, for everyone who may read the draft. */
+function CommentPlugin({ anchorElem }: { anchorElem: HTMLElement }) {
+  const [editor] = useLexicalComposerContext();
+  const collaboration = useOptionalEditorHost()?.collaboration;
+  const onComment = typeof collaboration === "object" ? collaboration?.onComment : undefined;
+  const [top, setTop] = useState<number | null>(null);
+  useEffect(() => {
+    if (!onComment) return setTop(null);
+    const update = () => {
+      setTop(editor.getEditorState().read(() => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection) || selection.isCollapsed()) return null;
+        const focus = selection.focus.getNode().getTopLevelElement();
+        // Words in one passage: a comment is about something in particular.
+        if (!focus?.is(selection.anchor.getNode().getTopLevelElement())) return null;
+        const element = editor.getElementByKey(selection.focus.key) ?? editor.getElementByKey(focus.getKey());
+        return element ? element.getBoundingClientRect().top - anchorElem.getBoundingClientRect().top : null;
+      }));
+    };
+    update();
+    return mergeRegister(editor.registerUpdateListener(update), editor.registerRootListener(() => update()));
+  }, [anchorElem, editor, onComment]);
+  if (!onComment || top === null) return null;
+  return (
+    <div className="byline-comment-button" style={{ top: `${top}px` }} data-byline-chrome="">
+      <Button type="button" variant="outline" size="sm" onMouseDown={(event) => event.preventDefault()} onClick={onComment} data-comment-on-selection="">
+        <MessageSquarePlus />
+        Comment
+      </Button>
+    </div>
+  );
+}
+
 function AddBarPlugin() {
   const [editor] = useLexicalComposerContext();
   const editable = useLexicalEditable();
-  return editable ? <AddBlockBar editor={editor} /> : null;
+  const wordsOnly = useWordsOnly();
+  return editable && !wordsOnly ? <AddBlockBar editor={editor} /> : null;
 }
 
 // Payload's selection toolbar renders an item's ChildComponent alone inside an unlabelled
@@ -236,8 +264,11 @@ export const BylineCanvasFeatureClient = createClientFeature({
   },
   plugins: [
     { Component: BylineCanvasPlugin, position: "normal" },
+    // Writing together, when the host provides a shared document (docs/collaborative-writing.md).
+    { Component: CollaborationPlugin, position: "normal" },
     // Hidden on touch by canvas.css: touch writers use the Add bar.
     { Component: GutterInserterPlugin, position: "floatingAnchorElem" },
+    { Component: CommentPlugin, position: "floatingAnchorElem" },
     { Component: AddBarPlugin, position: "belowContainer" }
   ]
 });

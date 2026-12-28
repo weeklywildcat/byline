@@ -6,6 +6,19 @@ const paragraph = (text: string) => ({ type: "paragraph", children: text ? [{ ty
 const body = (...children: unknown[]) => ({ root: { type: "root", children } });
 
 describe("Story addresses (docs/story-screen.md)", () => {
+  it("opens a panel beside the article in Write, and nowhere else", () => {
+    for (const panel of ["suggestions", "comments", "drafts"] as const) {
+      expect(parseStoryLocation(`?view=write&panel=${panel}`)).toMatchObject({ workspace: "write", panel });
+      expect(storyLocationSearch("?view=write&foo=1", { workspace: "write", panel })).toBe(`?view=write&foo=1&panel=${panel}`.replace("?view=write&foo=1", "?foo=1&view=write"));
+    }
+    expect(parseStoryLocation("?view=write&panel=secrets").panel).toBeNull();
+    expect(parseStoryLocation("?view=plan&panel=comments").panel).toBeNull();
+    expect(parseStoryLocation("?view=history&panel=comments").panel).toBeNull();
+    // Closing it, or going elsewhere, takes it out of the address.
+    expect(storyLocationSearch("?view=write&panel=comments", { workspace: "write", panel: null })).toBe("?view=write");
+    expect(storyLocationSearch("?view=write&panel=comments", { workspace: "plan", panel: "comments" })).toBe("?view=plan");
+  });
+
   it("names Plan and Write as workspaces, and Review and History as focused views", () => {
     expect(parseStoryLocation("?view=plan")).toMatchObject({ workspace: "plan", mode: null });
     expect(parseStoryLocation("?view=write")).toMatchObject({ workspace: "write", mode: null });
