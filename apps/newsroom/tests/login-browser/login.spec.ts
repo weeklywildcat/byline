@@ -684,6 +684,9 @@ test.describe("Remembered account", () => {
     await signIn(page, staff, password);
     await expect(page).toHaveURL(/\/admin\/stories$/);
     expect(await currentAccount(page)).toMatchObject({ email: staff });
+    // Opening the bell proves the header has loaded, so anything it threw is in `errors`.
+    await page.getByRole("button", { name: /^Notifications/ }).click();
+    await expect(page.getByRole("button", { name: "Notification settings" })).toBeVisible();
     expect(errors).toEqual([]);
   });
 
