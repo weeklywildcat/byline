@@ -199,3 +199,83 @@ describe("routing failures", () => {
     expect((await lifecycle("editor", "held", "resume")).body.phase).toBe("drafting");
   });
 });
+
+describe("writers move their own stories", () => {
+  const flow = (key: string, mode: string) => call("patch", "/byline/story-flow", key, { data: { mode } });
+  const move = (key: string, storyKey: string, status: string) => call("post", "/byline/stories/:id/workflow", key, { data: { status }, routeParams: at(storyKey) });
+  const sentBack = async () => (await payload.count({ collection: "notifications", where: { and: [{ story: { equals: story.open } }, { kind: { equals: "storyReturned" } }] }, overrideAccess: true })).totalDocs;
+
+  beforeAll(async () => {
+    await newStory("open", "Canteen returns", ids.sports, [people.reporter], "pitch");
+    await newStory("bare", "No section yet", null, [people.reporter], "pitch");
+    const plan = (await payload.find({ collection: "story-plans", where: { story: { equals: story.open } }, limit: 1, overrideAccess: true })).docs[0]!;
+    await payload.update({ collection: "story-plans", id: plan.id, data: { editor: accounts.editor.id }, ...system });
+  });
+  afterAll(async () => {
+    await flow("editor", "guided");
+  });
+
+  it("is off until an editor turns it on", async () => {
+    expect((await call("get", "/byline/story-flow", "reporter")).body).toEqual({ mode: "guided" });
+    expect((await flow("reporter", "open")).status).toBe(403);
+    expect((await move("reporter", "open", "review")).status).toBe(403);
+    expect((await flow("editor", "sideways")).status).toBe(400);
+    expect((await flow("editor", "open")).body).toEqual({ mode: "open" });
+  });
+
+  it("lets a writer move a pitch anywhere but Ready", async () => {
+    expect((await move("reporter", "open", "drafting")).status).toBe(200);
+    expect(await stage("open")).toBe("writing");
+    expect((await move("reporter", "open", "pitch")).status).toBe(200);
+    expect((await move("reporter", "open", "ready")).status).toBe(403);
+    expect(await stage("open")).toBe("pitch");
+    expect((await move("jeremy", "open", "drafting")).status).toBe(403);
+  });
+
+  it("sends a story marked needs review to its editor, straight from Pitch", async () => {
+    expect((await review("reporter", "open")).body.viewer).toMatchObject({ canSubmit: true, submitLabel: "Mark as needs review" });
+    expect((await move("reporter", "open", "review")).status).toBe(200);
+    expect(await stage("open")).toBe("editing");
+    const state = (await review("editor", "open")).body;
+    expect(state).toMatchObject({ flow: "open", run: { status: "active", workflowName: "Editor review" }, viewer: { canReview: true } });
+    expect(state.run.steps).toHaveLength(1);
+    const told = await payload.count({ collection: "notifications", where: { and: [{ story: { equals: story.open } }, { recipient: { equals: accounts.editor.id } }, { kind: { equals: "readyForReview" } }] }, overrideAccess: true });
+    expect(told.totalDocs).toBe(1);
+  });
+
+  it("lets the writer take it back without saying an editor returned it", async () => {
+    expect((await move("reporter", "open", "drafting")).status).toBe(200);
+    expect(await stage("open")).toBe("writing");
+    expect((await review("reporter", "open")).body.run).toBeNull();
+    expect(await sentBack()).toBe(0);
+  });
+
+  it("keeps requested changes open while the writer moves between working stages", async () => {
+    await submit("reporter", "open");
+    const revision = (await review("editor", "open")).body.run.revision;
+    expect((await decide("editor", "open", { decision: "request-changes", expectedRevision: revision })).status).toBe(200);
+    expect((await move("reporter", "open", "reporting")).status).toBe(200);
+    expect((await review("reporter", "open")).body.run).toMatchObject({ status: "changes-requested" });
+    expect((await move("reporter", "open", "review")).body.story.status).toBe("review");
+    expect((await review("editor", "open")).body.run).toMatchObject({ status: "active", round: 2 });
+  });
+
+  it("starts a new review when an approved story is marked again", async () => {
+    const revision = (await review("editor", "open")).body.run.revision;
+    expect((await decide("editor", "open", { decision: "approve", expectedRevision: revision })).status).toBe(200);
+    expect(await stage("open")).toBe("ready");
+    expect((await submit("reporter", "open")).body).toMatchObject({ phase: "review", run: { status: "active", round: 1 } });
+  });
+
+  it("lets a writer put their own story on hold and resume it", async () => {
+    expect((await lifecycle("reporter", "open", "put-on-hold")).status).toBe(200);
+    expect((await lifecycle("reporter", "open", "resume")).body).toMatchObject({ phase: "drafting" });
+  });
+
+  it("says in one sentence what stops a story being reviewed", async () => {
+    const result = await move("reporter", "bare", "review");
+    expect(result.status).toBe(422);
+    expect(result.body.message).toBe("Before this story can be reviewed: add a section.");
+    expect(await stage("bare")).toBe("pitch");
+  });
+});

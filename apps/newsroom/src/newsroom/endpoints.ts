@@ -94,7 +94,8 @@ function milestoneParam(req: PayloadRequest): string {
 }
 import { activateYear, discardYear, planYear, previewRollover, yearsOverview } from "./school-years";
 import type { AssignmentInput } from "../domain/role-admin";
-import { addReviewComment, cancelOpenRun, changeReviewComment, claimReview, decideReview, reviewState, submitForReview, submittedVersion } from "./review";
+import { addReviewComment, cancelOpenRun, changeReviewComment, claimReview, decideReview, reviewState, submitForReview, submittedVersion, type ReviewState, type SubmissionProblem } from "./review";
+import { saveStoryFlow, storyFlow } from "./story-flow";
 import { relationId, sameId } from "../access/user";
 import { parsePreviewContextQuery, storyPreviewContext } from "../preview/context";
 import { createPerson, ownProfile, peopleList, personDetail, restartPersonOnboarding, savePersonAccess, updatePerson } from "./people";
@@ -300,6 +301,19 @@ async function workflowReadModel(ctx: ScreenContext, id: number): Promise<Editor
   };
 }
 
+/** Review chosen as a stage (Board, List, menus), where there is no form to show problems in: each refusal is one plain sentence. */
+async function sendToEditor(ctx: ScreenContext, storyId: number): Promise<void> {
+  let state: ReviewState;
+  try {
+    state = await submitForReview(ctx, storyId);
+  } catch (error) {
+    const problems = error instanceof APIError ? (error.data as { problems?: SubmissionProblem[] } | null)?.problems : undefined;
+    if (problems?.length) throw new APIError(`Before this story can be reviewed: ${problems.map((problem) => problem.message.toLowerCase()).join(", ")}.`, 422, { problems });
+    throw error;
+  }
+  if (state.run?.status === "routing-failed") throw new APIError(`This story couldn't be sent for review. ${state.run.failure ?? ""}`.trim(), 409);
+}
+
 async function updateWorkflow(ctx: ScreenContext, req: PayloadRequest): Promise<EditorialWorkflowPayload> {
   const storyId = idParam(req);
   const input = await body<{ status?: string; deadline?: string | null; plannedPublishAt?: string | null; plannedPublication?: string | null; editorId?: number | null; expectedRevision?: number }>(req);
@@ -308,16 +322,20 @@ async function updateWorkflow(ctx: ScreenContext, req: PayloadRequest): Promise<
     throw new APIError("Someone else changed this story's plan. Reload to see the newer version.", 409);
   }
   const data: Record<string, unknown> = {};
+  const open = (await storyFlow(req)) === "open";
+  let sendForReview = false;
   if (input.status !== undefined) {
     // Phase ids (drafting, review…) and the older stage ids (writing, editing…) both mean a phase.
     const stored = workflowToStore(input.status);
     if (!stored) throw new APIError("Choose a valid stage.", 400);
     // Review and Ready come from the review engine: a reporter submits, they never pick the stage.
     // Editors keep a manual override for exceptions (docs/story-lifecycle.md#override).
-    if ((stored === "editing" || stored === "ready") && !atLeast(ctx.user, "editor")) {
+    // In the open flow choosing Review is submitting, for everyone: an editor is always told (docs/story-lifecycle.md#flow).
+    sendForReview = open && stored === "editing";
+    if (!sendForReview && (stored === "editing" || stored === "ready") && !atLeast(ctx.user, "editor")) {
       throw new APIError(stored === "editing" ? "Use Submit for review to send this story to an editor." : "Only an editor can mark a story Ready.", 403);
     }
-    data.workflow = stored;
+    if (!sendForReview) data.workflow = stored;
   }
   if (input.deadline !== undefined) data.deadline = input.deadline ? String(input.deadline).slice(0, 10) : null;
   const planned = input.plannedPublishAt !== undefined ? input.plannedPublishAt : input.plannedPublication;
@@ -326,9 +344,18 @@ async function updateWorkflow(ctx: ScreenContext, req: PayloadRequest): Promise<
   // Field access silently keeps fields a person may not change; refuse instead, so nobody thinks it saved.
   const editor = atLeast(ctx.user, "editor");
   if (!editor && ("deadline" in data || "plannedPublication" in data || "editor" in data)) throw new APIError("Only editors set deadlines, publication plans and editors.", 403);
-  const updated = await req.payload.update({ collection: "story-plans", id: plan.id, data, ...asUser(ctx) });
-  // An editor's manual stage change is an override: an open review closes and says so in Activity.
-  if (data.workflow !== undefined && data.workflow !== plan.workflow) await cancelOpenRun(req, storyId, "review-override");
+  // A writer taking their own Story back is not an editor returning it, so nobody is told it was sent back.
+  const takenBack = open && !editor && data.workflow !== undefined;
+  let updated = Object.keys(data).length || !sendForReview ? await req.payload.update({ collection: "story-plans", id: plan.id, data, ...asUser(ctx), ...(takenBack ? { context: { bylineReview: true } } : {}) }) : plan;
+  if (data.workflow !== undefined && data.workflow !== plan.workflow) {
+    // An editor's manual stage change is an override: an open review closes and says so in Activity.
+    // In the open flow, moving between working stages keeps feedback a writer is still answering; only leaving Review, or going to Ready, closes it.
+    if (!open || plan.workflow === "editing" || data.workflow === "ready" || data.workflow === "on-hold" || data.workflow === "dropped") await cancelOpenRun(req, storyId, takenBack ? "review-cancelled" : "review-override");
+  }
+  if (sendForReview) {
+    await sendToEditor(ctx, storyId);
+    updated = await planFor(ctx, storyId);
+  }
   const story = await req.payload.findByID({ collection: "stories", id: storyId, draft: true, depth: 0, select: { _status: true, headline: true }, ...asUser(ctx) });
   const published = story._status === "published";
   return {
@@ -632,6 +659,8 @@ export const newsroomEndpoints: Endpoint[] = [
   { path: "/byline/roles/:id/assignments/:assignment", method: "patch", handler: handle(async (ctx, req) => saveAssignment(ctx, idParam(req), idParam(req, "assignment"), await body<AssignmentInput>(req))) },
   { path: "/byline/roles/:id/assignments/:assignment", method: "delete", handler: handle((ctx, req) => removeAssignment(ctx, idParam(req, "assignment"))) },
   { path: "/byline/review-workflows", method: "get", handler: handle((ctx) => workflowsOverview(ctx)) },
+  { path: "/byline/story-flow", method: "get", handler: handle(async (ctx) => ({ mode: await storyFlow(ctx.req) })) },
+  { path: "/byline/story-flow", method: "patch", handler: handle(async (ctx, req) => saveStoryFlow(ctx, (await body<{ mode?: unknown }>(req)).mode)) },
   { path: "/byline/review-workflows", method: "post", handler: handle(async (ctx, req) => saveWorkflow(ctx, null, await body<WorkflowInput>(req))) },
   { path: "/byline/review-workflows/preview", method: "post", handler: handle(async (ctx, req) => previewRouting(ctx, await body(req))) },
   { path: "/byline/review-workflows/:id", method: "patch", handler: handle(async (ctx, req) => saveWorkflow(ctx, idParam(req), await body<WorkflowInput>(req))) },

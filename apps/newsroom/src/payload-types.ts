@@ -197,12 +197,14 @@ export interface Config {
     publication: Publication;
     'distribution-settings': DistributionSetting;
     'analytics-integration': AnalyticsIntegration;
+    'story-flow': StoryFlow;
     'payload-jobs-stats': PayloadJobsStat;
   };
   globalsSelect: {
     publication: PublicationSelect<false> | PublicationSelect<true>;
     'distribution-settings': DistributionSettingsSelect<false> | DistributionSettingsSelect<true>;
     'analytics-integration': AnalyticsIntegrationSelect<false> | AnalyticsIntegrationSelect<true>;
+    'story-flow': StoryFlowSelect<false> | StoryFlowSelect<true>;
     'payload-jobs-stats': PayloadJobsStatsSelect<false> | PayloadJobsStatsSelect<true>;
   };
   locale: null;
@@ -3653,6 +3655,16 @@ export interface AnalyticsIntegration {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "story-flow".
+ */
+export interface StoryFlow {
+  id: number;
+  mode: 'guided' | 'open';
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-jobs-stats".
  */
 export interface PayloadJobsStat {
@@ -3867,6 +3879,16 @@ export interface AnalyticsIntegrationSelect<T extends boolean = true> {
   lastVerifiedAt?: T;
   lastSuccessfulRequestAt?: T;
   lastErrorCode?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "story-flow_select".
+ */
+export interface StoryFlowSelect<T extends boolean = true> {
+  mode?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

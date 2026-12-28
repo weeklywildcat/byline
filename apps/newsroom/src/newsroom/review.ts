@@ -28,6 +28,8 @@ import { mediaPreview } from "./media-library";
 import { routingDirectory, routingStory, workflowDefs } from "./routing";
 import { loadPeople, planFor, type ScreenContext } from "./screen-models";
 import { recordStoryActivity } from "./story-activity";
+import { storyFlow } from "./story-flow";
+import { OPEN_FLOW_REVIEW, type StoryFlow } from "../domain/story-flow";
 import { attributionData, storedAttribution, type ApplicationIdentity } from "../activity/attribution";
 
 /**
@@ -156,6 +158,10 @@ async function routingFailed(ctx: ScreenContext, storyId: number, failure: strin
 /**
  * Submit, resubmit or retry. Idempotent: submitting a Story that is already
  * waiting for review returns its review unchanged.
+ *
+ * In the open flow a Story goes to review from any open stage, a pitch
+ * included, and one editor reviews it. A review sent back for changes still
+ * resumes the steps it started with, whichever flow that was.
  */
 export async function submitForReview(ctx: ScreenContext, storyId: number): Promise<ReviewState> {
   const scope = await storyScope(ctx.req);
@@ -166,9 +172,11 @@ export async function submitForReview(ctx: ScreenContext, storyId: number): Prom
     await lockRow(ctx.req, "story_plans", plan.id);
     const current = await ctx.req.payload.findByID({ collection: "story-plans", id: plan.id, req: ctx.req, ...system });
     const phase = lifecyclePhase(current.workflow);
-    const run = await openRun(ctx.req, storyId) ?? (phase === "ready" ? await latestRun(ctx.req, storyId) : null);
+    const open = (await storyFlow(ctx.req)) === "open";
+    // Open flow: asking again on an approved Story is a new review, not a check of what went stale.
+    const run = await openRun(ctx.req, storyId) ?? (phase === "ready" && !open ? await latestRun(ctx.req, storyId) : null);
     if (run?.status === "active") return; // already waiting: a retry or a double-click
-    if (phase === "pitch") throw new APIError("Accept the pitch before sending this story for review.", 409);
+    if (phase === "pitch" && !open) throw new APIError("Accept the pitch before sending this story for review.", 409);
     if (phase === "on-hold" || phase === "dropped") throw new APIError("Resume this story before sending it for review.", 409);
 
     const draft = (await ctx.req.payload.findByID({ collection: "stories", id: storyId, draft: true, req: ctx.req, ...system })) as Story;
@@ -212,7 +220,7 @@ export async function submitForReview(ctx: ScreenContext, storyId: number): Prom
       return;
     }
 
-    const workflow: ReviewWorkflowDef | null = selectWorkflow(await workflowDefs(ctx.req), story);
+    const workflow: ReviewWorkflowDef | null = open ? OPEN_FLOW_REVIEW : selectWorkflow(await workflowDefs(ctx.req), story);
     const snapshot: RunSnapshot = workflow ? { workflowId: workflow.id, workflowName: workflow.name, steps: workflow.steps } : { workflowId: 0, workflowName: "", steps: [] };
     const activation: Activation = workflow
       ? activateFrom(initialSteps(snapshot), snapshot, 0, story, directory)
@@ -220,7 +228,7 @@ export async function submitForReview(ctx: ScreenContext, storyId: number): Prom
     const created = await ctx.req.payload.create({
       collection: "review-runs", req: ctx.req, ...system,
       data: {
-        story: storyId, workflow: workflow?.id ?? null, snapshot: withStamps(snapshot, versionId, stamps), status: activation.status, round: 1, steps: activation.steps, reviewers: activation.reviewers, participants: activation.reviewers,
+        story: storyId, workflow: workflow?.id || null, snapshot: withStamps(snapshot, versionId, stamps), status: activation.status, round: 1, steps: activation.steps, reviewers: activation.reviewers, participants: activation.reviewers,
         submittedVersion: versionId, submittedAt: now, submittedBy: Number(ctx.user.id), decisions: [], failure: activation.failure, statusSince: now, revision: 1
       }
     });
@@ -464,6 +472,8 @@ export type ReviewCommentView = {
 export type ReviewState = {
   storyId: number;
   phase: string;
+  /** How Stories move here (domain/story-flow.ts): in the open flow the people on a Story set its stage themselves. */
+  flow: StoryFlow;
   run: null | {
     id: number; status: ReviewRun["status"]; round: number; revision: number; workflowName: string;
     submittedAt: string; submittedBy: ReviewPerson | null; submittedVersion: string; failure: string | null;
@@ -549,13 +559,16 @@ export async function reviewState(ctx: ScreenContext, storyId: number): Promise<
     }
   }
 
+  const flow = await storyFlow(ctx.req);
+  const open = flow === "open";
   const waiting = gate?.waitingFor;
-  const submitLabel = run?.status === "changes-requested" && waiting ? `Resubmit to ${waiting}` : run && steps.some((step) => step.state === "stale") ? "Resubmit for review" : "Submit for review";
-  const canSubmit = manages && phase !== "pitch" && phase !== "published" && phase !== "on-hold" && phase !== "dropped" && run?.status !== "active" && (phase !== "ready" || steps.some((step) => step.state === "stale"));
+  const submitLabel = run?.status === "changes-requested" && waiting ? `Resubmit to ${waiting}` : open ? "Mark as needs review" : run && steps.some((step) => step.state === "stale") ? "Resubmit for review" : "Submit for review";
+  const canSubmit = manages && (open || phase !== "pitch") && phase !== "published" && phase !== "on-hold" && phase !== "dropped" && run?.status !== "active" && (open || phase !== "ready" || steps.some((step) => step.state === "stale"));
 
   return {
     storyId,
     phase,
+    flow,
     run: run ? {
       id: run.id, status: run.status, round: run.round ?? 1, revision: run.revision ?? 1, workflowName: (run.snapshot as RunSnapshot | null)?.workflowName ?? "",
       submittedAt: run.submittedAt, submittedBy: person(users, Number(relationId(run.submittedBy))), submittedVersion: run.submittedVersion, failure: run.failure ?? null,

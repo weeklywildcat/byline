@@ -1,6 +1,6 @@
 # Story lifecycle
 
-A Story has one visible lifecycle. Reporters press actions; they never choose a stage. The code is `packages/newsroom-screens/src/story/lifecycle.ts` (the projection), `apps/newsroom/src/newsroom/lifecycle.ts` (the semantic endpoint) and `packages/newsroom-screens/src/story/attention.ts` (Story Attention).
+A Story has one visible lifecycle. In the guided workflow, reporters press actions and never choose a stage ([story flow](#flow) can change that). The code is `packages/newsroom-screens/src/story/lifecycle.ts` (the projection), `apps/newsroom/src/newsroom/lifecycle.ts` (the semantic endpoint) and `packages/newsroom-screens/src/story/attention.ts` (Story Attention).
 
 ## Stages
 
@@ -37,6 +37,20 @@ New writes use one stored value per stage; `assigned` is never written again (as
 Each move locks the Story's plan row and compares the revision the client saw, so a double click or a stale tab never moves a Story twice. Staff cannot force Review or Ready from the Board, the Story header or the API.
 
 **Dropped is not Trash.** Dropped is an editorial decision that keeps the Story in the newsroom's lists as dropped. Move to trash is Payload's recoverable delete and is available in every stage from the Story's publication actions. They are separate and never conflated.
+
+## Story flow {#flow}
+
+Editors choose how Stories move, under **Review workflows → How stories move** (the `story-flow` Global, `GET`/`PATCH /api/byline/story-flow`). The rules above are the **Guided workflow**, which is the default.
+
+**Writers move their own stories** (`open`) changes this:
+
+- Anyone who manages a Story sets its stage from the badge in the Story header, or with Move to on the Board and List. Accepting a pitch is not required, and they can put it on hold, drop and resume it.
+- Choosing Review (**Mark as needs review**) submits the Story, for editors too. One editor reviews it: the Story's editor, or any editor when none is set. Review workflows are not used.
+- Ready is still set only by approval or by an editor.
+- Moving between Pitch, Reporting and Drafting keeps requested changes open. Taking a Story out of Review, or moving it to Ready, On Hold or Dropped, closes the review, and nobody is told an editor sent it back.
+- Asking for review again on an approved Story starts a new review.
+
+Switching the setting moves no Story. A review already open finishes the steps it started with.
 
 ## Creating a Story {#create}
 
