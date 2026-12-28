@@ -99,7 +99,7 @@ export function StoryURL({ context, compact = false }: { context: StoryScreenCon
                 <FieldLabel>Section</FieldLabel>
                 <p className="text-sm">{currentSection?.name ?? "None selected"}</p>
                 {compact ? (
-                  <FieldDescription>Change the Section in the story properties above the article.</FieldDescription>
+                  <FieldDescription>Change the Section under the headline in Write.</FieldDescription>
                 ) : (
                   <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => {
                     sectionControl.current = document.querySelector<HTMLElement>("#byline-story-section button");

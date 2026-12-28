@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { editorialReadiness } from "../../domain/story-readiness";
 import { LiveBadge } from "../live/LiveCoverageSection";
 import { useLiveCoverage } from "../live/LiveCoverageProvider";
+import { StoryModeControl } from "../live/LiveModeControl";
 import { problemsOf, useReviewActions, useStoryReview, type SubmissionProblem } from "../review/api";
 import { useShellLayout } from "../shell/layout";
 import { ShellLink, waitForSavedDocument } from "../shell/navigation";
@@ -342,7 +343,8 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   const statusLine = liveDraft ? "Live story · review optional" : changesRequested ? "Changes requested" : waitingFor ? `Waiting for ${waitingFor}` : stale && phase === "ready" ? "Changed since approval" : phase === "pitch" && !storyEditor && !openFlow && reviewState ? "Waiting for an editor" : null;
   const stageNotes = <>
     {statusLine && !run ? <span className="text-sm text-muted-foreground" data-story-status="">{statusLine}</span> : null}
-    {liveCoverage?.desk?.mode === "live" && liveCoverage.desk.status !== "off" ? <LiveBadge desk={liveCoverage.desk} timeZone={context.timeZone} /> : null}
+    {/* Story mode is set in Story details, so the header says it is Live even before coverage starts. */}
+    {liveCoverage?.desk?.mode === "live" ? liveCoverage.desk.status === "off" ? <Badge variant="outline" data-live-badge="off">Live · not started</Badge> : <LiveBadge desk={liveCoverage.desk} timeZone={context.timeZone} /> : null}
   </>;
   const phaseContent = <><PhaseBadge phase={phase} />{stageNotes}</>;
 
@@ -520,6 +522,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
               </dl>
               {/* Editors set these here: the Plan tab that used to hold them is gone. */}
               {planning ? <PlanningProperties /> : null}
+              <FieldGroup className="gap-1 empty:hidden"><StoryModeControl onChoose={() => setDetailsOpen(false)} /></FieldGroup>
               {isEditor && !openFlow && !context.readOnly && id != null && !hasPublishedDoc ? <StageOverride context={context} phase={storedPhase} onChanged={() => { refresh(); void review.refetch(); }} /> : null}
             </section>
 
