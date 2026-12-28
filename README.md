@@ -34,3 +34,7 @@ See [getting started](docs/getting-started.md), [architecture](docs/architecture
 The former WordPress plugin and its release tooling are retired. Previous releases remain available in repository history.
 
 For the optional private newsroom MCP server and OAuth client registration, see [Byline MCP](docs/mcp.md).
+
+## License
+
+Byline's code is available under the [MIT license](LICENSE). It does not cover the Weekly Wildcat's name, branding, photographs or writing; see [the notice](NOTICE.md).
