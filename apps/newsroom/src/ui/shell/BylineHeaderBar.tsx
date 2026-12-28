@@ -73,6 +73,7 @@ function HeaderBar({ role, hasProfile, loginHref, chromebook }: { role: Role; ha
           ? "byline-adaptive-header min-[1200px]:motion-safe:transition-[margin] min-[1200px]:duration-200 min-[1200px]:ease-linear min-[1200px]:backdrop-blur-sm min-[1200px]:supports-backdrop-filter:bg-background/80"
           : "md:motion-safe:transition-[margin] md:duration-200 md:ease-linear backdrop-blur-sm supports-backdrop-filter:bg-background/80",
         home && "byline-header-home",
+        story && "byline-header-story",
         !isMobile && (state === "collapsed" ? "md:ml-(--sidebar-width-icon)" : "md:ml-(--sidebar-width)")
       )}
     >

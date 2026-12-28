@@ -162,18 +162,18 @@ export async function caretAfter(page: Page, text: string): Promise<void> {
     return Boolean(anchor && element.contains(anchor));
   }), { message: `Lexical selection in "${text}"` }).toBe(true);
   // A writer's hand leaves the mouse: a pointer resting on the line would hover (and highlight)
-  // whichever slash-menu item opens under it, depending on where Payload places the menu.
+  // whichever slash-menu item opens under it, depending on where the menu lands.
   const viewport = page.viewportSize();
   await page.mouse.move((viewport?.width ?? 1366) - 4, (viewport?.height ?? 900) - 4);
 }
 
-/** Types a slash command and runs the menu item it finds (waiting for Payload's menu, as a writer would). */
+/** Types a slash command and runs the menu item it finds (waiting for the menu, as a writer would). */
 export async function slash(page: Page, query: string, item: string | RegExp): Promise<void> {
   await page.keyboard.type(`/${query}`);
-  const option = page.locator(".slash-menu-popup__item").filter({ hasText: item }).first();
+  const option = page.locator("[data-slash-menu] [data-insert-tool]").filter({ hasText: item }).first();
   await expect(option).toBeVisible();
   await page.keyboard.press("Enter");
-  await expect(page.locator(".slash-menu-popup")).toHaveCount(0);
+  await expect(page.locator("[data-slash-menu]")).toHaveCount(0);
 }
 
 /** Chooses files in Byline's Media picker by filename, then confirms. */

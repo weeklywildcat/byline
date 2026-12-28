@@ -64,7 +64,7 @@ export function PlanWorkspace({ context, location, go }: { context: StoryScreenC
   }, [location.section]);
 
   return (
-    <div ref={frame} className="@container/plan mx-auto w-full max-w-6xl px-4 md:px-8" data-plan-workspace="">
+    <div ref={frame} className="@container/plan mx-auto w-full max-w-[1440px] px-4 md:px-8" data-plan-workspace="">
       <nav aria-label="Plan sections" className="sticky top-12 z-10 -mx-4 -mt-2 mb-4 overflow-x-auto overscroll-x-contain border-b border-border/70 bg-background/95 px-4 py-1.5 backdrop-blur-sm [scrollbar-width:none] supports-[backdrop-filter]:bg-background/80 md:-mx-8 md:px-8 @min-[780px]/plan:hidden [&::-webkit-scrollbar]:hidden" data-plan-jump="">
         <div className="flex w-max min-w-full items-center gap-1 text-sm">
           {PLAN_SECTIONS.map((section) => {

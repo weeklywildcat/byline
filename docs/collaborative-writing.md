@@ -17,7 +17,7 @@ A **passage** is one top-level piece of the article: a paragraph, heading, quote
 ## The Story screen
 
 - The save line says **Saved** (stored on the server), **Saving…**, **Connecting…**, **Offline** (changes stay in this tab and are sent on reconnect), or why the session ended, with **Reload**.
-- One menu shows who is here, your mode, and, for a pilot Story, **Stop writing together**. Choose a person to follow where they are; scrolling, typing or a key press stops it. A pilot Story that isn't shared offers **Write together** in More story actions.
+- One menu shows who is here, your mode, and, for a pilot Story, **Stop writing together**. It is in the header whenever someone else is here or you are not simply writing; alone and writing, the same choices are under **Your mode** in More story actions. Choose a person to follow where they are; scrolling, typing or a key press stops it. A pilot Story that isn't shared offers **Write together** in More story actions.
 - The panel beside the article has Suggestions, Comments and Drafts. It sits beside the article where there is room (960px measured on the writing area) and is a Sheet otherwise. The address keeps it: `?view=write&panel=comments`.
 - Submit and Publish wait until your changes are stored. If suggestions are open, Publish and Schedule say that only the accepted draft goes out.
 - Unsaved words are never kept in the browser's storage. Leaving with changes not yet stored asks first.

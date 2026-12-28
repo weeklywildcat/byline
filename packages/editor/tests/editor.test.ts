@@ -2,11 +2,12 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createHeadlessEditor } from "@payloadcms/richtext-lexical/lexical/headless";
 import { describe, expect, it } from "vitest";
-import { ARTICLE_BLOCK_TYPES, ARTICLE_BLOCKS, finalizeBlock, type ArticleBlock, type ArticleBody, type ArticleMediaAsset } from "@byline/article-body";
+import { ARTICLE_BLOCK_TYPES, ARTICLE_BLOCKS, finalizeBlock, isPrivilegedBlockType, type ArticleBlock, type ArticleBody, type ArticleMediaAsset } from "@byline/article-body";
 import { FIXTURE_ARTICLE_BODY, FIXTURE_BLOCKS, FIXTURE_INTERACTIVE_KEY, FIXTURE_MEDIA, FIXTURE_TRACKER_KEY, FIXTURE_REFERENCES } from "@byline/article-body/fixtures";
 import { ARTICLE_BLOCK_RENDERERS } from "@byline/ui/article-body";
 import { articleBlockFromFields, BLOCK_FIELD_READERS, BLOCK_TO_ARTICLE, mediaIdOf } from "../src/fields";
 import { dataProjectPublishable, dataProjectSelection, groupDataProjects, type DataProjectChoice } from "../src/data-project";
+import { findInsertTools, insertToolGroups } from "../src/insert-tools";
 import { duplicateItem, insertItem, moveDirection, moveItem, removeItem, setOnlyCurrent } from "../src/items";
 import { articleMediaFromPayload, collectReferenceIds, collectMediaIds, collectMediaUses, normalizePayloadArticleBody, normalizePayloadStoryBody } from "../src/normalize";
 import { BYLINE_BLOCK_COMPONENT, BYLINE_BODY_BLOCKS } from "../src/schema";
@@ -187,29 +188,41 @@ describe("stored fields", () => {
   });
 });
 
-describe("native slash discovery", () => {
-  // Payload 3.92.1's slash menu matches a query against an item's label and its
-  // keywords (`["block", "blocks", slug]` for BlocksFeature blocks), with spaces,
-  // hyphens and underscores ignored. Byline relies only on labels and slugs.
-  const items = ARTICLE_BLOCK_TYPES.map((type) => ({ label: ARTICLE_BLOCKS[type].label, keywords: ["block", "blocks", BYLINE_BODY_BLOCKS[type].slug] }));
-  const normalize = (value: string) => value.toLowerCase().replace(/[\s\-_]/g, "");
-  const find = (query: string) => items.filter((item) => [item.label, ...item.keywords].some((word) => normalize(word).includes(normalize(query)))).map((item) => item.label);
+describe("insert tools", () => {
+  const groups = insertToolGroups({ privileged: true });
+  const find = (query: string) => findInsertTools(groups, query).flatMap((group) => group.tools.map((tool) => tool.label));
 
+  it("offers headings, lists, every story block and both references in one list", () => {
+    const tools = groups.flatMap((group) => group.tools);
+    expect(groups[0]!.tools.map((tool) => tool.label)).toEqual(["Text", "Heading", "Subheading", "Bulleted list", "Numbered list"]);
+    expect(tools.flatMap((tool) => (tool.kind === "block" ? [tool.block] : [])).sort()).toEqual([...ARTICLE_BLOCK_TYPES].sort());
+    expect(tools.flatMap((tool) => (tool.kind === "reference" ? [tool.reference] : []))).toEqual(["footnote", "source"]);
+    expect(new Set(tools.map((tool) => tool.key)).size).toBe(tools.length);
+  });
+
+  it("leaves privileged tools out for staff, and every block out while suggesting", () => {
+    const staff = insertToolGroups().flatMap((group) => group.tools);
+    expect(staff.some((tool) => tool.kind === "block" && isPrivilegedBlockType(tool.block))).toBe(false);
+    expect(insertToolGroups({ wordsOnly: true }).map((group) => group.id)).toEqual(["text"]);
+  });
+
+  // The first answer is the one Enter picks.
   it.each([
-    ["photo", ["Photo", "Photo Gallery"]],
-    ["gallery", ["Photo Gallery"]],
-    ["quote", ["Reported Quote", "Pull Quote"]],
-    ["facts", ["Key Facts"]],
-    ["context", ["Context"]],
-    ["doc", ["Document (PDF)"]],
-    ["pdf", ["Document (PDF)"]],
-    ["timeline", ["Timeline"]],
-    ["chart", ["Chart / Map"]],
-    ["table", ["Data Table"]],
-    ["video", ["Video"]],
-    ["interactive", ["Repository Interactive"]]
-  ])("/%s finds %j", (query, expected) => {
-    expect(find(query)).toEqual(expected);
+    ["h2", "Heading"], ["heading", "Heading"], ["heading 2", "Heading"], ["h3", "Subheading"], ["sub", "Subheading"],
+    ["list", "Bulleted list"], ["ol", "Numbered list"], ["text", "Text"],
+    ["photo", "Photo"], ["gallery", "Photo Gallery"], ["quote", "Reported Quote"], ["facts", "Key Facts"], ["context", "Context"],
+    ["pdf", "Document (PDF)"], ["timeline", "Timeline"], ["chart", "Chart / Map"], ["map", "Chart / Map"], ["table", "Data Table"],
+    ["video", "Video"], ["interactive", "Repository Interactive"], ["footnote", "Footnote"], ["source", "Source"]
+  ])("%s finds %s first", (query, expected) => {
+    expect(find(query)[0]).toBe(expected);
+  });
+
+  it("finds related tools too, everything for an empty search, and nothing for nonsense", () => {
+    expect(find("quote")).toEqual(expect.arrayContaining(["Reported Quote", "Pull Quote"]));
+    expect(find("photo")).toContain("Photo Gallery");
+    expect(findInsertTools(groups, "")).toBe(groups);
+    expect(find("zzz")).toEqual([]);
+    expect(find("or")).not.toContain("Reported Quote");
   });
 });
 
@@ -230,7 +243,7 @@ describe("ordered items", () => {
 
 describe("package boundaries", () => {
   it("keeps the normalizer, fields and schema free of React and private Payload paths", () => {
-    for (const file of ["normalize.ts", "fields.ts", "items.ts"]) {
+    for (const file of ["normalize.ts", "fields.ts", "items.ts", "insert-tools.ts"]) {
       // @byline/core is pure (no React, CMS or runtime): the art-direction intent is read from it.
       for (const specifier of importsOf(join(SRC, file))) expect(specifier, file).toMatch(/^(?:\.\/|@byline\/article-body$|@byline\/core$)/);
     }

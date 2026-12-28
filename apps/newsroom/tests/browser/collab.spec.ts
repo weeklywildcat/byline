@@ -67,10 +67,17 @@ async function undoTo(page: Page, words: string): Promise<number> {
   throw new Error(`Undo never brought back “${words}”`);
 }
 async function mode(page: Page, name: "writing" | "suggesting" | "viewing") {
-  await page.locator("[data-collab-menu]").click();
+  // Alone and writing, the mode is in More story actions; otherwise the header shows it.
+  const shown = page.locator("[data-collab-menu]");
+  if (await shown.count()) await shown.click();
+  else {
+    await page.getByRole("button", { name: "More story actions" }).click();
+    await page.locator("[data-collab-submenu]").click();
+  }
   await page.locator(`[data-collab-mode="${name}"]`).click();
   await page.keyboard.press("Escape");
-  await expect(page.locator("[data-collab-menu]")).toHaveAttribute("aria-label", new RegExp(`Your mode: ${name}`, "i"));
+  await page.keyboard.press("Escape");
+  if (name !== "writing" || await shown.count()) await expect(shown).toHaveAttribute("aria-label", new RegExp(`Your mode: ${name}`, "i"));
 }
 /** Suggesting works on a copy of the draft, opened once the whole draft has arrived. */
 async function suggesting(page: Page) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { CollabMenu, CollabSaveStatus, useStartWritingTogether, WritingPanelButton } from "../collab/CollabCluster";
+import { CollabMenu, CollabSaveStatus, CollabSubmenu, useCollabQuiet, useStartWritingTogether, WritingPanelButton } from "../collab/CollabCluster";
 import { useStoryCollab } from "../collab/StoryCollab";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@byline/newsroom-ui/ui/alert-dialog";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@byline/newsroom-ui/ui/alert";
@@ -14,7 +14,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@byline/newsroom-ui/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@byline/newsroom-ui/ui/sheet";
 import { Spinner } from "@byline/newsroom-ui/ui/spinner";
-import { PeopleAvatars } from "@byline/newsroom-ui/components/people-avatars";
 import type { ReadinessPayload } from "@byline/newsroom-screens/editorial/editorial-rest";
 import { relativeDay } from "@byline/newsroom-screens/story/attention";
 import { LIFECYCLE_PHASES, PHASE_LABELS, PHASE_STATUSES, type EffectivePhase } from "@byline/newsroom-screens/story/lifecycle";
@@ -23,7 +22,7 @@ import { PlanningProperties } from "@byline/newsroom-screens/workspace/DetailsSe
 import { useOptionalWorkspace } from "@byline/newsroom-screens/workspace/StoryWorkspace";
 import { useDocumentInfo, useForm, useFormBackgroundProcessing, useFormModified, useFormProcessing } from "@payloadcms/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ChartColumn, Check, ChevronDown, ChevronLeft, Ellipsis, History, List, Minimize2, SlidersHorizontal, Smartphone, Users } from "lucide-react";
+import { ArrowRight, ChartColumn, Check, ChevronDown, ChevronLeft, Ellipsis, History, List, Maximize2, Minimize2, SlidersHorizontal, Smartphone, Star, Users } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { editorialReadiness } from "../../domain/story-readiness";
@@ -34,7 +33,7 @@ import { problemsOf, useReviewActions, useStoryReview, type SubmissionProblem } 
 import { useShellLayout } from "../shell/layout";
 import { ShellLink, waitForSavedDocument } from "../shell/navigation";
 import { useStorySwitcher } from "../shell/StorySwitcher";
-import { StoryStarButton } from "@byline/newsroom-screens/story/story-stars";
+import { useStoryStars } from "@byline/newsroom-screens/story/story-stars";
 import { getJson, postJson } from "./api";
 import { useStoryField } from "./form";
 import { formatDay, Property } from "./parts";
@@ -73,15 +72,13 @@ function DetailsHeading({ id, children }: { id?: string; children: string }) {
   return <h3 id={id} className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{children}</h3>;
 }
 
-/** Names as a reader says them: "Caroline Elrod + Gibson Bell", "Ana Ruiz + 2 others". */
-export function peopleLine(names: string[]): string {
-  if (names.length <= 2) return names.join(" + ");
-  return `${names[0]} + ${names.length - 1} others`;
-}
-
 export type HeaderProps = {
   context: StoryScreenContext;
   onExitFocus?: () => void;
+  /** Starts focus mode, from the overflow menu. */
+  onFocusMode?: () => void;
+  /** Plan | Write, which share the header's row (a new story has none yet). */
+  tabs?: ReactNode;
   /** Opens a focused view: Review (the submitted version and its pipeline), History or Performance (the Story's audience). */
   onOpen: (view: "review" | "history" | "performance") => void;
 };
@@ -89,14 +86,21 @@ export type HeaderProps = {
 type Transition = "accept-pitch" | "start-drafting" | "put-on-hold" | "drop" | "resume";
 
 /**
- * The Story header (docs/story-screen.md#header) answers, at a glance: what
- * phase is this Story in, who writes it, when is it due, what happens next
+ * The Story header (docs/story-screen.md#header) answers, at a glance: where am
+ * I, what phase is this Story in, when is it due, what happens next
  * and whose move it is, has it saved, can I preview or publish. It is the
  * same over Plan and Write. Exactly one lifecycle action is primary;
- * everything occasional is in the overflow menu or Story details. Payload
+ * everything occasional is in the overflow menu or Story details. Writers and
+ * the editor are not repeated here: the byline (Write) and the Brief (Plan) are
+ * right below. It is one bar over one rule; where the Story is narrow the tabs
+ * take their own line under it, and on a phone the lifecycle action does too. Payload
  * still owns the form, autosave, versions and the publish submit.
  */
-export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
+export function StoryHeader({ context, onOpen, onExitFocus, onFocusMode, tabs }: HeaderProps) {
+  const switchStory = useSwitchStory();
+  const stars = useStoryStars();
+  const starred = stars?.ids.has(Number(context.storyId)) ?? false;
+  const collabQuiet = useCollabQuiet();
   const workspace = useOptionalWorkspace();
   const workspaceQueries = useQueryClient();
   const planned = workspace?.data.story;
@@ -166,7 +170,6 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   const manages = workspace?.caps.role === "manager";
   // Open flow (docs/story-lifecycle.md#flow): the people on the Story set its stage themselves, from the stage badge.
   const openFlow = reviewState?.flow === "open";
-  const writers = planned?.authors ?? [];
   const run = reviewState?.run ?? null;
   const changesRequested = run?.status === "changes-requested";
   const routingFailed = run?.status === "routing-failed";
@@ -349,7 +352,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   const phaseContent = <><PhaseBadge phase={phase} />{stageNotes}</>;
 
   // A shared Story's save state comes from the collaboration server (Payload doesn't autosave it).
-  const saveStatus = shared || collab?.failed ? <CollabSaveStatus /> : <span className="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:order-last max-sm:w-full max-sm:justify-end" role="status" aria-live="polite">
+  const saveStatus = shared || collab?.failed ? <CollabSaveStatus /> : <span className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status" aria-live="polite">
     {saving ? <Spinner className="size-3" /> : saveLabel === "Saved" ? <Check className="size-3" aria-hidden="true" /> : null}
     {saveLabel}
   </span>;
@@ -362,10 +365,11 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
   );
 
   return (
-    <header className="flex flex-col gap-2 border-b border-border pb-3" data-story-header="">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-[1_1_18rem] flex-wrap items-center gap-x-4 gap-y-1.5">
-          <StorySwitchButton />
+    <header className="flex flex-col gap-3" data-story-header="">
+      <div className="border-b border-border">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-5 px-4 max-sm:gap-x-1 max-sm:pt-1 md:px-8">
+        {tabs ? <div className="self-end @max-[900px]/story:order-last @max-[900px]/story:w-full">{tabs}</div> : null}
+        <div className="my-1.5 flex min-h-7 min-w-0 flex-[1_1_0] flex-wrap items-center gap-x-3 gap-y-1 @min-[900px]/story:border-l @min-[900px]/story:border-border @min-[900px]/story:pl-5" data-story-state="">
           {canSetStage ? <DropdownMenu>
             <div className="flex items-center gap-2" data-story-phase={phase}>
               <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="sm" className="-ml-1.5 gap-1 px-1.5" disabled={busy || jumping} aria-label={`Stage: ${PHASE_LABELS[phase]}. Change stage`} data-stage-menu="" />}>
@@ -424,35 +428,37 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
           ) : run && !primary ? (
             <Button type="button" variant="link" size="sm" className="h-auto p-0 font-normal text-muted-foreground" onClick={() => onOpen("review")} data-story-review-link="">Review</Button>
           ) : null}
-          {writers.length ? (
-            <div className="flex min-w-0 items-center gap-2 text-sm" data-story-writers="">
-              <PeopleAvatars people={writers.map((writer) => ({ name: writer.name, avatarUrl: writer.avatarUrl ?? null }))} />
-              <span className="truncate">{peopleLine(writers.map((writer) => writer.name))}</span>
-              {planned?.editor ? <span className="truncate text-muted-foreground max-xl:hidden">· Edited by {planned.editor.name}</span> : null}
-            </div>
-          ) : null}
           {due ? <span className={overdue ? "text-sm font-medium text-warning" : "text-sm text-muted-foreground"} data-story-due={overdue ? "overdue" : ""}>{overdue ? `Overdue · ${due.charAt(0).toLowerCase()}${due.slice(1)}` : due}</span> : null}
+          {saveStatus}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full">
-          {saveStatus}
-          <CollabMenu />
+        <div className="my-1.5 flex shrink-0 items-center gap-2 max-sm:-mr-3 max-sm:gap-0">
+          {/* Alone and simply writing, there is nobody to show; the mode waits in the menu. */}
+          {collabQuiet ? null : <CollabMenu />}
           <WritingPanelButton />
-          {id != null ? <StoryStarButton id={Number(id)} /> : null}
           {/* Preview is a frequent writing action: a direct button, never an overflow item (StoryPreviewControl). */}
           <StoryPreviewButton preview={preview} />
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button ref={menuTrigger} type="button" variant="outline" size="icon-sm" aria-label="More story actions" />}>
+            <DropdownMenuTrigger render={<Button ref={menuTrigger} type="button" variant="outline" size="icon-sm" className="max-sm:border-transparent" aria-label="More story actions" data-story-more="" />}>
               <Ellipsis aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
               <DropdownMenuGroup>
                 <DropdownMenuItem onClick={() => setDetailsOpen(true)}><SlidersHorizontal aria-hidden="true" />Story details{publicationProblems && canEditPublication ? <Badge variant="destructive" className="ml-auto">{publicationProblems}</Badge> : null}</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onOpen("history")}><History aria-hidden="true" />View history</DropdownMenuItem>
-                {startWritingTogether ? <DropdownMenuItem onClick={() => void startWritingTogether()} data-collab-start=""><Users aria-hidden="true" />Write together</DropdownMenuItem> : null}
                 {id != null ? <DropdownMenuItem onClick={() => onOpen("performance")}><ChartColumn aria-hidden="true" />Performance</DropdownMenuItem> : null}
                 {liveCoverage && id != null ? <DropdownMenuItem render={<ShellLink href={liveCoverage.fieldHref} />}><Smartphone aria-hidden="true" />Open in Field Mode</DropdownMenuItem> : null}
               </DropdownMenuGroup>
+              {id != null ? <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  {onFocusMode ? <DropdownMenuItem onClick={onFocusMode} data-focus-mode-trigger=""><Maximize2 aria-hidden="true" />Focus mode</DropdownMenuItem> : null}
+                  {startWritingTogether ? <DropdownMenuItem onClick={() => void startWritingTogether()} data-collab-start=""><Users aria-hidden="true" />Write together</DropdownMenuItem> : null}
+                  {collabQuiet ? <CollabSubmenu /> : null}
+                  {stars ? <DropdownMenuItem disabled={!stars.ready || stars.busy} onClick={() => stars.toggle(Number(id))} data-story-star={starred ? "starred" : ""}><Star aria-hidden="true" className={starred ? "fill-current text-amber-600 dark:text-amber-400" : undefined} />{starred ? "Unstar story" : "Star story"}</DropdownMenuItem> : null}
+                  {switchStory ? <DropdownMenuItem onClick={switchStory} data-story-switch=""><List aria-hidden="true" />Switch story</DropdownMenuItem> : null}
+                </DropdownMenuGroup>
+              </> : null}
               {sidelineActions.length ? <>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
@@ -469,6 +475,8 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
               </> : null}
             </DropdownMenuContent>
           </DropdownMenu>
+        </div>
+        <div className="my-1.5 -ml-3 flex shrink-0 items-center gap-2 empty:hidden max-sm:ml-0 max-sm:w-full">
           {primary ? (
             <Button type="button" size="sm" className="max-sm:flex-1" onClick={primary.run} disabled={busy || elsewhere} data-primary-action="">
               {busy ? <Spinner data-icon="inline-start" /> : null}
@@ -484,6 +492,9 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
           ) : null}
         </div>
       </div>
+      </div>
+
+      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-2 px-4 empty:hidden md:px-8">
 
       {context.readOnly ? <p className="text-sm text-muted-foreground">Someone else is editing this story. You are viewing it read-only.</p> : null}
       {routingFailed && run ? (
@@ -499,6 +510,7 @@ export function StoryHeader({ context, onOpen, onExitFocus }: HeaderProps) {
           <AlertDescription>{run?.steps.find((step) => step.state === "stale")?.staleReason} Resubmit so that review can look again.</AlertDescription>
         </Alert>
       ) : null}
+      </div>
 
       {canEditPublication && id != null ? publicationActions.dialogs : null}
 
@@ -672,17 +684,11 @@ export function FocusedHeader({ title, storyTitle, onBack, actions, backLabel = 
 
 /**
  * On screens too narrow for the Story workspace sidebar, the Story list opens
- * from here in a temporary sheet (the shell's, the same list the workspace
- * shows). The global navigation keeps its own trigger in the app header.
+ * from the overflow menu in a temporary sheet (the shell's, the same list the
+ * workspace shows). Null where that sidebar is already on screen.
  */
-function StorySwitchButton() {
+function useSwitchStory(): (() => void) | null {
   const { storyId, composition } = useShellLayout();
   const { openSheet } = useStorySwitcher();
-  if (storyId === null || composition === "story-workspace") return null;
-  return (
-    <Button type="button" variant="outline" size="sm" onClick={openSheet} className="min-[1300px]:hidden" aria-haspopup="dialog" data-story-switch="">
-      <List data-icon="inline-start" aria-hidden="true" />
-      <span className="max-sm:sr-only">Switch story</span>
-    </Button>
-  );
+  return storyId === null || composition === "story-workspace" ? null : openSheet;
 }

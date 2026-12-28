@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { articleMediaFromPayload, collectMediaIds, normalizePayloadArticleBody } from "@byline/editor/normalize";
 import { addWithMenu, block, body, caretAfter, createStory, ensureMedia, expectToolbarClear, lexical, login, pageOverflow, paragraph, PDF_NAME, pickInMedia, readDraft, readMediaDocs, signIn, slash, waitForSaved } from "./helpers";
 
@@ -67,6 +67,36 @@ function watchForSubmits(page: Page) {
   return submits;
 }
 
+test("/ and the Add menu offer the same tools, headings included", async ({ page }) => {
+  await openStory(page);
+  const offered = (menu: Locator) => menu.locator("[data-insert-tool]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-insert-tool")));
+  await caretAfter(page, ANCHORS.staff);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/");
+  const slashMenu = page.locator("[data-slash-menu]");
+  await expect(slashMenu).toBeVisible();
+  const typed = await offered(slashMenu);
+  // Focus stays in the story, which names the highlighted row; Payload's own menu never draws.
+  await expect(body(page)).toHaveAttribute("aria-activedescendant", (await slashMenu.locator("[data-insert-tool=text]").getAttribute("id"))!);
+  await expect(page.locator(".slash-menu-popup")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(slashMenu).toHaveCount(0);
+  await page.keyboard.press("Backspace");
+
+  await caretAfter(page, ANCHORS.staff);
+  await page.getByRole("button", { name: "Add photo, quote, facts…" }).click();
+  await expect(page.getByRole("combobox", { name: "Find a story tool" })).toBeVisible();
+  expect(await offered(page.locator("[data-slot=popover-content]"))).toEqual(typed);
+  expect(typed).toEqual(expect.arrayContaining(["heading", "subheading", "bulleted-list", "photo", "footnote", "source"]));
+
+  // From "+", a written line keeps its words and the heading goes below it, ready to type.
+  await page.locator("[data-insert-tool=heading]").click();
+  await expect(body(page)).toBeFocused();
+  await page.keyboard.type("What the staff says");
+  await expect(body(page).locator(":scope > h2", { hasText: "What the staff says" })).toHaveCount(1);
+  await expect(body(page).locator(":scope > p", { hasText: ANCHORS.staff })).toHaveCount(1);
+});
+
 test("writes the story: prose, slash insertion and all eight blocks", async ({ page, request, baseURL }) => {
   const submits = watchForSubmits(page);
   await openStory(page);
@@ -74,7 +104,7 @@ test("writes the story: prose, slash insertion and all eight blocks", async ({ p
   // Prose: an H2 through the slash menu, then a list through the Markdown shortcut.
   await caretAfter(page, ANCHORS.staff);
   await page.keyboard.press("Enter");
-  await slash(page, "h2", "Heading 2");
+  await slash(page, "h2", "Heading");
   await page.keyboard.type("A kitchen built for a smaller school");
   await caretAfter(page, ANCHORS.changes);
   await page.keyboard.press("Enter");
@@ -86,11 +116,11 @@ test("writes the story: prose, slash insertion and all eight blocks", async ({ p
   await expect(body(page).locator(":scope > h2")).toHaveText("A kitchen built for a smaller school");
   await expect(body(page).locator(":scope > ul > li")).toHaveCount(3);
 
-  // Photo, from the slash menu: the native menu lists both photo tools.
+  // Photo, from the slash menu: the menu lists both photo tools.
   await caretAfter(page, ANCHORS.quote);
   await page.keyboard.press("Enter");
   await page.keyboard.type("/photo");
-  const menu = page.locator(".slash-menu-popup").first();
+  const menu = page.locator("[data-slash-menu]");
   await expect(menu).toContainText("Photo Gallery");
   await expect(menu.getByText("Photo", { exact: true })).toBeVisible();
   await page.keyboard.press("Enter");

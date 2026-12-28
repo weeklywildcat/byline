@@ -7,10 +7,8 @@ import { isArticleBlockType } from "@byline/article-body";
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { BlockNode, createClientFeature, INSERT_BLOCK_COMMAND, InlineBlockNode } from "@payloadcms/richtext-lexical/client";
 import {
-  $applyNodeReplacement,
   $getNodeByKey,
   $getSelection,
-  $insertNodes,
   $isRangeSelection,
   $setSelection,
   COMMAND_PRIORITY_CRITICAL,
@@ -25,7 +23,9 @@ import { MessageSquarePlus, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { withNewBlockFields } from "../fields";
 import { markCreated } from "./focus";
-import { AddBlockBar, AddBlockMenu } from "./inserter";
+import { AddBlockBar, AddBlockMenu, useWordsOnly } from "./inserter";
+import { insertReference } from "./lexical";
+import { SlashMenuPlugin } from "./slash";
 
 /** The body element is the article's: the shared CSS styles it as `.article-body`. */
 const ROOT_CLASSES = ["article-body", "byline-article-canvas-body"];
@@ -77,7 +77,7 @@ function BylineCanvasPlugin() {
       for (const [key, mutation] of mutations) if (mutation === "created") markCreated(key);
     }, { skipInitialization: true }),
     // Runs before Payload's own handler (higher priority) and lets it insert (returns false). Every
-    // insertion path (Add menu, gutter, slash menu) passes through here, so a new block gets its
+    // insertion path (Add menu, gutter, "/") passes through here, so a new block gets its
     // starting presets (NEW_BLOCK_FIELDS) on the very fields Payload creates the node with.
     editor.registerCommand(INSERT_BLOCK_COMMAND, (payload) => {
       if (payload && typeof payload === "object") withNewBlockFields(payload as Record<string, unknown>);
@@ -142,19 +142,13 @@ function GutterInserterPlugin({ anchorElem }: { anchorElem: HTMLElement }) {
       <AddBlockMenu
         editor={editor}
         trigger={
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="Add a photo, quote or other story tool here" onMouseDown={(event) => event.preventDefault()}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Add a heading, photo, quote or other story tool here" onMouseDown={(event) => event.preventDefault()}>
             <Plus />
           </Button>
         }
       />
     </div>
   );
-}
-
-/** Suggesting covers words; blocks are changed in Writing, so their tools are put away. */
-function useWordsOnly(): boolean {
-  const collaboration = useOptionalEditorHost()?.collaboration;
-  return typeof collaboration === "object" && collaboration?.wordsOnly === true;
 }
 
 /** "Comment" beside the selected words, for everyone who may read the draft. */
@@ -203,33 +197,16 @@ const VISUALLY_HIDDEN = { border: 0, clip: "rect(0 0 0 0)", height: 1, margin: -
 const FootnoteIcon = () => <><span aria-hidden="true" style={{ fontWeight: 700 }}>1</span><span style={VISUALLY_HIDDEN}>Footnote</span></>;
 const SourceIcon = () => <><span aria-hidden="true" style={{ fontWeight: 700 }}>[1]</span><span style={VISUALLY_HIDDEN}>Source</span></>;
 
-/** A 24-hex id, the shape Payload gives inline blocks it creates. */
-function inlineBlockId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(12));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-/**
- * Puts a Footnote or Source reference after the claim it supports: at the caret, or after
- * the selected words (which stay; Payload's insert command would replace them). Byline
- * inserts the node itself rather than through Payload's command, which also opens Payload's
- * generic block drawer for a new inline block; the reference's own Popover opens instead
- * (`markCreated` below).
- */
-function insertReference(editor: LexicalEditor, fields: Record<string, unknown>): void {
-  editor.update(() => {
-    const selection = $getSelection();
-    if (!$isRangeSelection(selection)) return;
-    if (!selection.isCollapsed()) {
-      const end = selection.isBackward() ? selection.anchor : selection.focus;
-      selection.anchor.set(end.key, end.offset, end.type);
-      selection.focus.set(end.key, end.offset, end.type);
-    }
-    $insertNodes([$applyNodeReplacement(new InlineBlockNode({ fields: { id: inlineBlockId(), blockName: "", ...fields } as never }))]);
-  });
-}
-
-export const BylineCanvasFeatureClient = createClientFeature({
+export const BylineCanvasFeatureClient = createClientFeature(({ featureProviderMap, resolvedFeatures }) => {
+  // "/" is Byline's menu (`slash.tsx`): every other feature gives up its entries in Payload's, which draws
+  // nothing when it has none. Payload chooses the load order, so this covers those loaded already and those to come.
+  for (const feature of resolvedFeatures.values()) feature.slashMenu = undefined;
+  for (const provider of featureProviderMap.values()) {
+    const { feature } = provider;
+    if (typeof feature === "function") provider.feature = (args) => ({ ...feature(args), slashMenu: undefined });
+    else feature.slashMenu = undefined;
+  }
+  return {
   // "Footnote" and "Source" beside Bold, Italic and Link in the selection toolbar. The reference goes where the caret is.
   toolbarInline: {
     groups: [
@@ -244,7 +221,7 @@ export const BylineCanvasFeatureClient = createClientFeature({
             ChildComponent: FootnoteIcon,
             isActive: () => false,
             onSelect: ({ editor }) => {
-              insertReference(editor, { blockType: "footnote" });
+              insertReference(editor, "footnote");
             },
             order: 1
           },
@@ -254,7 +231,7 @@ export const BylineCanvasFeatureClient = createClientFeature({
             ChildComponent: SourceIcon,
             isActive: () => false,
             onSelect: ({ editor }) => {
-              insertReference(editor, { blockType: "source", kind: "web" });
+              insertReference(editor, "source");
             },
             order: 2
           }
@@ -269,6 +246,8 @@ export const BylineCanvasFeatureClient = createClientFeature({
     // Hidden on touch by canvas.css: touch writers use the Add bar.
     { Component: GutterInserterPlugin, position: "floatingAnchorElem" },
     { Component: CommentPlugin, position: "floatingAnchorElem" },
+    { Component: SlashMenuPlugin, position: "normal" },
     { Component: AddBarPlugin, position: "belowContainer" }
   ]
+  };
 });

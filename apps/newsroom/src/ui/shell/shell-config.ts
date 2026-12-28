@@ -21,12 +21,12 @@ export const SIDEBAR_WIDTH = { default: 256, storyWorkspace: 350, calendarWorksp
 /**
  * The narrowest viewport that gets the Story workspace sidebar (shadcn's
  * nested sidebar-09: the global icon rail plus the Story list, 350px in all).
- * Measured in the browser: beside it, Payload's Edit view gutters take 120px
- * and the Story screen's padding 64px, so the Write tab's 760px article
+ * Measured in the browser when Payload's Edit view gutters still took 120px
+ * (the Story screen now drops them) beside the Story screen's 64px padding, so the Write tab's 760px article
  * measure needs 350 + 120 + 64 + 760 = 1294px. At 1200 the article shrank to
  * 666px. This is not sidebar-09's `md`: narrower screens (1280 laptops
  * included) keep the ordinary sidebar and switch stories from a temporary
- * sheet. StoryHeader's `min-[1300px]:hidden` must match.
+ * sheet.
  */
 export const STORY_WORKSPACE_MIN_WIDTH = 1300;
 export const STORY_WORKSPACE_QUERY = `(min-width: ${STORY_WORKSPACE_MIN_WIDTH}px)`;

@@ -5,6 +5,7 @@ import { requestedPresentation } from "@byline/content/story";
 // The metadata-only resolver: importing the full package here would load every story's React code
 // (and @byline/ui) into the admin bundle, which keeps Payload's Lexical field from mounting.
 import { resolveStoryPresentation, type StoryPresentationIdentity, type StoryPresentationResolution } from "@byline/story-presentations/resolve";
+import { cn } from "@byline/newsroom-ui/lib/utils";
 import { Button } from "@byline/newsroom-ui/ui/button";
 import { useConfig, useDocumentInfo, useFormFields, useLivePreviewContext } from "@payloadcms/ui";
 import { Eye, X } from "lucide-react";
@@ -72,9 +73,9 @@ export function StoryPreviewButton({ preview }: { preview: StoryPreview }) {
       aria-label={label}
       data-story-preview=""
       data-previewing={preview.previewing ? "" : undefined}
-      className="any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
+      className={cn("any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11 max-sm:px-2", !preview.previewing && "max-sm:border-transparent")}
     >
-      {preview.previewing ? <X data-icon="inline-start" aria-hidden="true" /> : <Eye data-icon="inline-start" aria-hidden="true" />}
+      {preview.previewing ? <X aria-hidden="true" /> : <Eye aria-hidden="true" />}
       <span className="max-sm:sr-only">{label}</span>
     </Button>
   );
