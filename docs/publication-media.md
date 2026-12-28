@@ -332,9 +332,25 @@ URL.
 
 ## Caching
 
-`_headers`: `/_byline/media/*` → `Cache-Control: public, max-age=31556952,
-immutable` (safe because paths are fingerprinted and never reused);
+`_headers`: `/_byline/media/*` and `/_byline/thumbnails/*` → `Cache-Control:
+public, max-age=31556952, immutable` (safe because paths are fingerprinted and
+never reused; thumbnails also get `X-Robots-Tag: noindex`);
 `/_byline/live/*` stays `no-store`.
+
+## Article card thumbnails
+
+Google Images indexes an `<img>` file with every page it appears on, so the
+"Related Stories" and "More by" cards at the end of an article would otherwise
+file other stories' photos under that article. Those cards use their own copies,
+under `/_byline/thumbnails/…` (`apps/web/lib/card-thumbnails.ts`, widths up to
+1920), served with `X-Robots-Tag: noindex`. The story a photo belongs to keeps
+the indexable `/_byline/media/…` file.
+
+- The copies are byte-identical, made after the build from the thumbnail paths
+  the HTML names (`apps/web/scripts/card-thumbnails.mts`); nothing is resized.
+- robots.txt must keep allowing `/_byline/thumbnails/`: Google has to fetch a
+  file to see its header.
+- Homepage, section and coverage cards use the ordinary files.
 
 ## Failure and retry
 

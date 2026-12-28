@@ -137,7 +137,12 @@ export function StoryVideoBadge({ className }: { className?: string }): ReactNod
 function StoryCard({ story }: { story: ArticleStoryCardView }): ReactNode {
   return (
     <article className={`story-teaser story-teaser-compact${story.image ? "" : " story-teaser-no-image"}`}>
-      {story.image ? <ArticleImage image={story.image} showCaption={false} /> : null}
+      {story.image ? (
+        // A pointer shortcut only: the headline is the link keyboards and screen readers use.
+        <a className="story-teaser-image-link" href={story.href} tabIndex={-1} aria-hidden="true">
+          <ArticleImage image={story.image} showCaption={false} />
+        </a>
+      ) : null}
       <div className="story-teaser-body">
         <div className="article-byline">
           {story.video ? <StoryVideoBadge /> : null}

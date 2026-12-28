@@ -3,6 +3,7 @@ import { buildArticlePresentation, storyCardView, type PublicTerm, type StoryIma
 import type { PublicStorySnapshot } from "@byline/content";
 import { largestNaturalImage } from "@byline/content";
 import type { ArticleRenderHost } from "@byline/ui/article-body";
+import { cardThumbnailFiles } from "./card-thumbnails";
 import { decodeHtml } from "./format";
 import { attachLiveSource } from "./live-coverage";
 import { getNativeSnapshot, nativeMedia, nativeStory, nativeStoryIndex } from "./native-snapshot";
@@ -16,14 +17,16 @@ function storyWithDisplayTerms(story: PublicStorySnapshot): PublicStorySnapshot 
   return { ...story, section: displayTerm(story.section), sections: story.sections.map(displayTerm), topics: story.topics.map(displayTerm) };
 }
 
-export function nativeImage(id: number, usage: StoryImageUsage) {
+/** `thumbnail` asks for the noindexed copies (lib/card-thumbnails.ts). */
+export function nativeImage(id: number, usage: StoryImageUsage, thumbnail = false) {
   const asset = nativeMedia(id);
   if (asset?.manifest.kind !== "image") return null;
   const { manifest } = asset;
   const crop = usage.shape && usage.shape !== "social" ? manifest.crops[usage.shape] : undefined;
   // An art-directed alternative exists only where the editor made the crop.
   if (usage.cropOnly && !crop) return null;
-  const ladder = usage.shape === "social" ? [manifest.social] : crop?.renditions ?? manifest.natural;
+  const prepared = usage.shape === "social" ? [manifest.social] : crop?.renditions ?? manifest.natural;
+  const ladder = thumbnail ? cardThumbnailFiles(prepared) : prepared;
   const fallback = ladder[ladder.length - 1];
   const { x, y } = manifest.focalPoint;
   return {
@@ -62,7 +65,8 @@ export function nativeArticlePresentation(story: PublicStorySnapshot) {
   const { byTerm, byContributor, collections } = nativeStoryIndex()!;
   const presentation = buildArticlePresentation(storyWithDisplayTerms(story), {
     image: (id, usage) => {
-      const image = nativeImage(id, usage);
+      // In an article, a "card" is always another story's photo.
+      const image = nativeImage(id, usage, usage.role === "card");
       return image && usage.role === "lead" ? { ...image, fallbackCaption: story.leadCaption } : image;
     },
     formatDate: nativeArticleDate,
