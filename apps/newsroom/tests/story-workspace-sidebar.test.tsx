@@ -45,7 +45,7 @@ const { useStorySwitcher } = await import("../src/ui/shell/StorySwitcher");
 const { useLeaveGuard, waitForSavedDocument } = await import("../src/ui/shell/navigation");
 const { shellLayoutFor, shellSidebarStyle } = await import("../src/ui/shell/layout");
 const { STORY_WORKSPACE_MIN_WIDTH, STORY_WORKSPACE_QUERY } = await import("../src/ui/shell/shell-config");
-const { pinnedCurrentStory, storySwitcherFilters, storySwitcherMeta, storySwitcherQueues, storySwitcherRows } = await import("../src/ui/shell/story-switcher-model");
+const { pinnedCurrentStory, storySwitcherFilters, storySwitcherMeta, storySwitcherQueues, storySwitcherRows, withoutDroppedStories } = await import("../src/ui/shell/story-switcher-model");
 const { activeNavKey } = await import("../src/domain/navigation");
 
 const src = (relative: string) => readFileSync(path.resolve(__dirname, "../src", relative), "utf8");
@@ -275,6 +275,23 @@ describe("the global icon rail", () => {
     expect(src("../../../packages/newsroom-ui/src/ui/sidebar.tsx")).toContain("content.hidden ??");
   });
 
+  it("leaves the Publish desks to the expanded sidebar", async () => {
+    const desk = { key: "front-page", label: "Front Page", path: "/front-page", href: "/admin/front-page", group: "publish" as const };
+    sidebarProps.items.push(desk);
+    try {
+      await render();
+      expect($("[data-byline-rail] a[href='/admin/front-page']")).toBeNull();
+      await act(async () => { root!.unmount(); });
+      document.body.innerHTML = "";
+      env.pathname = "/admin";
+      await render();
+      const group = $("a[href='/admin/front-page']")!.closest("[data-slot=sidebar-group]")!;
+      expect(group.className).toContain("group-data-[collapsible=icon]:hidden");
+    } finally {
+      sidebarProps.items.pop();
+    }
+  });
+
   it("Create is a + that opens the Create menu, never a direct new story", async () => {
     await render();
     const create = $("[data-byline-rail] [aria-label=Create]")!;
@@ -321,6 +338,23 @@ describe("the Story switcher", () => {
     expect(current.dataset.storyId).toBe("1");
     expect(current.getAttribute("href")).toBe("/admin/collections/stories/1");
     expect(current.textContent).toBe("Robotics team heads to stateReporting · Nov 8");
+  });
+
+  it("leaves dropped stories out until asked for, then lists them last", async () => {
+    STORIES.unshift(story(4, "Shelved bake sale", { writer: person(7, "Gibson Bell"), workflow: { id: "dropped", label: "Dropped", group: "sidelined" } as PlanningStory["workflow"] }));
+    try {
+      await render();
+      const listed = () => $$("[data-byline-story-pane] ul a[data-story-id]").map((row) => row.dataset.storyId);
+      expect(listed()).toEqual(["1", "2"]);
+      const toggle = $<HTMLButtonElement>("[data-byline-story-pane] [data-story-switcher-dropped]")!;
+      expect(toggle.textContent).toBe("Show 1 dropped");
+      await act(async () => { toggle.click(); });
+      await settle();
+      expect(listed()).toEqual(["1", "2", "4"]);
+      expect(toggle.textContent).toBe("Hide dropped");
+    } finally {
+      STORIES.shift();
+    }
   });
 
   it("changing the queue changes the Planning filters, and remembers the choice in Payload Preferences", async () => {
@@ -425,6 +459,18 @@ describe("Story switcher queues and rows", () => {
     expect(storySwitcherMeta(STORIES[0]!, "America/New_York")).toBe("Reporting · Nov 8");
     expect(storySwitcherMeta(STORIES[1]!, "America/New_York")).toBe("Writing · Gibson Bell");
     expect(storySwitcherMeta(story(5, "Done", { publicationState: { id: "published", label: "Published", isPublished: true } as PlanningStory["publicationState"] }), "UTC")).toBe("Published");
+  });
+
+  it("hide dropped stories by default, but not from search or Starred", () => {
+    const dropped = story(8, "Shelved bake sale", { deadline: "2026-01-01", workflow: { id: "dropped", label: "Dropped", group: "sidelined" } as PlanningStory["workflow"] });
+    const all = storySwitcherFilters("all", "");
+    const rows = storySwitcherRows([dropped, STORIES[0]!], all, 7);
+    expect(rows.map((row) => row.id)).toEqual([1, 8]);
+    expect(withoutDroppedStories(rows, all, false)).toEqual({ rows: [STORIES[0]], droppedCount: 1 });
+    expect(withoutDroppedStories(rows, all, true)).toEqual({ rows, droppedCount: 1 });
+    for (const filters of [storySwitcherFilters("all", "bake"), storySwitcherFilters("starred", "")]) {
+      expect(withoutDroppedStories([dropped], filters, false)).toEqual({ rows: [dropped], droppedCount: 0 });
+    }
   });
 
   it("leave finished published stories out until searched for, and pin only a story missing from the list", () => {

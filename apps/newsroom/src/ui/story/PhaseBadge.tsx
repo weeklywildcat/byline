@@ -20,6 +20,21 @@ const TONES: Record<EffectivePhase, string> = {
   published: "bg-primary text-primary-foreground"
 };
 
+/**
+ * The same hues as a faint wash behind a whole row (the Story switcher), where
+ * the stage is also written out. Published is left plain.
+ */
+export const PHASE_ROW_TINTS: Record<EffectivePhase, string> = {
+  pitch: "bg-violet-100/60 dark:bg-violet-500/15",
+  reporting: "bg-sky-100/70 dark:bg-sky-500/15",
+  drafting: "bg-amber-100/60 dark:bg-amber-500/15",
+  review: "bg-indigo-100/70 dark:bg-indigo-500/20",
+  ready: "bg-emerald-100/70 dark:bg-emerald-500/15",
+  "on-hold": "bg-muted",
+  dropped: "bg-destructive/5 text-muted-foreground dark:bg-destructive/15",
+  published: ""
+};
+
 export function PhaseBadge({ phase, className }: { phase: EffectivePhase; className?: string }) {
   return <Badge variant="secondary" className={cn("tracking-wide uppercase", TONES[phase], className)} data-phase-badge={phase}>{PHASE_LABELS[phase]}</Badge>;
 }
