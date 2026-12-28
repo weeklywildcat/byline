@@ -23,23 +23,24 @@ export function SectionTabs({ label, links, current }: { label: string; links: r
   );
 }
 
-export type AccountTab = "profile" | "security" | "connected-apps";
+export type AccountTab = "profile" | "security" | "connected-apps" | "appearance";
 
 /**
- * My profile's tabs: the public profile, sign-in security and connected apps.
- * An account without a linked staff profile has only the last two.
+ * My profile's tabs: the public profile, sign-in security, connected apps and
+ * appearance. An account without a linked staff profile has no Profile tab.
  */
 export function AccountTabs({ current, hasProfile }: { current: AccountTab; hasProfile: boolean }) {
   const links: SectionLink[] = [
     ...(hasProfile ? [{ key: "profile", label: "Profile", path: "/profile" }] : []),
     { key: "security", label: "Security", path: "/security" },
-    { key: "connected-apps", label: "Connected apps", path: "/connected-apps" }
+    { key: "connected-apps", label: "Connected apps", path: "/connected-apps" },
+    { key: "appearance", label: "Appearance", path: "/appearance" }
   ];
   return <SectionTabs label="My profile" links={links} current={current} />;
 }
 
 /**
- * The frame Security and Connected apps share with My profile: the same
+ * The frame the other account tabs share with My profile: the same
  * width and the same sticky bar with the account's tabs, so moving between
  * them does not shift the page.
  */

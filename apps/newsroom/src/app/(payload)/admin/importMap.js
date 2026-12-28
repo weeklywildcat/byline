@@ -33,6 +33,7 @@ import { BylinePolls as BylinePolls_ee00879a857b534d3bc99ccee492576e } from '../
 import { BylineWorkflows as BylineWorkflows_d245e27abd080edc2b02b2741f9d1522 } from '../../../components/BylineWorkflows'
 import { BylineSecurity as BylineSecurity_9dee66995cfc9a679454d06093f0e1b7 } from '../../../components/BylineSecurity'
 import { BylineConnectedApps as BylineConnectedApps_44fdbc32b2e0c0e1bc8385d8b950f7c1 } from '../../../components/BylineConnectedApps'
+import { BylineAppearance as BylineAppearance_a8f6898dbe21ac397175848b9ffaba84 } from '../../../components/BylineAppearance'
 import { BylineProfile as BylineProfile_f370a8ad138a4aa17aed328f28cde22c } from '../../../components/BylineProfile'
 import { BylineContentHealth as BylineContentHealth_0d02e28469bc7e97b4989a1d5441b912 } from '../../../components/BylineContentHealth'
 import { BylineSite as BylineSite_e0f1ba5d56b7344672f93a4ac3cda105 } from '../../../components/BylineSite'
@@ -83,6 +84,7 @@ export const importMap = {
   "/components/BylineWorkflows#BylineWorkflows": BylineWorkflows_d245e27abd080edc2b02b2741f9d1522,
   "/components/BylineSecurity#BylineSecurity": BylineSecurity_9dee66995cfc9a679454d06093f0e1b7,
   "/components/BylineConnectedApps#BylineConnectedApps": BylineConnectedApps_44fdbc32b2e0c0e1bc8385d8b950f7c1,
+  "/components/BylineAppearance#BylineAppearance": BylineAppearance_a8f6898dbe21ac397175848b9ffaba84,
   "/components/BylineProfile#BylineProfile": BylineProfile_f370a8ad138a4aa17aed328f28cde22c,
   "/components/BylineContentHealth#BylineContentHealth": BylineContentHealth_0d02e28469bc7e97b4989a1d5441b912,
   "/components/BylineSite#BylineSite": BylineSite_e0f1ba5d56b7344672f93a4ac3cda105,
