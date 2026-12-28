@@ -1,23 +1,30 @@
 "use client";
 
-import { $isBlockNode, INSERT_BLOCK_COMMAND } from "@payloadcms/richtext-lexical/client";
+import { $isBlockNode, INSERT_BLOCK_COMMAND, InlineBlockNode } from "@payloadcms/richtext-lexical/client";
 import {
+  $applyNodeReplacement,
   $createParagraphNode,
   $getNodeByKey,
   $getPreviousSelection,
   $getRoot,
   $getSelection,
+  $insertNodes,
   $isElementNode,
   $isNodeSelection,
   $isRangeSelection,
+  $setSelection,
   SKIP_DOM_SELECTION_TAG,
   type LexicalEditor,
   type LexicalNode
 } from "@payloadcms/richtext-lexical/lexical";
+import { $isListItemNode, INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND } from "@payloadcms/richtext-lexical/lexical/list";
+import { $createHeadingNode } from "@payloadcms/richtext-lexical/lexical/rich-text";
+import { $setBlocksType } from "@payloadcms/richtext-lexical/lexical/selection";
 import { useLexicalComposerContext } from "@payloadcms/richtext-lexical/lexical/react/LexicalComposerContext";
 import { useLexicalEditable } from "@payloadcms/richtext-lexical/lexical/react/useLexicalEditable";
 import type { ArticleBlockType } from "@byline/article-body";
 import { useCallback, useSyncExternalStore } from "react";
+import type { ReferenceTool, TextTool } from "../insert-tools";
 
 /**
  * The Lexical block node is the only copy of a block's content. Block editors
@@ -100,33 +107,92 @@ export function useBlockNode(nodeKey: string) {
   return { editor, fields, editable, position, write, remove, move };
 }
 
+/** Puts the caret where a new tool goes: where it already is, after a selected block, or at the end of the story when nothing is selected. */
+function $placeCaret(): void {
+  const selection = $getSelection() ?? $getPreviousSelection();
+  if ($isNodeSelection(selection)) {
+    // A selected block: the new one goes right after it.
+    const node = selection.getNodes()[0];
+    const top = node ? (node.getParent() === $getRoot() ? node : node.getTopLevelElement() ?? node) : null;
+    if (top) {
+      const after = $createParagraphNode();
+      top.insertAfter(after);
+      after.select();
+    }
+  } else if (!$isRangeSelection(selection)) {
+    const root = $getRoot();
+    const last = root.getLastChild();
+    // Insert into an empty last paragraph when there is one; otherwise add one at the end.
+    if (last && last.getType() === "paragraph" && last.getTextContent() === "") (last as LexicalNode & { select: () => void }).select();
+    else root.append($createParagraphNode()).selectEnd();
+  } else if (!$getSelection()) $setSelection(selection.clone());
+}
+
 /**
- * Inserts a Byline block where the writer is: at the caret, after a selected
- * block, or at the end of the story when nothing is selected. Insertion
- * itself is Payload's (`INSERT_BLOCK_COMMAND`), the same command the slash
- * menu runs, so both paths create identical nodes.
+ * Inserts a Byline block where the writer is. Insertion itself is Payload's
+ * (`INSERT_BLOCK_COMMAND`), so every path creates identical nodes.
  */
 export function insertStoryBlock(editor: LexicalEditor, type: ArticleBlockType, fields: Record<string, unknown> = {}): void {
-  editor.update(() => {
-    const selection = $getSelection() ?? $getPreviousSelection();
-    if ($isNodeSelection(selection)) {
-      // A selected block: the new one goes right after it.
-      const node = selection.getNodes()[0];
-      const top = node ? (node.getParent() === $getRoot() ? node : node.getTopLevelElement() ?? node) : null;
-      if (top) {
-        const after = $createParagraphNode();
-        top.insertAfter(after);
-        after.select();
-      }
-    } else if (!$isRangeSelection(selection)) {
-      const root = $getRoot();
-      const last = root.getLastChild();
-      // Insert into an empty last paragraph when there is one; otherwise add one at the end.
-      if (last && last.getType() === "paragraph" && last.getTextContent() === "") (last as LexicalNode & { select: () => void }).select();
-      else root.append($createParagraphNode()).selectEnd();
-    }
-  }, { discrete: true });
+  editor.update($placeCaret, { discrete: true });
   editor.dispatchCommand(INSERT_BLOCK_COMMAND, { ...fields, blockName: "", blockType: type } as never);
+}
+
+/**
+ * Starts a heading, list or paragraph where the writer is. An empty line
+ * becomes it; a line with words keeps them and the new one goes below, as a
+ * block would. `convertLine` ("/" typed at the start of a line) changes that
+ * line instead.
+ */
+export function insertTextBlock(editor: LexicalEditor, tool: TextTool, { convertLine = false }: { convertLine?: boolean } = {}): void {
+  editor.update(() => {
+    $placeCaret();
+    const selection = $getSelection();
+    if (!$isRangeSelection(selection)) return;
+    const anchor = selection.anchor.getNode();
+    const top = anchor.getTopLevelElement();
+    if (!top) return;
+    const line = [anchor, ...anchor.getParents()].find((node) => $isListItemNode(node) || node.is(top)) ?? top;
+    const atStart = selection.isCollapsed() && selection.anchor.offset === 0 && (anchor.is(line) || anchor.is($isElementNode(line) ? line.getFirstDescendant() : null));
+    const written = $isElementNode(line) && !line.isEmpty();
+    if (written && !(convertLine && atStart)) {
+      const below = $createParagraphNode();
+      top.insertAfter(below);
+      below.select();
+    }
+    if (tool === "bullet") editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND, undefined);
+    else if (tool === "number") editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined);
+    else $setBlocksType($getSelection(), () => (tool === "paragraph" ? $createParagraphNode() : $createHeadingNode(tool)));
+  }, { discrete: true });
+}
+
+/** A 24-hex id, the shape Payload gives inline blocks it creates. */
+function inlineBlockId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Puts a Footnote or Source reference after the claim it supports: at the caret, or after
+ * the selected words (which stay; Payload's insert command would replace them). Byline
+ * inserts the node itself rather than through Payload's command, which also opens Payload's
+ * generic block drawer for a new inline block; the reference's own Popover opens instead
+ * (`markCreated` in `feature.tsx`). With no caret yet, it follows the last words of the story.
+ */
+export function insertReference(editor: LexicalEditor, reference: ReferenceTool): void {
+  editor.update(() => {
+    const last = $getRoot().getLastChild();
+    if (!$getSelection() && !$getPreviousSelection() && $isElementNode(last)) last.selectEnd();
+    else $placeCaret();
+    const selection = $getSelection();
+    if (!$isRangeSelection(selection)) return;
+    if (!selection.isCollapsed()) {
+      const end = selection.isBackward() ? selection.anchor : selection.focus;
+      selection.anchor.set(end.key, end.offset, end.type);
+      selection.focus.set(end.key, end.offset, end.type);
+    }
+    const fields = { id: inlineBlockId(), blockName: "", blockType: reference, ...(reference === "source" ? { kind: "web" } : {}) };
+    $insertNodes([$applyNodeReplacement(new InlineBlockNode({ fields: fields as never }))]);
+  });
 }
 
 /** Whether the editor is editable now (false while another user holds the story's lock). */

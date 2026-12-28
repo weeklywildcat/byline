@@ -99,6 +99,8 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
       <WritingSurface context={context}>
         <article className="flex w-full flex-col gap-6" aria-label="Article">
           <div className="mx-auto flex w-full max-w-[760px] flex-col gap-3 px-4 md:px-0">
+            {/* No padding of their own: the space between title and deck is this gap and nothing else. */}
+            <div className="flex flex-col gap-2">
             <Textarea
               aria-label="Headline"
               placeholder="Headline"
@@ -107,18 +109,19 @@ export function WriteTab({ context, paths }: { context: StoryScreenContext; path
               onChange={(event) => headline.setValue(event.target.value)}
               disabled={readOnly}
               aria-invalid={headline.error ? true : undefined}
-              className="min-h-0 resize-none border-transparent bg-transparent px-0 text-3xl leading-tight font-semibold tracking-tight shadow-none focus-visible:ring-0 md:text-4xl"
+              className="min-h-0 resize-none border-transparent bg-transparent px-0 py-0 text-3xl leading-tight font-semibold tracking-tight shadow-none focus-visible:ring-0 md:text-4xl"
             />
             {headline.error ? <p className="text-xs text-destructive">{headline.error}</p> : null}
             <Textarea
               aria-label="Deck"
-              placeholder="Deck: one or two sentences under the headline"
+              placeholder="Deck: one or two sentences"
               rows={2}
               value={deck.value ?? ""}
               onChange={(event) => deck.setValue(event.target.value)}
               disabled={readOnly}
-              className="min-h-0 resize-none border-transparent bg-transparent px-0 text-lg text-muted-foreground shadow-none focus-visible:ring-0"
+              className="min-h-0 resize-none border-transparent bg-transparent px-0 py-0 text-lg leading-snug text-muted-foreground shadow-none focus-visible:ring-0 md:text-lg md:any-pointer-coarse:text-lg"
             />
+            </div>
 
             <div className="flex flex-col gap-2" data-writing-metadata="">
               {/* One wrapping line, like the byline readers see, so the article starts right under it. */}

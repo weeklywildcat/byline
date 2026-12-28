@@ -140,22 +140,27 @@ the real `featuredMedia` field.
 
 ## Insertion
 
-- **Slash.** Payload's native slash menu, unchanged. It matches a query against
-  an item's label and its keywords (`block`, `blocks`, the slug), ignoring
-  spaces, hyphens and underscores. `/photo` finds Photo and Photo Gallery,
-  `/gallery` Photo Gallery, `/quote` Reported Quote and Pull Quote, `/facts` Key
-  Facts, `/context` Context, `/doc` and `/pdf` Document (PDF), `/timeline`
-  Timeline. The Document block's label contains "PDF" on purpose: Payload 3.92.1
-  gives no supported way to add aliases to BlocksFeature items without
-  duplicating entries. A slash query cannot contain a space, so `/heading 2`
-  does not work; `/h2` does.
-- **Add menu.** A shadcn `Command` over the registry, grouped by editorial task
-  (Media, Explain, Tell the story) and searchable by the registry's aliases. A
-  `+` appears beside the paragraph being written (pointer devices), and an
-  always-visible Add bar sits under the story. On touch or narrow screens the
-  same content opens in a bottom `Sheet`. It inserts through Payload's own
-  `INSERT_BLOCK_COMMAND`, the command the slash menu runs, so both paths create
-  identical nodes.
+`/` and the Add menu are one menu. Both draw the same list
+(`packages/editor/src/insert-tools.ts`) with the same rows and the same search,
+so a tool added there appears in both. The list is Text (text, heading,
+subheading, bulleted and numbered list), then every story block grouped by
+editorial task (Media, Explain, Data & visual, Structure & interact), then
+References (footnote, source). A search reads names first, then the registry's
+aliases: `/h2`, `/photo`, `/map` and `/pdf` all work.
+
+- **Slash.** `client/slash.tsx` opens the menu at the caret and uses what is
+  typed after the `/` as the search; focus stays in the story. Escape leaves the
+  typed text alone. A slash query cannot contain a space. Payload's own slash
+  menu is emptied by `BylineCanvasFeatureClient` and draws nothing.
+- **Add menu.** A `+` appears beside the paragraph being written (pointer
+  devices), and an always-visible Add bar sits under the story. On touch or
+  narrow screens it opens in a bottom `Sheet`.
+- **Where it goes.** On an empty line, a heading or list takes that line. On a
+  written line it starts a new one below, as a block does. A `/` typed at the
+  very start of a written line changes that line instead.
+- While suggesting, only the Text tools are offered: suggestions cover words.
+- Blocks are inserted through Payload's `INSERT_BLOCK_COMMAND`, so every path
+  creates identical nodes.
 
 A newly inserted block takes focus in its first field. Until it appears,
 Payload fetches its form state from the server first, so the canvas clears the
@@ -302,13 +307,9 @@ record (Media, Stories, Polls) in the editor host. The host also supplies
 `canUsePrivilegedBlocks`, story and poll search, and the interactive registry
 as plain data.
 
-- **Insertion** is unchanged (`/`, the visible Add menu, a sheet on touch). The
-  menu is grouped Media / Explain / Data & visual / Structure & interact and
+- **Insertion** is the shared menu described under [Insertion](#insertion), and
   searches reporter words (graph, map, stats, methodology, compare, interview,
-  YouTube, read more). Payload 3.92.1 has no supported way to add aliases to
-  the slash menu, so slash matches labels and slugs only (`/chart`, `/table`,
-  `/video`, `/poll`); the Add menu carries the aliases. Privileged tools are not
-  offered to staff.
+  YouTube, read more). Privileged tools are not offered to staff.
 - **Data Project** (Data & visual; any staff writer): the Add menu's Command in a
   wide Popover (a bottom Sheet on touch), searching title, description and
   presentation name, grouped Published / Unpublished changes / Drafts through
@@ -325,7 +326,7 @@ as plain data.
   changes are informational (readers see the published version). The server
   applies the same rule at publication (`embeddableDataProjects`).
 - **Footnotes** use Payload's supported inline blocks: a Footnote button in the
-  selection toolbar plus the slash entry. The reference is edited through its
+  selection toolbar plus the insert menu's entry. The reference is edited through its
   own Popover/Sheet; closing an empty one removes it.
 - **Chart / Map** never loads a provider frame in the canvas: it shows the
   fallback graphic or a labelled placeholder and a "Preview" badge. Live Preview
@@ -364,7 +365,7 @@ endpoint yet), and the full browser torture-test suite. See
 
 ```sh
 npm run test:article-body       # contract, readiness, boundary
-npm run test:editor             # registry completeness, round trip, normalizer, slash lookups
+npm run test:editor             # registry completeness, round trip, normalizer, insert menu search
 npm run test:frontend           # includes the ArticleBody renderer tests
 npm run test:browser --workspace @byline/newsroom   # needs a running newsroom
 ```

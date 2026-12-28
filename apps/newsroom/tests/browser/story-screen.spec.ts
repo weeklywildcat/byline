@@ -431,8 +431,9 @@ test("focus mode hides newsroom chrome and preserves the mounted article and und
   await page.setViewportSize({ width: 1920, height: 1000 });
   await open(page, draftId, "?view=write");
   const handle = await editor(page).elementHandle();
-  const trigger = page.getByRole("button", { name: "Focus mode", exact: true });
-  await trigger.click();
+  const trigger = page.getByRole("button", { name: "More story actions" });
+  const focusMode = async () => { await trigger.click(); await page.getByRole("menuitem", { name: "Focus mode" }).click(); };
+  await focusMode();
   await expect(page.locator("[data-writing-focus=true]")).toBeVisible();
   await expect(page.locator(".byline-app-header")).toBeHidden();
   await expect(page.locator(".byline-shell-nav")).toBeHidden();
@@ -455,7 +456,7 @@ test("focus mode hides newsroom chrome and preserves the mounted article and und
   await expect(editor(page)).not.toContainText("Focus mode keeps my edits.");
   await waitForSaved(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await trigger.click();
+  await focusMode();
   await expect(page.locator(".byline-primary-navigation")).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await page.keyboard.press("Escape");
@@ -465,17 +466,20 @@ test("focus mode hides newsroom chrome and preserves the mounted article and und
 test("starred stories persist and can be reached from Stories and the story switcher", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1000 });
   await open(page, draftId, "?view=write");
-  const star = page.locator("[data-story-star]");
-  await expect(star).toBeEnabled();
-  if (await star.getAttribute("aria-pressed") === "true") {
-    await star.click();
-    await expect(star).toHaveAttribute("aria-pressed", "false");
+  const more = page.getByRole("button", { name: "More story actions" });
+  const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  await more.click();
+  await expect(page.locator("[data-story-star]")).toBeEnabled();
+  if (await item("Unstar story").count()) {
+    await item("Unstar story").click();
+    await more.click();
   }
-  await star.click();
-  await expect(star).toHaveAttribute("aria-pressed", "true");
+  await item("Star story").click();
+  await more.click();
+  await expect(item("Unstar story")).toBeEnabled();
   await page.reload();
-  await expect(star).toBeEnabled();
-  await expect(star).toHaveAttribute("aria-pressed", "true");
+  await more.click();
+  await expect(item("Unstar story")).toBeEnabled();
   await page.goto("/admin/stories?view=list&starred=1");
   await expect(page.getByRole("button", { name: `Canteen could return next semester ${stamp}`, exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("button", { name: `A new pitch ${stamp}`, exact: true })).toHaveCount(0);
@@ -483,8 +487,8 @@ test("starred stories persist and can be reached from Stories and the story swit
   await page.getByRole("button", { name: /^Story queue:/ }).click();
   await page.getByRole("menuitemradio", { name: "Starred", exact: true }).click();
   await expect(page.locator("[data-byline-story-pane] ul a[data-story-id='" + draftId + "']")).toBeVisible();
-  await star.click();
-  await expect(star).toHaveAttribute("aria-pressed", "false");
+  await more.click();
+  await item("Unstar story").click();
   await expect(page.locator("[data-byline-story-pane] ul a[data-story-id='" + draftId + "']")).toHaveCount(0);
   await page.getByRole("button", { name: /^Story queue:/ }).click();
   await page.getByRole("menuitemradio", { name: "My stories", exact: true }).click();

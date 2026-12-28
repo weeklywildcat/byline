@@ -64,6 +64,6 @@ export const articleBodyEditor = lexicalEditor({
   admin: {
     hideAddBlockButton: true,
     hideGutter: true,
-    placeholder: "Write the story. Type / to add a photo, quote, chart, timeline, footnote or source."
+    placeholder: "Write the story. Type / to add a heading, photo, quote, chart, footnote or source."
   }
 });

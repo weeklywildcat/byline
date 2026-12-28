@@ -90,7 +90,7 @@ export function MediaPlaceholder({ kind, title, description, multiple = false, r
     <>
       <Button ref={chooseRef} type="button" size="sm" variant={compact ? "outline" : "default"} onClick={() => void choose()} disabled={progress !== null}>
         <Images />
-        Choose from Media
+        <span><span className={compact ? "max-sm:sr-only" : undefined}>Choose from </span>Media</span>
       </Button>
       {upload ? (
         <>
@@ -106,12 +106,12 @@ export function MediaPlaceholder({ kind, title, description, multiple = false, r
 
   if (compact) return (
     <Item variant="outline" className="border-dashed data-dragging:border-ring data-dragging:bg-muted" {...slot}>
-      <ItemMedia variant="icon">{icon}</ItemMedia>
-      <ItemContent className="min-w-48">
+      <ItemMedia variant="icon" className="max-sm:translate-y-0! max-sm:self-center!">{icon}</ItemMedia>
+      <ItemContent className="min-w-48 max-sm:min-w-0">
         <ItemTitle>{heading}</ItemTitle>
-        <ItemDescription>{description}</ItemDescription>
+        <ItemDescription className="max-sm:hidden">{description}</ItemDescription>
       </ItemContent>
-      {actions ? <ItemActions className="flex-wrap">{actions}</ItemActions> : null}
+      {actions ? <ItemActions className="sm:flex-wrap">{actions}</ItemActions> : null}
     </Item>
   );
 

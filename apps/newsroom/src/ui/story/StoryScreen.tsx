@@ -3,8 +3,7 @@
 import { StoryCollabProvider } from "../collab/StoryCollab";
 import { AdminRoot } from "@byline/newsroom-ui/components/admin-root";
 import { useElementWidth } from "@byline/newsroom-ui/lib/hooks";
-import { Button } from "@byline/newsroom-ui/ui/button";
-import { Maximize2 } from "lucide-react";
+import { cn } from "@byline/newsroom-ui/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@byline/newsroom-ui/ui/tabs";
 import { ActivitySection } from "@byline/newsroom-screens/workspace/ActivitySection";
 import { StoryWorkspaceProvider, useOptionalWorkspace, WorkspaceAnnouncer, WorkspaceGate, WorkspaceStaleNotice } from "@byline/newsroom-screens/workspace/StoryWorkspace";
@@ -53,7 +52,7 @@ type Go = (place: StoryPlace, options?: { replace?: boolean }) => void;
  * form, autosave, validation, drafts, versions, locking and the Live Preview
  * window, and this component is everything the writer sees.
  *
- * A Story has two workspaces, **Plan** and **Write**, as tabs under its
+ * A Story has two workspaces, **Plan** and **Write**, as tabs in its
  * header. Review, History and a Transcript are focused views with a way back.
  * The article and its Lexical editor are mounted once and never unmounted by
  * any of it (Plan or a focused view): they are only hidden,
@@ -113,9 +112,9 @@ export const StoryScreen: CollapsibleFieldClientComponent = ({ field, parentPath
     return (
       <div style={{ display: "contents" }} onSubmit={keepSubmitsInByline}>
         <AdminRoot className="byline-story" toaster={false}>
-          <div className="flex w-full flex-col gap-4 py-6" data-story-view="write">
+          <div className="@container/story flex w-full flex-col gap-6 pb-6" data-story-view="write">
             <StoryLeaveGuard />
-            <div className="mx-auto w-full max-w-[1440px] px-4 md:px-8"><StoryHeader context={context} onOpen={() => undefined} /></div>
+            <StoryHeader context={context} onOpen={() => undefined} />
             {article}
           </div>
         </AdminRoot>
@@ -185,10 +184,10 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
   // A temporary reading/writing presentation, never a new view, form or sidebar preference.
   const [focusStory, setFocusStory] = useState<number | null>(null);
   const focused = focusStory === storyId && workspace === "write" && !mode;
-  const focusTrigger = useRef<HTMLButtonElement>(null);
   const exitFocus = useCallback(() => {
     setFocusStory(null);
-    requestAnimationFrame(() => focusTrigger.current?.focus({ preventScroll: true }));
+    // Focus mode starts from the overflow menu, so focus goes back to its button.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-story-more]")?.focus({ preventScroll: true }));
   }, []);
   useEffect(() => {
     if (!focused) { setFocusStory(null); return; }
@@ -241,12 +240,22 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
   };
   const backToWorkspace = () => go({ workspace, section: mode === "transcript" ? "reporting" : null });
 
+  // The tabs sit in the header's row, so the whole frame is their root.
+  const tabs = (
+    <TabsList variant="line" aria-label="Story workspace" activateOnFocus className="-ml-[15px] gap-0 group-data-horizontal/tabs:h-12" data-story-tabs="">
+      {(["plan", "write"] as const).map((value) => (
+        // The underline is as wide as the word, so the first tab starts exactly on the page's margin.
+        <TabsTrigger key={value} value={value} className="flex-none px-3 text-base group-data-horizontal/tabs:after:inset-x-3" data-story-tab={value}>{WORKSPACE_LABELS[value]}</TabsTrigger>
+      ))}
+    </TabsList>
+  );
+
   return (
-    <div ref={frameRef} className="@container/story flex w-full flex-col gap-4 py-6" data-story-view={mode ?? workspace} data-writing-focus={focused ? "true" : undefined}>
+    <Tabs ref={frameRef} value={workspace} onValueChange={(next) => selectWorkspace(next as StoryWorkspace)} className={cn("@container/story flex w-full flex-col gap-6 pb-6 max-sm:gap-4", mode && "pt-6")} data-story-view={mode ?? workspace} data-writing-focus={focused ? "true" : undefined}>
       <StoryLeaveGuard />
       {mode ? null : (
-        <div className={focused ? "sticky top-[var(--byline-safe-top)] z-20 w-full bg-background/95 px-4 backdrop-blur-sm" : "mx-auto w-full max-w-[1440px] px-4 md:px-8"}>
-          <StoryHeader context={context} onOpen={(next) => go({ mode: next })} onExitFocus={focused ? exitFocus : undefined} />
+        <div className={focused ? "sticky top-[var(--byline-safe-top)] z-20 w-full bg-background/95 px-4 backdrop-blur-sm" : undefined}>
+          <StoryHeader context={context} onOpen={(next) => go({ mode: next })} onExitFocus={focused ? exitFocus : undefined} onFocusMode={workspace === "write" && !context.readOnly ? () => setFocusStory(storyId) : undefined} tabs={tabs} />
         </div>
       )}
       {mode ? null : <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 empty:hidden md:px-8" style={focused ? { display: "none" } : undefined}><FeedbackSummary context={context} /></div>}
@@ -256,22 +265,6 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
         open, so Write's editor and Plan's place are both kept.
       */}
       <div style={mode ? { display: "none" } : undefined} data-story-workspaces="">
-        <Tabs value={workspace} onValueChange={(next) => selectWorkspace(next as StoryWorkspace)} className="gap-6">
-          <div className="border-b border-border" style={focused ? { display: "none" } : undefined}>
-            <div className="mx-auto flex w-full max-w-[1440px] items-end justify-between gap-2 px-4 md:px-8">
-              <TabsList variant="line" aria-label="Story workspace" activateOnFocus className="gap-2 group-data-horizontal/tabs:h-11" data-story-tabs="">
-                {(["plan", "write"] as const).map((value) => (
-                  <TabsTrigger key={value} value={value} className="min-w-16 px-3 text-base" data-story-tab={value}>{WORKSPACE_LABELS[value]}</TabsTrigger>
-                ))}
-              </TabsList>
-              {workspace === "write" && !context.readOnly ? (
-                <Button ref={focusTrigger} type="button" variant="ghost" size="sm" className="mb-1.5" onClick={() => setFocusStory(storyId)} data-focus-mode-trigger="">
-                  <Maximize2 data-icon="inline-start" aria-hidden="true" />Focus mode
-                </Button>
-              ) : null}
-            </div>
-          </div>
-
           <TabsContent value="plan" className="min-w-0" data-story-panel="plan">
             <PlanWorkspace context={context} location={location} go={go} />
           </TabsContent>
@@ -280,8 +273,7 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
           <TabsContent value="write" keepMounted className="min-w-0 data-hidden:hidden" data-story-panel="write">
             <div data-story-article="">{children}</div>
           </TabsContent>
-        </Tabs>
-        {!focused ? <p className="mx-auto mt-6 w-full max-w-[1440px] px-4 text-xs text-muted-foreground md:px-8">Dates shown in {context.timeZone.replace(/_/g, " ")}</p> : null}
+        {workspace === "plan" ? <p className="mx-auto mt-6 w-full max-w-[1440px] px-4 text-xs text-muted-foreground md:px-8">Dates shown in {context.timeZone.replace(/_/g, " ")}</p> : null}
       </div>
 
       {mode === "transcript" && location.transcript ? (
@@ -316,7 +308,7 @@ function StoryFrame({ context, location, go, storyId, children }: { context: Sto
           <ReviewMode context={context} storyTitle={headline.value ?? ""} onBack={backToWorkspace} width={width} />
         </div>
       ) : null}
-    </div>
+    </Tabs>
   );
 }
 

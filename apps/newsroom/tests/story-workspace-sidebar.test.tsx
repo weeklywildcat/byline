@@ -37,7 +37,12 @@ vi.mock("next/link", () => ({
   default: ({ href, prefetch: _prefetch, children, ...props }: { href: string; prefetch?: boolean; children?: ReactNode } & Record<string, unknown>) => <a href={href} {...props}>{children}</a>
 }));
 
-const { StoryStarButton } = await import("@byline/newsroom-screens/story/story-stars");
+const { useStoryStars } = await import("@byline/newsroom-screens/story/story-stars");
+/** Any control that stars Story 1, like the one in More story actions. */
+function StarControl() {
+  const stars = useStoryStars();
+  return stars ? <button type="button" data-story-star="" aria-pressed={stars.ids.has(1)} onClick={() => stars.toggle(1)}>Star</button> : null;
+}
 const { STORY_STARS_PREFERENCE } = await import("../src/ui/shell/story-stars-model");
 const { BylineShell } = await import("../src/ui/shell/BylineShell");
 const { BylineSidebar } = await import("../src/ui/shell/BylineSidebar");
@@ -186,7 +191,8 @@ describe("the contextual sidebar's layout", () => {
 
   it("needs a viewport wide enough for the 760px article beside the workspace, and the header's CSS fallback agrees", () => {
     expect(STORY_WORKSPACE_MIN_WIDTH).toBeGreaterThanOrEqual(350 + 120 + 64 + 760);
-    expect(src("ui/story/StoryHeader.tsx")).toContain(`min-[${STORY_WORKSPACE_MIN_WIDTH}px]:hidden`);
+    // Switch story is offered exactly where that sidebar is not on screen.
+    expect(src("ui/story/StoryHeader.tsx")).toContain('composition === "story-workspace" ? null : openSheet');
     expect(src("ui/story/WriteTab.tsx")).toContain("max-w-[760px]");
   });
 
@@ -340,7 +346,7 @@ describe("the Story switcher", () => {
   it("stars are personal, persistent, and only list readable stories", async () => {
     env.preferences.set(STORY_STARS_PREFERENCE, [2, 404]);
     env.preferences.set("byline:story-switcher:queue:v1", "starred");
-    await render(<StoryStarButton id={1} />);
+    await render(<StarControl />);
     const button = $<HTMLButtonElement>("[data-story-star]")!;
     expect(button.getAttribute("aria-pressed")).toBe("false");
     expect($$("[data-byline-story-pane] ul a[data-story-id]").map((row) => row.dataset.storyId)).toEqual(["2"]);

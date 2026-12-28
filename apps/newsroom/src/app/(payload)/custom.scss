@@ -78,6 +78,12 @@ body {
   }
 }
 
+// The Story screen sets its own margins and runs its header's rule to both edges;
+// Payload's gutter outside it would double every margin.
+.template-default:has(.byline-story) .document-fields__edit {
+  padding: 0;
+}
+
 // Keep display rules together so loading Nova's utilities later cannot
 // override the tablet grid with the default header layout.
 .byline-header-row,
@@ -131,6 +137,13 @@ body {
       height: 44px;
       justify-content: center;
       padding: 0;
+    }
+
+    // The 44px target is larger than the bell; keep the count on the bell, inside the bar.
+    .byline-header-notifications [data-slot="badge"] {
+      top: 3px;
+      right: auto;
+      left: 24px;
     }
 
     .byline-header-search {
@@ -251,6 +264,11 @@ body {
     bottom: calc(var(--byline-bottom-navigation-height) + var(--mobile-offset-bottom, 16px));
   }
 
+  // On a Story the top bar is for finding your way; its room goes to the headline.
+  .byline-app-header .byline-header-story .byline-header-create {
+    display: none;
+  }
+
   .byline-app-header:has(.byline-adaptive-header) {
     padding-block-start: var(--byline-safe-top);
     background-color: var(--background);
@@ -273,6 +291,12 @@ body {
     padding-inline: 0;
     border-block-end: 0;
     border-block-start: 2px solid var(--byline-primary-indicator, transparent);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  // The one <button> among the links must out-rank the reset that gives controls the page's type size.
+  .byline-primary-navigation .byline-more-trigger {
     font-size: 12px;
     line-height: 16px;
   }

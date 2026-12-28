@@ -18,7 +18,6 @@
   --byline-chrome-font: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
   background: var(--page, #fff);
   color: var(--ink, #121212);
-  padding-top: 8px;
 }
 
 /* Editor chrome inside the article uses Nova's surface colours, not the article's same-named tokens. */
@@ -28,6 +27,12 @@
 }
 
 /* 1. Payload's editor wrappers inherit the article instead of setting their own type. */
+/* The page's own room above and below an article: in the editor the byline and lead image are right above it. */
+.byline-article-canvas.byline-article-view.article-shell { padding-block: 8px 24px; }
+/* On a phone the text starts on the same margin as the headline above it. */
+@media (width < 768px) {
+  .byline-article-canvas.byline-article-view.article-shell { --byline-article-gutter: 16px; }
+}
 .byline-article-canvas .rich-text-lexical,
 .byline-article-canvas .rich-text-lexical .editor-container,
 .byline-article-canvas .rich-text-lexical .editor {
@@ -329,6 +334,9 @@
 }
 .byline-article-canvas .byline-document-attachment { font-family: var(--byline-chrome-font); }
 .byline-article-canvas .byline-document-preview object { pointer-events: none; }
+
+/* Payload's slash menu has no entries here (feature.tsx); this is its empty container. "/" is slash.tsx. */
+#slash-menu { display: none !important; }
 
 /* Insertion: "+" beside the paragraph being written (pointer), Add bar under the story (always). */
 .byline-gutter-inserter { left: -46px; position: absolute; translate: 0 -50%; z-index: 4; }

@@ -1,22 +1,22 @@
 # The Story screen
 
-A Story has two workspaces, **Plan** and **Write**, as tabs under the Story header. Plan is where a story is prepared, reported and coordinated; Write is the article. They are places to work, not lifecycle stages: moving between them never submits, publishes or changes the Story's stage. Review, History, Performance and a Transcript are focused views with a way back, never tabs.
+A Story has two workspaces, **Plan** and **Write**, as tabs in the Story header. Plan is where a story is prepared, reported and coordinated; Write is the article. They are places to work, not lifecycle stages: moving between them never submits, publishes or changes the Story's stage. Review, History, Performance and a Transcript are focused views with a way back, never tabs.
 
 Code: `apps/newsroom/src/ui/story/` (`StoryScreen`, `StoryHeader`, `PlanWorkspace`, `WriteTab`, `story-view.ts`), `apps/newsroom/src/ui/reporting/` (Files, Sources, `SavedQuotes`) and `packages/newsroom-screens/src/story-context/` (`StoryPlan` and its shared section components).
 
 ## Header {#header}
 
-The same compact header sits over Plan and Write. The top bar's breadcrumb says where you are: **Stories › the Story's headline** (live as you type, "Untitled story" until it has one); in a focused view the view's name is added and the headline is the way back.
+The same header sits over Plan and Write: one bar with the tabs, the stage and the actions, over one rule that runs edge to edge. Where the Story is narrower than 900px the tabs take their own line under it; on a phone the primary action has its own full-width line too. The top bar's breadcrumb says where you are: **Stories › the Story's headline** (live as you type, "Untitled story" until it has one); in a focused view the view's name is added and the headline is the way back.
 
-The header holds the lifecycle stage, writers, editor and deadline, the save status, and **one** primary action for this reader right now: Accept pitch, Start drafting, Submit for review, Resubmit, Review submitted version, or Publish. Whose move it is in review ("Waiting for Copy desk", "Changes requested") is a labelled link that opens Review; when a review exists and there is no other status, a **Review** link does the same.
+The header holds the lifecycle stage, the deadline, the save status, and **one** primary action for this reader right now: Accept pitch, Start drafting, Submit for review, Resubmit, Review submitted version, or Publish. Writers and the editor are not repeated there: the byline in Write and the Brief in Plan are right below. Whose move it is in review ("Waiting for Copy desk", "Changes requested") is a labelled link that opens Review; when a review exists and there is no other status, a **Review** link does the same.
 
 **Right-click the stage** (the colored badge) for the moves available to you: the primary action, then Put on hold and Drop, or Resume. Editors also get **Move to stage** (the editor override; it closes any open review, History records it, and the toast has Undo). The badge is tinted by stage; the stage is always written out.
 
-**Preview** is a direct button beside the save status, never in a menu: Preview (eye) opens Payload's Live Preview, and the same button becomes **Close preview** (X) while it is open, icon-only with its name on a narrow header ([story-presentation.md](story-presentation.md#preview)).
+**Preview** is a direct button, never in a menu: Preview (eye) opens Payload's Live Preview, and the same button becomes **Close preview** (X) while it is open, icon-only with its name on a narrow header ([story-presentation.md](story-presentation.md#preview)).
 
-Everything occasional is in **one** overflow menu (**More story actions**): Story details, View history, Open in Field Mode, Put on hold, Drop, and, before Ready, Publish now without review. Publication actions (Schedule, Unpublish, Move to trash) are the last group and are reachable in every stage for anyone who may publish. **Move to trash** is Payload's recoverable delete, distinct from editorial Drop.
+Everything occasional is in **one** overflow menu (**More story actions**): Story details, View history, Performance, Open in Field Mode, **Focus mode** (in Write), **Star story**, **Switch story** (where the Story list is not already beside the page), Put on hold, Drop, and, before Ready, Publish now without review. Publication actions (Schedule, Unpublish, Move to trash) are the last group and are reachable in every stage for anyone who may publish. **Move to trash** is Payload's recoverable delete, distinct from editorial Drop.
 
-Review feedback a writer must act on sits under the header, above the tabs, in both workspaces.
+Review feedback a writer must act on sits under the header in both workspaces.
 
 ## Plan | Write {#tabs}
 
@@ -59,15 +59,15 @@ Write keeps the article centered without a duplicate planning or reporting sideb
 
 ### Writing together
 
-When a Story is shared, several people write in it at once, and a panel beside the article holds suggestions, comments and alternative drafts (`?view=write&panel=suggestions|comments|drafts`). The header adds who is here, your mode (Writing, Suggesting, Viewing) and a button for the panel. See [collaborative-writing.md](collaborative-writing.md#the-story-screen). A Story that isn't shared looks and works as it always has.
+When a Story is shared, several people write in it at once, and a panel beside the article holds suggestions, comments and alternative drafts (`?view=write&panel=suggestions|comments|drafts`). The header adds a button for the panel and, when someone else is here or you are not simply writing, who is here and your mode (Writing, Suggesting, Viewing). Alone and writing, your mode is in **More story actions**. See [collaborative-writing.md](collaborative-writing.md#the-story-screen). A Story that isn't shared looks and works as it always has.
 
 ### Focus mode
 
-In Write, choose **Focus mode** beside the workspace tabs. Navigation, workflow actions, planning metadata and review notices step out of the way; the same article editor remains mounted. The compact sticky toolbar retains the save status, Preview and **Exit focus mode**. Escape also exits when no editor popup or dialog is open. Focus is temporary for this Story visit, never a lifecycle stage, URL view, separate draft or persisted sidebar preference.
+In Write, choose **Focus mode** in **More story actions**. Navigation, workflow actions, planning metadata and review notices step out of the way; the same article editor remains mounted. The compact sticky toolbar retains the save status, Preview and **Exit focus mode**. Escape also exits when no editor popup or dialog is open. Focus is temporary for this Story visit, never a lifecycle stage, URL view, separate draft or persisted sidebar preference.
 
 ### Starred stories
 
-The star in the story header (and **Star story** / **Unstar story** in the existing Board and List action menus) adds or removes a personal shortcut. Stars are a bounded list of Story IDs in the signed-in account's native Payload Preferences, not a Story field. The **Starred** view in Stories and the Story switcher queue includes all readable starred stories, even finished published ones. Search and other filters still apply. A star grants no access to a story and never changes its workflow, authorship, version history or public projection.
+**Star story** in the header's **More story actions** (and in the Board and List action menus; **Unstar story** once it is starred) adds or removes a personal shortcut. Stars are a bounded list of Story IDs in the signed-in account's native Payload Preferences, not a Story field. The **Starred** view in Stories and the Story switcher queue includes all readable starred stories, even finished published ones. Search and other filters still apply. A star grants no access to a story and never changes its workflow, authorship, version history or public projection.
 
 ## Focused views
 
