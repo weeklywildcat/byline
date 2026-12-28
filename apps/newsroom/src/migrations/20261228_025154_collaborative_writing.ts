@@ -139,7 +139,9 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
 
 export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
   // An active document can hold writing no Payload draft has yet. `collab:admin retire-all` saves and closes them first.
+  // Locked until the tables are gone, so none can open between looking and dropping.
   await db.execute(sql`
+   LOCK TABLE "byline_collab_documents" IN ACCESS EXCLUSIVE MODE;
    DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM "byline_collab_documents" WHERE "state" = 'active') THEN
       RAISE EXCEPTION 'Shared drafts are still open. Run "npm run collab:admin -w @byline/newsroom -- retire-all" before rolling this back.';
