@@ -18,6 +18,8 @@ export const MESSAGE_QUERY_AWARENESS = 3;
 export const MESSAGE_PERSISTED = 7;
 /** Byline: the room's facts for this connection (role, generation, checkpoint). */
 export const MESSAGE_SESSION = 8;
+/** Byline: something beside the draft changed (suggestions, comments, alternative drafts); the browser reads it again over HTTP, where access is checked. */
+export const MESSAGE_NEWS = 9;
 
 export const SYNC_STEP1 = 0;
 export const SYNC_STEP2 = 1;
@@ -77,6 +79,15 @@ export function sessionMessage(facts: SessionFacts): Uint8Array {
   const encoder = encoding.createEncoder();
   encoding.writeVarUint(encoder, MESSAGE_SESSION);
   encoding.writeVarString(encoder, JSON.stringify(facts));
+  return encoding.toUint8Array(encoder);
+}
+
+export type CollabNews = "suggestions" | "comments" | "drafts";
+
+export function newsMessage(news: CollabNews): Uint8Array {
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, MESSAGE_NEWS);
+  encoding.writeVarString(encoder, news);
   return encoding.toUint8Array(encoder);
 }
 

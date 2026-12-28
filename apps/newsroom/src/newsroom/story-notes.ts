@@ -5,6 +5,7 @@ import { recordActivity } from "./story-activity";
 import type { ArticleNotesResponse, ArticleNotesSummary } from "@byline/newsroom-screens/story/notes-model";
 import { APIError, commitTransaction, createLocalReq, initTransaction, killTransaction } from "payload";
 import { collabRoleFor } from "../collab/access";
+import { collabDb, notifyNews } from "../collab/db";
 import { notify } from "./notifications";
 import { scopeManages, scopeParticipates, storyScope } from "../access/story-context";
 import { relationId, sameId } from "../access/user";
@@ -113,6 +114,7 @@ export async function changeStoryNote(ctx: ScreenContext, id: number, noteId: nu
       if (onDraft && !(await collabRoleFor(req, id))) throw new APIError("You can't comment on this draft.", 403);
       const note = await payload.create({ collection: "story-notes", data: { story: id, author: actor, text, resolved: false, onDraft, anchor, suggestion, alternative, ...attributionData(req) } as never, ...opts });
       await recordActivity(req, { action: "comment-added", story: id, record: note.id });
+      if (onDraft) await notifyNews(await collabDb(payload, req), id, "comments");
       return { saved: true, id: note.id, notReached: await tellMentioned(ctx, id, note.id, input.mentions) };
     });
   }
@@ -131,6 +133,7 @@ export async function changeStoryNote(ctx: ScreenContext, id: number, noteId: nu
       await recordActivity(req, { action: "comment-added", story: id, record: noteId });
     }
     const notReached = input.resolved === undefined ? await tellMentioned(ctx, id, noteId, input.mentions) : [];
+    await notifyNews(await collabDb(payload, req), id, "comments");
     if (started) await commitTransaction(req);
     return { saved: true, id: noteId, notReached };
   } catch (error) {

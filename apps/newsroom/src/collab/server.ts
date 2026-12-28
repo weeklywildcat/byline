@@ -9,7 +9,7 @@ import { collabRoleFor } from "./access";
 import { allowedOrigins, COLLAB_LIMITS, COLLAB_PATH } from "./config";
 import { activeDocument, COLLAB_CHANNEL, collabDb, readDocument, type CollabDocumentRow, type CollabNotice } from "./db";
 import { buildDoc, checkpointStory, storyEditor } from "./document";
-import { CLOSE, collaboratorColor, type CollabRole, type Identity } from "./protocol";
+import { CLOSE, collaboratorColor, type CollabRole, type Identity, newsMessage } from "./protocol";
 import { Room, storeFor, type Connection } from "./room";
 import { COLLAB_SCHEMA_VERSION } from "@byline/editor/collab";
 
@@ -123,6 +123,9 @@ export class CollabServer {
       this.rooms.get(notice.documentId)?.noteCheckpoint({ seq: notice.seq, version: notice.version });
     } else if (notice.type === "access") {
       for (const client of this.clients) if (client.storyId === notice.storyId) void this.recheck(client);
+    } else if (notice.type === "news") {
+      const message = newsMessage(notice.news);
+      for (const client of this.clients) if (client.storyId === notice.storyId && client.ws.readyState === client.ws.OPEN) client.ws.send(message);
     }
   }
 

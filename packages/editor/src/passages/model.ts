@@ -44,8 +44,8 @@ export function stable(value: unknown): string {
     entry && typeof entry === "object" && !Array.isArray(entry) ? Object.fromEntries(Object.entries(entry).filter(([, inner]) => inner !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : entry) ?? "null";
 }
 
-/** Words, runs of space and single marks, so "lunch." and "lunch" share the word. */
-export const splitWords = (text: string): string[] => text.match(/\s+|[\p{L}\p{N}'’-]+|[^\s]/gu) ?? [];
+/** Words, single spaces and single marks, so "lunch." and "lunch" share the word. */
+export const splitWords = (text: string): string[] => text.match(/\s|[\p{L}\p{N}'’-]+|[^\s]/gu) ?? [];
 
 export const tokenKey = (token: Token) => `${token.text}\u0001${token.format}\u0001${token.style}\u0001${token.link ?? ""}\u0001${token.atom ?? ""}\u0001${token.item ?? ""}`;
 /** The same words, however they are formatted. */

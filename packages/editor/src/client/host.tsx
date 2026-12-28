@@ -2,7 +2,10 @@
 
 import type { ArticleMediaAsset, MediaId, PublicEventReference, PublicStoryReference } from "@byline/article-body";
 import { mediaKey } from "@byline/article-body";
+import type { SuggestingSession } from "../collab/suggesting";
 import type { DataProjectChoice } from "../data-project";
+import type { ProposedChange } from "../passages";
+import type { StoryCanvas } from "./story-canvas";
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 /**
@@ -97,6 +100,17 @@ export type CollaborationHandle = {
   color: string;
   /** Connect, once the editor is bound to the document (so it sees everything that arrives). */
   start: () => void;
+  /** Has the whole draft arrived? */
+  synced: () => boolean;
+  /** Suggesting: the editor gets a private copy, and hands over what it changes. */
+  suggesting?: {
+    initial: readonly ProposedChange[];
+    onSession: (session: SuggestingSession | null) => void;
+    /** Something that can't be suggested was put back. */
+    onRefused: () => void;
+  };
+  /** What is on the canvas, for comments and suggestions beside it. */
+  onCanvas?: (canvas: StoryCanvas | null) => void;
   /** Called when the editor unmounts. */
   close: () => void;
 };
@@ -104,6 +118,8 @@ export type CollaborationHandle = {
 export type EditorCollaboration = {
   /** Open a share for one editor mount (Payload remounts the editor after some saves). */
   open: () => CollaborationHandle;
+  /** Only words can change: tools that insert blocks are put away. */
+  wordsOnly?: boolean;
 };
 
 export type { DataProjectChoice, DataProjectPublication } from "../data-project";

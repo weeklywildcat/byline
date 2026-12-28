@@ -1,7 +1,7 @@
 import * as decoding from "lib0/decoding";
 import { WebsocketProvider } from "y-websocket";
 import { applyUpdate, decodeSnapshot, decodeUpdate, parseUpdateMeta, type Doc } from "yjs";
-import { MESSAGE_PERSISTED, MESSAGE_SESSION, type SessionFacts } from "./protocol";
+import { MESSAGE_PERSISTED, MESSAGE_SESSION, type SessionFacts, MESSAGE_NEWS, type CollabNews } from "./protocol";
 
 /**
  * The browser side of a Story's shared document: y-websocket (Lexical's
@@ -29,6 +29,8 @@ export type StoryConnection = {
   session(): SessionFacts | null;
   onStatus(listener: (status: CollabStatus) => void): () => void;
   onSession(listener: (facts: SessionFacts) => void): () => void;
+  /** Suggestions, comments or alternative drafts of this Story changed. */
+  onNews(listener: (news: CollabNews) => void): () => void;
   /** Resolves once everything written so far is stored (or rejects when the session closes). */
   whenSaved(): Promise<void>;
   /**
@@ -104,6 +106,7 @@ export function connectStory(options: ConnectOptions): StoryConnection {
   let last: CollabStatus = { state: "connecting" };
   const statusListeners = new Set<(status: CollabStatus) => void>();
   const sessionListeners = new Set<(facts: SessionFacts) => void>();
+  const newsListeners = new Set<(news: CollabNews) => void>();
   const waiters = new Set<{ resolve: () => void; reject: (error: Error) => void }>();
 
   const compute = (): CollabStatus => {
@@ -132,6 +135,10 @@ export function connectStory(options: ConnectOptions): StoryConnection {
   provider.messageHandlers[MESSAGE_SESSION] = (_encoder, decoder) => {
     facts = JSON.parse(decoding.readVarString(decoder)) as SessionFacts;
     for (const listener of sessionListeners) listener(facts);
+  };
+  provider.messageHandlers[MESSAGE_NEWS] = (_encoder, decoder) => {
+    const news = decoding.readVarString(decoder) as CollabNews;
+    for (const listener of newsListeners) listener(news);
   };
   provider.on("status", ({ status }) => {
     if (status === "disconnected" && !closed) last = { state: "offline" };
@@ -167,6 +174,10 @@ export function connectStory(options: ConnectOptions): StoryConnection {
       sessionListeners.add(listener);
       return () => sessionListeners.delete(listener);
     },
+    onNews(listener) {
+      newsListeners.add(listener);
+      return () => newsListeners.delete(listener);
+    },
     whenSaved() {
       const now = compute();
       if (now.state === "saved") return Promise.resolve();
@@ -178,6 +189,7 @@ export function connectStory(options: ConnectOptions): StoryConnection {
       waiters.clear();
       statusListeners.clear();
       sessionListeners.clear();
+      newsListeners.clear();
       provider.destroy();
     }
   };

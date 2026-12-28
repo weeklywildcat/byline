@@ -6,3 +6,5 @@ export { bindEditor, COLLAB_SCHEMA_VERSION, BODY_ROOT, exportBody, seedEditor, s
 export { privilegedFingerprint, sharedPassages, type SharedPassage } from "./passages";
 export { $applyAllStateToFields, $mirrorAllFieldsToState, blockExcludedProperties, EXCLUDED_BLOCK_PROPERTIES, FIELD_NODE_TYPES, isFieldNode } from "./block-state";
 export { applyPassages, type TargetPassage } from "./passage-edit";
+export { openSuggesting, withoutStruck, $skipStruck, type SuggestingSession, type SuggestionMark } from "./suggesting";
+export { $walk, cleanText, isStruck, SUGGESTION_STYLE, tokenStarts } from "./spots";

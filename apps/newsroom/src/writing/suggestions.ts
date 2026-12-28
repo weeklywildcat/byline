@@ -1,14 +1,14 @@
 import {
-  isTextPassage, kindOfChange, passageLabel, placeSuggestion, plainPassage, relocate, retext, splitChange, stable, suggestionParts, toPassage, tokenHunks, withTokens,
-  type Passage, type PlacedPassage, type SerializedNode, type SuggestionContent, type SuggestionPlace, type WordPart
+  isTextPassage, kindOfChange, passageLabel, placeChanges, placeSuggestion, plainPassage, relocate, retext, splitChange, stable, suggestionParts, toPassage, tokenHunks, withTokens,
+  type Passage, type ProposedChange, type SerializedNode, type SuggestionContent, type SuggestionPlace, type WordPart
 } from "@byline/editor/passages";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { APIError, type PayloadRequest } from "payload";
 import { relationId } from "../access/user";
 import { actorFor, attributionData } from "../activity/attribution";
 import { collabRoleFor } from "../collab/access";
 import { collaborationMode } from "../collab/config";
-import { activeDocument, collabDb, type Drizzle } from "../collab/db";
+import { activeDocument, collabDb, notifyNews, type Drizzle } from "../collab/db";
 import { latestVersionId, openStoryDocument } from "../collab/document";
 import type { CollabRole } from "../collab/protocol";
 import { inTransaction, lockRow } from "../db/locks";
@@ -130,10 +130,10 @@ function safeLink(link: string): boolean {
   return fields.linkType === "internal" || (typeof fields.url === "string" && /^(?:https?:|mailto:|tel:|\/|#)/i.test(fields.url.trim()));
 }
 
-export type ProposedChange = SuggestionPlace & { base: SerializedNode[]; proposed: SerializedNode[]; note?: string | null };
+export type NotedChange = ProposedChange & { note?: string | null };
 
 /** The change as it applies to the draft now: its originals are what the draft says, whatever the client believed. */
-function settleOnDraft(draft: DraftState, change: ProposedChange): { content: SuggestionContent; place: SuggestionPlace; conflict: SuggestionRow["reason"] } {
+function settleOnDraft(draft: DraftState, change: NotedChange): { content: SuggestionContent; place: SuggestionPlace; conflict: SuggestionRow["reason"] } {
   const base = checkNodes(change.base, change.base);
   const proposed = checkNodes(change.proposed, base);
   if (!base.length && !proposed.length) throw new APIError("There is no change to suggest.", 400);
@@ -146,6 +146,7 @@ function settleOnDraft(draft: DraftState, change: ProposedChange): { content: Su
 }
 
 const afterNode = (draft: DraftState, after: string | null) => (after === null ? null : draft.passages.find((entry) => entry.id === after)?.passage.node ?? null);
+const said = (nodes: readonly SerializedNode[]) => stable(nodes.map((node) => toPassage(node).key));
 const samePlace = (row: Pick<SuggestionRow, "passages" | "after">, place: SuggestionPlace) => stable([row.passages, row.after]) === stable([place.passages, place.after]);
 /** Where in its passage a change is, to recognize it after more typing. */
 function spotIn(content: Pick<SuggestionContent, "base" | "proposed">): number {
@@ -168,7 +169,8 @@ async function openDraft(ctx: ScreenContext, storyId: number): Promise<DraftStat
  * Save what one person is suggesting, as they type. `changes` is everything
  * they currently suggest in the open draft: ones already stored keep their id
  * (and their discussion), new ones are added, and ones no longer there are
- * withdrawn.
+ * withdrawn. `ids` answers in the same order, null for one that was decided in
+ * the meantime: `decided` says how, so their editor can catch up.
  */
 export async function saveOwnSuggestions(ctx: ScreenContext, storyId: number, input: { generation?: unknown; changes?: unknown }) {
   const role = await access(ctx, storyId, "suggest");
@@ -185,9 +187,19 @@ export async function saveOwnSuggestions(ctx: ScreenContext, storyId: number, in
     const version = await latestVersionId(ctx.req, storyId);
     const left = [...mine];
     const now = new Date();
+    // What this person suggested and someone just decided, or that no longer fits: never stored a second time.
+    const recent = await rows(db, storyId, and(eq(storySuggestions.author, actor), inArray(storySuggestions.status, ["accepted", "rejected", "conflicted"]), eq(storySuggestions.generation, draft.generation!), gt(storySuggestions.updatedAt, new Date(now.getTime() - 60 * 60_000))));
+    const ids: Array<number | null> = [];
+    const decided: Array<{ index: number; status: SuggestionStatus }> = [];
     const saved: number[] = [];
-    for (const change of changes) {
+    for (const [index, change] of changes.entries()) {
       const { content, place, conflict } = settleOnDraft(draft, change);
+      const twin = recent.find((row) => samePlace(row, place) && said(row.proposed) === said(change.proposed) && said(row.base) === said(change.base));
+      if (twin || said(content.base) === said(content.proposed)) {
+        if (twin && twin.status !== "conflicted") decided.push({ index, status: twin.status });
+        ids.push(twin?.status === "conflicted" ? twin.id : null);
+        continue;
+      }
       const at = spotIn(content);
       // The nearest of this person's suggestions in the same place is the one they kept typing in.
       const known = left.filter((row) => samePlace(row, place) && row.base.length === content.base.length && row.proposed.length === content.proposed.length)
@@ -197,14 +209,17 @@ export async function saveOwnSuggestions(ctx: ScreenContext, storyId: number, in
         left.splice(left.indexOf(known.row), 1);
         if (stable([known.row.base, known.row.proposed]) !== stable([content.base, content.proposed]) || conflict) await db.update(storySuggestions).set(values).where(eq(storySuggestions.id, known.row.id));
         saved.push(known.row.id);
+        ids.push(known.row.id);
       } else {
         const [row] = await db.insert(storySuggestions).values({ ...values, storyId, generation: draft.generation!, passages: place.passages, after: place.after, afterNode: afterNode(draft, place.after), author: actor, ...attributionData(ctx.req) as { origin: "direct" } }).returning({ id: storySuggestions.id });
         saved.push(row!.id);
+        ids.push(row!.id);
       }
     }
     await withdrawOrForget(ctx, db, storyId, left, now);
     if (saved.length && !mine.length) await announce(ctx, storyId, null);
-    return { saved: saved.length, suggestions: await views(ctx, await rows(db, storyId, inArray(storySuggestions.status, ["pending", "conflicted"])), role) };
+    if (saved.length || left.length) await tellWriters(ctx, storyId);
+    return { ids, decided, suggestions: await views(ctx, await rows(db, storyId, inArray(storySuggestions.status, ["pending", "conflicted"])), role) };
   });
 }
 
@@ -217,6 +232,11 @@ async function withdrawOrForget(ctx: ScreenContext, db: Drizzle, storyId: number
   const withdraw = list.filter((row) => !forget.includes(row.id)).map((row) => row.id);
   if (forget.length) await db.delete(storySuggestions).where(inArray(storySuggestions.id, forget));
   if (withdraw.length) await db.update(storySuggestions).set({ status: "withdrawn", updatedAt: now, decidedBy: Number(ctx.user.id), decidedAt: now }).where(inArray(storySuggestions.id, withdraw));
+}
+
+/** Everyone with this draft open reads the suggestions again. */
+export async function tellWriters(ctx: Pick<ScreenContext, "req">, storyId: number) {
+  await notifyNews(await collabDb(ctx.req.payload, ctx.req), storyId, "suggestions");
 }
 
 /** Tell the people who can act, once per person, story and day: not once per phrase. */
@@ -239,7 +259,7 @@ export type PassageEdit =
   | { after: string | null; insert: string; type?: "paragraph" | "heading" | "quote"; note?: string | null };
 
 /** Read an app's targeted edit against the draft. The original text has to be exactly what is there. */
-export function editToChange(draft: DraftState, edit: PassageEdit): ProposedChange {
+export function editToChange(draft: DraftState, edit: PassageEdit): NotedChange {
   if ("insert" in edit) {
     if (edit.after !== null && !draft.passages.some((entry) => entry.id === edit.after)) throw new APIError(`Passage ${edit.after} isn't in this draft. Read it again.`, 409, { code: "missing_passage", passage: edit.after }, true);
     return { passages: [], after: edit.after, base: [], proposed: edit.insert.split(/\n{2,}/).filter((part) => part.trim()).map((part) => plainPassage(part.trim(), edit.type ?? "paragraph").node), note: edit.note };
@@ -278,6 +298,7 @@ export async function createChangeset(ctx: ScreenContext, storyId: number, input
       kind: part.kind, base: part.base, proposed: part.proposed, baseVersion: version, note: note?.trim().slice(0, LIMITS.note) || null, ...by
     }))).returning();
     await announce(ctx, storyId, title);
+    await tellWriters(ctx, storyId);
     return { changeset: { id: set!.id, title }, suggestions: await views(ctx, inserted, role) };
   });
 }
@@ -289,6 +310,7 @@ export async function noteSuggestion(ctx: ScreenContext, storyId: number, id: nu
   const [row] = await db.update(storySuggestions).set({ note: typeof note === "string" ? note.trim().slice(0, LIMITS.note) || null : null, updatedAt: new Date() })
     .where(and(eq(storySuggestions.id, id), eq(storySuggestions.storyId, storyId), eq(storySuggestions.author, Number(ctx.user.id)), inArray(storySuggestions.status, ["pending", "conflicted"]))).returning();
   if (!row) throw new APIError("Only its author can explain an open suggestion.", 403);
+  await tellWriters(ctx, storyId);
   return (await views(ctx, [row], role))[0]!;
 }
 
@@ -297,8 +319,6 @@ export async function noteSuggestion(ctx: ScreenContext, storyId: number, id: nu
 export type Decision = "accept" | "reject" | "withdraw";
 export type DecisionOutcome = { id: number; result: "accepted" | "rejected" | "withdrawn" | "conflicted" | "already"; reason?: SuggestionRow["reason"] };
 export type DecisionResult = { outcomes: DecisionOutcome[]; version: number | null; preview: boolean; revision: string | null };
-
-type Working = PlacedPassage & { from: number | null };
 
 /** A suggestion's place in this draft: its own ids, or the same passages found again in a replaced one. */
 function placeNow(draft: DraftState, row: SuggestionRow): SuggestionPlace | null {
@@ -339,6 +359,7 @@ export async function decideSuggestions(ctx: ScreenContext, storyId: number, inp
           await recordStoryActivity(ctx.req, storyId, "suggestions-rejected");
           await tellAuthors(ctx, storyId, open, "rejected");
         }
+        await tellWriters(ctx, storyId);
       }
       return { outcomes: [...outcomes, ...open.map((row): DecisionOutcome => ({ id: row.id, result: status }))], version: null, preview, revision: null };
     }
@@ -348,23 +369,15 @@ export async function decideSuggestions(ctx: ScreenContext, storyId: number, inp
     const authors: number[] = [];
     const plan = (draft: DraftState) => {
       if (input.expectedRevision !== undefined && input.expectedRevision !== draft.revision) throw new APIError("The draft changed. Look at it again before accepting.", 409, { code: "stale_revision", revision: draft.revision }, true);
-      let working: Working[] = draft.passages.map((entry, from) => ({ ...entry, from }));
-      for (const row of open) {
-        const place = placeNow(draft, row);
-        const spot = place ? placeSuggestion(working, place, row) : { ok: false as const, reason: "missing" as const };
-        if (!spot.ok) { outcomes.push({ id: row.id, result: "conflicted", reason: spot.reason }); continue; }
-        const replaced = working.slice(spot.index, spot.index + spot.remove);
-        // The first passage keeps its place in the document; a split's other half is new.
-        const next = spot.insert.map((passage, index): Working => (replaced[index] ? { ...replaced[index]!, passage } : { id: `new:${row.id}:${index}`, from: null, passage }));
-        // New passages in the same place go in the order they were suggested.
-        let at = spot.index;
-        if (!spot.remove) while (working[at]?.id.startsWith("new:")) at += 1;
-        working = [...working.slice(0, at), ...next, ...working.slice(at + spot.remove)];
+      const placed = placeChanges(draft.passages, open.map((row) => { const place = placeNow(draft, row); return place && { ...place, base: row.base, proposed: row.proposed }; }));
+      placed.outcomes.forEach((outcome, index) => {
+        const row = open[index]!;
+        if (!outcome.ok) { outcomes.push({ id: row.id, result: "conflicted", reason: outcome.reason }); return; }
         accepted.push(row);
         if (row.author !== null && !authors.includes(row.author)) authors.push(row.author);
         outcomes.push({ id: row.id, result: "accepted" });
-      }
-      return working;
+      });
+      return placed.copy;
     };
     if (preview) {
       const draft = await openDraft(ctx, storyId);
@@ -383,6 +396,7 @@ export async function decideSuggestions(ctx: ScreenContext, storyId: number, inp
     }
     for (const outcome of outcomes) if (outcome.result === "conflicted") await db.update(storySuggestions).set({ status: "conflicted", reason: outcome.reason ?? null, updatedAt: now }).where(eq(storySuggestions.id, outcome.id));
     await tellAuthors(ctx, storyId, accepted, "accepted");
+    await tellWriters(ctx, storyId);
     return { outcomes, version: result.version, preview, revision: result.after.revision };
   });
 }
@@ -426,6 +440,7 @@ export async function settleSuggestion(ctx: ScreenContext, storyId: number, id: 
     await followMoves(db, storyId, result.moved);
     await recordStoryActivity(ctx.req, storyId, "conflict-resolved");
     await tellAuthors(ctx, storyId, [row], "accepted");
+    await tellWriters(ctx, storyId);
     return { id, version: result.version };
   });
 }

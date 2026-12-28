@@ -1,6 +1,7 @@
 "use client";
 
 import { CollaborationPlugin } from "./collaboration";
+import { useOptionalEditorHost } from "./host";
 import { articleBlockFrameClassNameOf, type ArticleBlockFrameInput } from "@byline/ui/article-body";
 import { isArticleBlockType } from "@byline/article-body";
 import { Button } from "@byline/newsroom-ui/ui/button";
@@ -134,7 +135,8 @@ function GutterInserterPlugin({ anchorElem }: { anchorElem: HTMLElement }) {
     return mergeRegister(editor.registerUpdateListener(update), editor.registerRootListener(() => update()));
   }, [anchorElem, editor]);
 
-  if (!editable || !position) return null;
+  const wordsOnly = useWordsOnly();
+  if (!editable || !position || wordsOnly) return null;
   return (
     <div className="byline-gutter-inserter" data-empty={position.empty || undefined} style={{ top: `${position.top}px` }} data-byline-chrome="">
       <AddBlockMenu
@@ -149,10 +151,17 @@ function GutterInserterPlugin({ anchorElem }: { anchorElem: HTMLElement }) {
   );
 }
 
+/** Suggesting covers words; blocks are changed in Writing, so their tools are put away. */
+function useWordsOnly(): boolean {
+  const collaboration = useOptionalEditorHost()?.collaboration;
+  return typeof collaboration === "object" && collaboration?.wordsOnly === true;
+}
+
 function AddBarPlugin() {
   const [editor] = useLexicalComposerContext();
   const editable = useLexicalEditable();
-  return editable ? <AddBlockBar editor={editor} /> : null;
+  const wordsOnly = useWordsOnly();
+  return editable && !wordsOnly ? <AddBlockBar editor={editor} /> : null;
 }
 
 // Payload's selection toolbar renders an item's ChildComponent alone inside an unlabelled

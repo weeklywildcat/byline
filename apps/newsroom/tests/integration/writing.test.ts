@@ -1,4 +1,4 @@
-import { plainPassage, retext, toPassage, type SerializedNode } from "@byline/editor/passages";
+import { plainPassage, retext, toPassage, type ProposedChange, type SerializedNode } from "@byline/editor/passages";
 import { createLocalReq, getPayload, type Payload } from "payload";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { collabDb } from "../../src/collab/db";
@@ -11,7 +11,7 @@ import { changeAlternative, createAlternative, discardAlternative, mergeAlternat
 import { nameVersion, pruneVersions } from "../../src/writing/checkpoints";
 import { compareDrafts, restorePassage, versionCounts } from "../../src/writing/compare";
 import { changeDraft, readDraft } from "../../src/writing/draft";
-import { createChangeset, decideSuggestions, openSuggestionCount, saveOwnSuggestions, settleSuggestion, storySuggestionList, type ProposedChange } from "../../src/writing/suggestions";
+import { createChangeset, decideSuggestions, openSuggestionCount, saveOwnSuggestions, settleSuggestion, storySuggestionList } from "../../src/writing/suggestions";
 
 let payload: Payload;
 const accounts: Record<string, User> = {};

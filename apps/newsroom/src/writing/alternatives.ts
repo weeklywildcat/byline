@@ -8,7 +8,7 @@ import { relationId } from "../access/user";
 import { attributionData } from "../activity/attribution";
 import { collabRoleFor } from "../collab/access";
 import { collaborationMode, collaborationUrl } from "../collab/config";
-import { activeDocument, collabDb, retireDocument, type Drizzle } from "../collab/db";
+import { activeDocument, collabDb, notifyNews, retireDocument, type Drizzle } from "../collab/db";
 import { checkpointStory, openStoryDocument } from "../collab/document";
 import { COLLAB_FIELDS, readPath, TEXT_FIELDS } from "../collab/fields";
 import type { CollabRole } from "../collab/protocol";
@@ -93,6 +93,7 @@ export async function createAlternative(ctx: ScreenContext, storyId: number, inp
       storyId, name, note: typeof input.note === "string" ? input.note.trim().slice(0, 2000) || null : null, author: Number(ctx.user.id), baseVersion, base: content, content, ...attributionData(ctx.req) as { origin: "direct" }
     }).returning();
     await recordStoryActivity(ctx.req, storyId, "alternative-created", row!.id);
+    await notifyNews(db, storyId, "drafts");
     return (await views(ctx, [row!], role))[0]!;
   });
 }
@@ -146,6 +147,7 @@ export async function changeAlternative(ctx: ScreenContext, storyId: number, id:
     }
     const db = await collabDb(ctx.req.payload, ctx.req);
     const [saved] = await db.update(storyAlternatives).set(values).where(eq(storyAlternatives.id, id)).returning();
+    await notifyNews(db, storyId, "drafts");
     if (input.status === "submitted" && row.status !== "submitted") {
       await recordStoryActivity(ctx.req, storyId, "alternative-submitted", id);
       await notify(ctx.req, {
@@ -180,6 +182,7 @@ export async function discardAlternative(ctx: ScreenContext, storyId: number, id
     await closeDocument(ctx, storyId, id, "discarded");
     const db = await collabDb(ctx.req.payload, ctx.req);
     await db.delete(storyAlternatives).where(eq(storyAlternatives.id, id));
+    await notifyNews(db, storyId, "drafts");
     return { discarded: true };
   });
 }
@@ -297,6 +300,7 @@ export async function mergeAlternative(ctx: ScreenContext, storyId: number, id: 
     const db = await collabDb(ctx.req.payload, ctx.req);
     await db.update(storyAlternatives).set({ status: "merged", mergedVersion: result.version, closedBy: Number(ctx.user.id), closedAt: now, updatedAt: now }).where(eq(storyAlternatives.id, id));
     await recordStoryActivity(ctx.req, storyId, "alternative-merged", id);
+    await notifyNews(db, storyId, "drafts");
     return { merged: true, version: result.version, already: false };
   });
 }

@@ -137,8 +137,16 @@ function joinLists(passages: readonly Passage[]): string[] {
   return joined.map((passage) => passage.key);
 }
 
-/** Make the editor's body the target, passage by passage. Throws rather than leave something it couldn't match. */
-export function applyPassages(editor: LexicalEditor, target: readonly TargetPassage[]): void {
+/**
+ * Make the editor's body the target, passage by passage. Throws rather than
+ * leave something it couldn't match. `read` hides what isn't part of the
+ * words (a suggestion's struck-through text); null hides the whole node.
+ */
+export function applyPassages(editor: LexicalEditor, target: readonly TargetPassage[], options: { read?: (node: SerializedNode) => SerializedNode | null; tag?: string } = {}): void {
+  const says = (node: LexicalNode) => {
+    const json = options.read ? options.read(exported(node)) : exported(node);
+    return json && toPassage(json);
+  };
   editor.update(() => {
     const root = $getRoot();
     const current = root.getChildren();
@@ -148,7 +156,7 @@ export function applyPassages(editor: LexicalEditor, target: readonly TargetPass
       const existing: LexicalNode | null = from === null ? null : current[from] ?? null;
       let node = existing;
       const key = toPassage(json).key;
-      const matches = () => toPassage(exported(existing!)).key === key;
+      const matches = () => says(existing!)?.key === key;
       if (existing && !matches() && !($patchElement(existing, json) && matches())) {
         node = $parseSerializedNode(json as unknown as SerializedLexicalNode);
         existing.insertAfter(node, false);
@@ -164,8 +172,8 @@ export function applyPassages(editor: LexicalEditor, target: readonly TargetPass
       before = node;
     }
     current.forEach((node, index) => { if (!kept.has(index) && node.isAttached()) node.remove(true); });
-  }, { discrete: true });
-  const result = joinLists(editor.getEditorState().read(() => $getRoot().getChildren().map((node) => toPassage(exported(node)))));
+  }, { discrete: true, ...(options.tag ? { tag: options.tag } : {}) });
+  const result = joinLists(editor.getEditorState().read(() => $getRoot().getChildren().map(says).filter((entry) => entry !== null)));
   const wanted = joinLists(target.map((entry) => toPassage(entry.node)));
   if (stable(result) !== stable(wanted)) throw new Error("The change could not be applied to the shared draft exactly.");
 }

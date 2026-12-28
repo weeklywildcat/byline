@@ -197,7 +197,10 @@ export async function retireDocument(db: Drizzle, documentId: number, reason: st
 }
 
 export const COLLAB_CHANNEL = "byline_collab";
-export type CollabNotice = { type: "retired"; documentId: number } | { type: "appended"; documentId: number; seq: number } | { type: "access"; storyId: number } | { type: "materialized"; documentId: number; seq: number; version: number | null };
+export type CollabNotice = { type: "retired"; documentId: number } | { type: "appended"; documentId: number; seq: number } | { type: "access"; storyId: number } | { type: "news"; storyId: number; news: "suggestions" | "comments" | "drafts" } | { type: "materialized"; documentId: number; seq: number; version: number | null };
+
+/** Tell everyone with this Story open that something beside the draft changed. */
+export const notifyNews = (db: Drizzle, storyId: number, news: "suggestions" | "comments" | "drafts") => notifyCollab(db, { type: "news", storyId, news });
 
 /** Tell every collaboration process (PostgreSQL LISTEN/NOTIFY; delivered on commit). */
 export async function notifyCollab(db: Drizzle, notice: CollabNotice): Promise<void> {
