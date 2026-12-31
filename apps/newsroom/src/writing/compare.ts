@@ -22,7 +22,7 @@ export type Snapshot = { ref: string; title: string; at: string | null; body: Se
 const FIELD_LABELS: Array<[path: string, label: string, kind: "text" | "value"]> = [
   ["headline", "Headline", "text"], ["deck", "Deck", "text"], ["kicker", "Kicker", "text"], ["slug", "Slug", "text"], ["featuredMedia", "Lead image", "value"], ["featuredCaption", "Lead caption", "text"],
   ["section", "Section", "value"], ["topics", "Topics", "value"], ["contributors", "Byline", "value"], ["publishedAt", "First publication date", "value"], ["format", "Format", "value"], ["video.url", "Video", "text"],
-  ["presentation", "Opening", "value"], ["immersiveAlignment", "Headline position", "value"], ["featureWidth", "Image width", "value"], ["splitImageSide", "Image side", "value"], ["siteNavigation", "Site navigation", "value"], ["reportingNote", "Reporting note", "text"]
+  ["presentation", "Opening", "value"], ["immersiveAlignment", "Headline position", "value"], ["featureWidth", "Image width", "value"], ["splitImageSide", "Image side", "value"], ["siteNavigation", "Site navigation", "value"], ["nothingburger", "Nothingburger", "value"], ["reportingNote", "Reporting note", "text"]
 ];
 
 const contentOf = (ref: string, title: string, at: string | null, story: Partial<Story>): Snapshot => ({ ref, title, at, body: (story.body ?? { root: { children: [] } }) as unknown as SerializedBody, fields: contentFields(story as Record<string, unknown>) });

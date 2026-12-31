@@ -28,7 +28,7 @@ export type FrontPageStory = { input: HomepageStoryInput; headline: string; sect
 export async function publishedHomepageStories(payload: Payload, publication: BylinePublicationConfig, req?: PayloadRequest): Promise<FrontPageStory[]> {
   const { docs } = await payload.find({
     collection: "stories", draft: false, where: { _status: { equals: "published" } }, depth: 1, pagination: false, overrideAccess: true, ...(req ? { req } : {}),
-    select: { headline: true, deck: true, slug: true, section: true, topics: true, contributors: true, featuredMedia: true, publishedAt: true, deletedAt: true }
+    select: { headline: true, deck: true, slug: true, section: true, topics: true, contributors: true, featuredMedia: true, nothingburger: true, publishedAt: true, deletedAt: true }
   });
   const live = await readLivePlans(payload, docs.map((row) => row.id));
   const sections = new Set(publication.sections.filter((section) => section.active && (section.slug !== "sports" || publication.features.sports)).map((section) => section.slug));
@@ -56,7 +56,7 @@ export async function publishedHomepageStories(payload: Payload, publication: By
       };
       return [{
         input: {
-          id: row.id, sticky: false, categorySlugs: [section.slug], categoryIds: [section.id], tagIds: topics.map((topic) => topic.id),
+          id: row.id, sticky: false, nothingburger: row.nothingburger === true, categorySlugs: [section.slug], categoryIds: [section.id], tagIds: topics.map((topic) => topic.id),
           authorId: Number(relationId(contributor)) || null, hasFeaturedImage: Boolean(media),
           isAthleteSpotlight: topics.some((topic) => ATHLETE.has(topic.slug)), isSpecialCoverage: topics.some((topic) => topic.slug === SPECIAL),
           view, cleanDeckView: { ...view, deck: cleanDeckText(deck) }

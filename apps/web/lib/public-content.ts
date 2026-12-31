@@ -220,6 +220,8 @@ export type ArchivePostSettings = {
   featureWidth?: unknown;
   splitImageSide?: unknown;
   siteNavigation?: unknown;
+  /** True on a small story the homepage must not lead with automatically (docs/front-page.md#nothingburgers). */
+  nothingburger?: unknown;
   reportingNote?: unknown;
   /** "standard" or "video"; see packages/core/src/story-video.ts. */
   format?: unknown;

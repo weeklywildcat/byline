@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readCurrentRevision } from "../../src/db/publication-state";
 import { frontPageEndpoints } from "../../src/front-page/endpoints";
 import { activateFrontPageTask } from "../../src/front-page/server";
+import { publishedHomepageStories } from "../../src/front-page/stories";
+import { publicationConfigFromGlobal, readPublishedPublication } from "../../src/public/publication-config";
 import { collectPublicSnapshot } from "../../src/public/snapshot/collect";
 import type { User } from "../../src/payload-types";
 
@@ -145,5 +147,25 @@ describe("from the Story", () => {
     expect(after.pending).toMatchObject({ slot: "lead.lead", label: "Lead" });
     expect((await call("get", "/byline/front-page", "editor")).body.draft.placements["lead.lead"]).toBe(story.newer);
     expect((await call("post", "/byline/stories/:id/front-page", "staff", { params: { id: story.newer }, data: { slot: "lead.lead" } })).status).toBe(403);
+  });
+});
+
+describe("a nothingburger", () => {
+  const inSnapshot = async (id: number) => (await snapshot()).datasets.stories.find((row) => row.id === id)!;
+  const onDesk = async (id: number) => (await publishedHomepageStories(payload, publicationConfigFromGlobal(await readPublishedPublication(payload), 0))).find((row) => row.input.id === id)!.input.nothingburger;
+
+  it("reaches the public homepage only once it is published, as a public change", async () => {
+    expect(await inSnapshot(story.newest)).not.toHaveProperty("nothingburger");
+    expect(await onDesk(story.newest)).toBe(false);
+    const before = await readCurrentRevision(payload);
+
+    await payload.update({ collection: "stories", id: story.newest, draft: true, data: { nothingburger: true, _status: "draft" } as never, overrideAccess: true });
+    expect(await readCurrentRevision(payload)).toBe(before);
+    expect(await inSnapshot(story.newest)).not.toHaveProperty("nothingburger");
+
+    await payload.update({ collection: "stories", id: story.newest, data: { nothingburger: true, _status: "published" } as never, overrideAccess: true });
+    expect(await readCurrentRevision(payload)).toBeGreaterThan(before);
+    expect(await inSnapshot(story.newest)).toMatchObject({ nothingburger: true });
+    expect(await onDesk(story.newest)).toBe(true);
   });
 });

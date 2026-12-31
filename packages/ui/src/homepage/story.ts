@@ -17,6 +17,9 @@ import type { StoryView } from "../story-view";
 export type HomepageStoryInput = {
   id: number;
   sticky: boolean;
+  // An editor's "Nothingburger" switch: a small story that is never chosen as
+  // the lead automatically. It still fills every other slot, and a pin wins.
+  nothingburger: boolean;
   // Section slugs, in the publication's own taxonomy vocabulary.
   categorySlugs: readonly string[];
   categoryIds: readonly number[];
