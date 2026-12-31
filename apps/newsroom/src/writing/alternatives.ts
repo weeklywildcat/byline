@@ -11,7 +11,7 @@ import { collaborationUrl } from "../collab/config";
 import { collaborationReached, writingTogether } from "../collab/settings";
 import { activeDocument, collabDb, notifyNews, retireDocument, type Drizzle } from "../collab/db";
 import { checkpointStory, openStoryDocument } from "../collab/document";
-import { COLLAB_FIELDS, readPath, TEXT_FIELDS } from "../collab/fields";
+import { COLLAB_FIELDS, readPath, storedValue, TEXT_FIELDS } from "../collab/fields";
 import type { CollabRole } from "../collab/protocol";
 import { inTransaction, lockRow } from "../db/locks";
 import { writerIds } from "../newsroom/attention";
@@ -199,7 +199,7 @@ type FieldMerge = { field: string; label: string; text: boolean; state: "same" |
 
 export function mergeFields(base: Record<string, unknown>, current: Record<string, unknown>, proposed: Record<string, unknown>): FieldMerge[] {
   return COLLAB_FIELDS.filter((field) => !OWN.has(field)).map((field) => {
-    const [was, a, b] = [base, current, proposed].map((source) => { const value = readPath(source, field) ?? null; return value === "" ? null : value; });
+    const [was, a, b] = [base, current, proposed].map((source) => { const value = field === "nothingburger" ? storedValue(field, readPath(source, field)) : readPath(source, field) ?? null; return value === "" ? null : value; });
     const [w, x, y] = [stable(was), stable(a), stable(b)];
     const text = (TEXT_FIELDS as readonly string[]).includes(field);
     const entry = { field, label: LABELS[field] ?? field, text, base: was, current: a, proposed: b };

@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Doc } from "yjs";
+import { mergeFields } from "../src/writing/alternatives";
 import { fieldsMap, readFields, seedFields, storedValue, writeField } from "../src/collab/fields";
 
 const field = vi.hoisted(() => ({ value: undefined as unknown, setValue: vi.fn() }));
@@ -68,5 +69,10 @@ describe("in a shared draft", () => {
     expect(readFields(doc)).not.toHaveProperty("nothingburger");
     writeField(doc, "nothingburger", true);
     expect(readFields(doc).nothingburger).toBe(true);
+  });
+
+  it("is no conflict for an alternative started before the switch existed", () => {
+    const merged = mergeFields({ headline: "Same" }, { headline: "Same", nothingburger: true }, { headline: "Same", nothingburger: false });
+    expect(merged.find((entry) => entry.field === "nothingburger")).toMatchObject({ state: "same", result: true });
   });
 });
