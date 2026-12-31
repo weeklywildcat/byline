@@ -311,6 +311,10 @@ export interface Story {
   featureWidth?: ('wide' | 'full') | null;
   splitImageSide?: ('left' | 'right') | null;
   siteNavigation?: ('standard' | 'minimal') | null;
+  /**
+   * A small story: the homepage never leads with it unless an editor pins it there.
+   */
+  nothingburger?: boolean | null;
   reportingNote?: string | null;
   /**
    * Part of the public URL. Changing a published Story, Page or Section path preserves the old address with a redirect.
@@ -2309,6 +2313,7 @@ export interface StoriesSelect<T extends boolean = true> {
   featureWidth?: T;
   splitImageSide?: T;
   siteNavigation?: T;
+  nothingburger?: T;
   reportingNote?: T;
   slug?: T;
   publishedAt?: T;

@@ -84,7 +84,7 @@ Performance is a published Story's audience from Google Analytics ([docs/google-
 
 ## Story details
 
-Story details (overflow menu) is the secondary place for advanced settings: stage and publication state, the editor override, **Appearance** (presentation, headline position) and **Publishing** (schedule, the public URL and its redirects, publication checks). Routine reporting and workflow never move there.
+Story details (overflow menu) is the secondary place for advanced settings: stage and publication state, the editor override, **Appearance** (presentation, headline position) and **Publishing** (schedule, the public URL and its redirects, **[Nothingburger](front-page.md#nothingburgers)**, publication checks). Routine reporting and workflow never move there.
 
 ## Where things moved from {#moved}
 

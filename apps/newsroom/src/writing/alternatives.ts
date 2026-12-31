@@ -191,7 +191,7 @@ export async function discardAlternative(ctx: ScreenContext, storyId: number, id
 
 /* ------------------------------------------------------------------------ merging */
 
-const LABELS: Record<string, string> = { headline: "Headline", deck: "Deck", kicker: "Kicker", featuredCaption: "Lead caption", reportingNote: "Reporting note", section: "Section", topics: "Topics", contributors: "Byline", featuredMedia: "Lead image", format: "Format", "video.url": "Video", presentation: "Opening", immersiveAlignment: "Headline position", featureWidth: "Image width", splitImageSide: "Image side", siteNavigation: "Site navigation" };
+const LABELS: Record<string, string> = { headline: "Headline", deck: "Deck", kicker: "Kicker", featuredCaption: "Lead caption", reportingNote: "Reporting note", section: "Section", topics: "Topics", contributors: "Byline", featuredMedia: "Lead image", format: "Format", "video.url": "Video", presentation: "Opening", immersiveAlignment: "Headline position", featureWidth: "Image width", splitImageSide: "Image side", siteNavigation: "Site navigation", nothingburger: "Nothingburger" };
 /** Facts of the Story rather than of a draft: an alternative never moves its address or its first publication date. */
 const OWN = new Set(["slug", "publishedAt"]);
 

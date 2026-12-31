@@ -105,7 +105,7 @@ export function CompareDialog({ context, from, to, title, onClose }: { context: 
 }
 
 const said = (side: MergeItemView["base"] | null) => (side ?? []).map((entry) => entry.text || entry.label).join("\n\n") || "Nothing here";
-const words = (value: unknown): string => (value === null || value === undefined || value === "" ? "(empty)" : typeof value === "object" ? (Array.isArray(value) ? `${value.length} ${value.length === 1 ? "entry" : "entries"}` : "Set") : String(value));
+const words = (value: unknown): string => (value === null || value === undefined || value === "" ? "(empty)" : typeof value === "boolean" ? (value ? "On" : "Off") : typeof value === "object" ? (Array.isArray(value) ? `${value.length} ${value.length === 1 ? "entry" : "entries"}` : "Set") : String(value));
 
 /** Brings an alternative's changes into the draft. Everything that fits goes in; whatever both changed is asked about. */
 function MergeDialog({ context, alternative, onClose, onMerged }: { context: PaneContext; alternative: AlternativeView; onClose: () => void; onMerged: () => Promise<void> }) {

@@ -41,6 +41,7 @@ import { PhaseBadge } from "./PhaseBadge";
 import { usePublicationActions } from "./PublicationActions";
 import { blockingLines } from "./publication-readiness-model";
 import { StoryMediaReadinessNotice, useStoryMediaReadiness } from "./publication-readiness";
+import { StoryNothingburger } from "./StoryNothingburger";
 import { StoryOpeningSettings } from "./StoryOpening";
 import { PresentationStatus, StoryPreviewButton, useStoryPresentationResolution, useStoryPreview } from "./StoryPreviewControl";
 import type { StoryScreenContext } from "./StoryScreen";
@@ -559,6 +560,7 @@ export function StoryHeader({ context, onOpen, onExitFocus, onFocusMode, tabs }:
               <div className="grid gap-3">
                 {scheduledLabel ? <p className="text-sm"><span className="text-muted-foreground">Scheduled for </span>{scheduledLabel} <span className="text-muted-foreground">({context.timeZone})</span></p> : null}
                 <StoryURL context={context} compact />
+                <StoryNothingburger disabled={context.readOnly || (collab?.readOnly ?? false)} />
                 {canEditPublication ? (
                   <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => { setDetailsOpen(false); setReadinessOpen(true); }}>
                     {publicationProblems ? `${publicationProblems} publication ${publicationProblems === 1 ? "issue" : "issues"}` : "Publication checks"}

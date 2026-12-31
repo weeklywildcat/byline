@@ -946,6 +946,10 @@
                   "minimal"
                 ]
               },
+              "nothingburger": {
+                "type": "boolean",
+                "const": true
+              },
               "video": {
                 "anyOf": [
                   {

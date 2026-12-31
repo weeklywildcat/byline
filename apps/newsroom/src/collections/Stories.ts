@@ -324,6 +324,8 @@ export const Stories: CollectionConfig = {
             { name: "siteNavigation", label: "Site navigation", type: "select", defaultValue: "standard", options: [...STORY_SITE_NAVIGATION_OPTIONS] }
           ]
         },
+        // Editorial priority, not presentation: the homepage's automatic lead skips it (docs/front-page.md#nothingburgers).
+        { name: "nothingburger", label: "Nothingburger", type: "checkbox", defaultValue: false, admin: { description: "A small story: the homepage never leads with it unless an editor pins it there." } },
         { name: "reportingNote", label: "How we reported this", type: "textarea", maxLength: 4000 },
         slugField("headline", "stories"),
         { name: "publishedAt", type: "date", index: true, access: { create: editorsOnlyField, update: editorsOnlyField }, admin: { position: "sidebar", description: "First publication. Part of the article URL." } },

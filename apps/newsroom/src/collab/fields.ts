@@ -13,7 +13,7 @@ import { Doc, Map as YMap, Text as YText } from "yjs";
 /** Words people type together: synced character by character. */
 export const TEXT_FIELDS = ["headline", "deck", "kicker", "featuredCaption", "reportingNote", "slug"] as const;
 /** Choices and references: the last choice wins, per field. */
-export const VALUE_FIELDS = ["section", "topics", "contributors", "featuredMedia", "format", "video.url", "presentation", "immersiveAlignment", "featureWidth", "splitImageSide", "siteNavigation", "publishedAt"] as const;
+export const VALUE_FIELDS = ["section", "topics", "contributors", "featuredMedia", "format", "video.url", "presentation", "immersiveAlignment", "featureWidth", "splitImageSide", "siteNavigation", "nothingburger", "publishedAt"] as const;
 /** Only editors may change these (field access on the collection); the server rejects other writers' updates to them. */
 export const EDITOR_ONLY_FIELDS = ["publishedAt"] as const;
 
@@ -35,6 +35,8 @@ function relationId(value: unknown): unknown {
 
 /** A form or document value in the shape the shared document stores (relations as ids). */
 export function storedValue(field: CollabField, value: unknown): unknown {
+  // A switch: drafts and shared documents from before it existed say nothing, which is off.
+  if (field === "nothingburger") return value === true;
   if (value === undefined) return null;
   if (field === "topics" || field === "contributors") return Array.isArray(value) ? value.map(relationId) : [];
   if (field === "section" || field === "featuredMedia") return relationId(value) ?? null;

@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+import { validatePublicBuildSnapshotV4 } from "@byline/content";
 import { describe, expect, it } from "vitest";
 import { getWeeklyWildcatHomeDesign } from "@/lib/homepage-design";
 import { homepageSlots, validatePlacements } from "@byline/design";
 import { resolveHomepageDocument } from "@/lib/homepage-resolution";
+import { toHomepageStoryInputs } from "@/lib/homepage-story-input";
+import { nativeArchiveViews } from "@/lib/native-archive-views";
 import { WEEKLY_WILDCAT_PUBLICATION } from "@/lib/publication";
 import type { ResolvedHomepagePackage } from "@byline/ui";
 import { post } from "./fixtures/sports-fixture";
@@ -14,14 +18,14 @@ import { post } from "./fixtures/sports-fixture";
  * byte-for-byte what it was.
  */
 const design = getWeeklyWildcatHomeDesign("weekly-wildcat");
-const posts = () => [
+const posts = (nothingburgers: readonly number[] = []) => [
   post(1, "sports", { athlete: true }), post(2, "news", { sticky: true }), post(3, "features", { image: true }), post(4, "news"),
   post(5, "opinion"), post(6, "opinion"), post(7, "opinion"), post(8, "sports"), post(9, "sports"), post(10, "sports"),
   post(11, "news"), post(12, "features"), post(13, "culture"), post(14, "news"), post(15, "features"), post(16, "culture"),
   post(17, "news"), post(18, "opinion"), post(19, "sports"), post(20, "news"), post(21, "culture"), post(22, "features"), post(23, "news")
-];
-const resolve = (placements?: Record<string, number>) => resolveHomepageDocument({
-  document: design, posts: posts(), publication: WEEKLY_WILDCAT_PUBLICATION,
+].map((entry) => (nothingburgers.includes(entry.id) ? { ...entry, byline: { nothingburger: true } } : entry));
+const resolve = (placements?: Record<string, number>, nothingburgers?: readonly number[]) => resolveHomepageDocument({
+  document: design, posts: posts(nothingburgers), publication: WEEKLY_WILDCAT_PUBLICATION,
   sportsSchedule: { recentScores: [], upcomingGames: [], schoolEvents: [] }, ...(placements ? { placements } : {})
 });
 
@@ -89,5 +93,50 @@ describe("placements in the canonical resolver", () => {
     const result = resolve({ "retired.slot": 4 });
     expect(result.placementIssues).toEqual([{ slotId: "retired.slot", storyId: 4, reason: "unknown-slot" }]);
     expect(result.packages).toEqual(resolve().packages);
+  });
+});
+
+describe("nothingburgers", () => {
+  const leadOf = (result: ReturnType<typeof resolve>) => result.slots.find((slot) => slot.id === "lead.lead")!;
+
+  it("never leads automatically, and the next story does", () => {
+    expect(leadOf(resolve())).toMatchObject({ storyId: 2 });
+    // Story 2 is sticky, Story 1 the athlete spotlight: neither stickiness nor being newest makes a nothingburger lead.
+    expect(leadOf(resolve(undefined, [2]))).toMatchObject({ storyId: 3, pinned: false });
+    expect(leadOf(resolve(undefined, [2, 3, 4, 5]))).toMatchObject({ storyId: 6 });
+  });
+
+  it("still appears elsewhere on the page, once", () => {
+    const ids = allIds(resolve(undefined, [2]).packages);
+    expect(ids.filter((id) => id === 2)).toHaveLength(1);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("leads when an editor pins it there", () => {
+    expect(leadOf(resolve({ "lead.lead": 2 }, [2]))).toMatchObject({ storyId: 2, pinned: true });
+  });
+
+  it("leaves the lead as it was when every story is one, rather than empty", () => {
+    const every = posts().map((entry) => entry.id);
+    expect(leadOf(resolve(undefined, every))).toEqual(leadOf(resolve()));
+  });
+
+  it("is skipped by a lead with its own source too", () => {
+    const document = structuredClone(design);
+    const lead = document.packages.find((entry) => entry.type === "lead-package")!;
+    lead.props = { ...(lead.props as object), lead: { source: { type: "section", slug: "opinion" } } };
+    const leading = (nothingburgers: number[]) => leadOf(resolveHomepageDocument({ document, posts: posts(nothingburgers), publication: WEEKLY_WILDCAT_PUBLICATION, sportsSchedule: { recentScores: [], upcomingGames: [], schoolEvents: [] } })).storyId;
+    const first = leading([])!;
+    expect(leading([first])).not.toBe(first);
+    expect(leading([5, 6, 7, 18])).toBe(first);
+  });
+
+  it("travels from the build snapshot to the resolver, and an older snapshot without it still loads", () => {
+    const snapshot = JSON.parse(readFileSync(new URL("./fixtures/analytics/snapshot.json", import.meta.url), "utf8"));
+    expect(toHomepageStoryInputs(nativeArchiveViews(validatePublicBuildSnapshotV4(snapshot)).posts).some((story) => story.nothingburger)).toBe(false);
+    const story = snapshot.datasets.stories[0];
+    story.nothingburger = true;
+    const inputs = toHomepageStoryInputs(nativeArchiveViews(validatePublicBuildSnapshotV4(snapshot)).posts);
+    expect(inputs.filter((input) => input.nothingburger).map((input) => input.id)).toEqual([story.id]);
   });
 });

@@ -40,6 +40,21 @@ No placements is exactly the automatic homepage (tested). The result also
 returns `slots` (which Story each slot shows, and whether it is pinned) and
 `placementIssues`.
 
+## Nothingburgers
+
+A Story's **Nothingburger** switch (Story details → Publishing) marks a small
+story that shouldn't lead the homepage. The automatic Lead skips it and takes
+the next story; it still fills every other slot, and section pages, feeds and
+search are unchanged.
+
+- It is `stories.nothingburger`, an ordinary versioned Story field: anyone who
+  can edit the Story can set it, and it applies when the Story is published.
+- Pinning wins. A nothingburger pinned as Lead leads.
+- If every available story is one, the homepage leads as if none were, rather
+  than with nothing (`leadPool` in `@byline/ui/homepage`).
+- The snapshot carries `nothingburger: true` on the Story only when it is on.
+  Nothing on the public site prints it.
+
 ## Revisions
 
 `front-page-revisions` stores atomic, immutable revisions: one shared

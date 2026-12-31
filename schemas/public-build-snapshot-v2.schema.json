@@ -314,6 +314,7 @@
               "featureWidth": {"type":"string","enum":["wide","full"]},
               "splitImageSide": {"type":"string","enum":["left","right"]},
               "siteNavigation": {"type":"string","enum":["standard","minimal"]},
+              "nothingburger": {"type":"boolean","const":true},
               "video": {
                 "anyOf": [
                   {

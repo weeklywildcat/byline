@@ -17,6 +17,7 @@ export function toHomepageStoryInput(post: ArchivePost): HomepageStoryInput {
   return {
     id: post.id,
     sticky: post.sticky === true,
+    nothingburger: (post.byline ?? post.weeklyWildcat)?.nothingburger === true,
     categorySlugs: getPostCategories(post).map((category) => category.slug),
     categoryIds: post.categories,
     tagIds: post.tags,

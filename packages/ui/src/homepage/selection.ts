@@ -52,6 +52,18 @@ export function takeUnusedStories(
   return selected;
 }
 
+/**
+ * The stories the automatic lead may choose from, in their given order: every
+ * unused story that isn't a nothingburger. When nothing else is left, a
+ * nothingburger leads after all, because an empty lead is worse.
+ */
+export function leadPool(stories: readonly HomepageStoryInput[], usedStoryIds: ReadonlySet<number>) {
+  const unused = stories.filter((story) => !usedStoryIds.has(story.id));
+  const worthy = unused.filter((story) => !story.nothingburger);
+
+  return worthy.length > 0 ? worthy : unused;
+}
+
 function takeDiverseUnusedStories(
   stories: readonly HomepageStoryInput[],
   usedStoryIds: Set<number>,
@@ -113,10 +125,8 @@ export function resolveCompatibilityHomepageSelection(
 
   if (athleteSpotlightStory) usedStoryIds.add(athleteSpotlightStory.id);
 
-  const leadStory = room("lead", 1) === 0 ? null :
-    stories.find((story) => !usedStoryIds.has(story.id) && story.sticky) ??
-    stories.find((story) => !usedStoryIds.has(story.id)) ??
-    null;
+  const leads = room("lead", 1) === 0 ? [] : leadPool(stories, usedStoryIds);
+  const leadStory = leads.find((story) => story.sticky) ?? leads[0] ?? null;
 
   if (leadStory) usedStoryIds.add(leadStory.id);
 

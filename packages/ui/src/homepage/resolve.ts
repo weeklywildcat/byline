@@ -40,6 +40,7 @@ import type {
 } from "../index";
 import { publicationText, type HomepagePublicationInput } from "./publication";
 import {
+  leadPool,
   resolveCompatibilityHomepageSelection,
   storyHasSection,
   type HomepageOccupiedPositions,
@@ -244,7 +245,7 @@ export function resolveLeadPackage(
           context.coverages ?? []
         );
   const leadStory = resolvesStories
-    ? context.pins?.get(-1) ?? manualLead ?? leadCandidates.find((story) => !used.has(story.id)) ?? null
+    ? context.pins?.get(-1) ?? manualLead ?? leadPool(leadCandidates, used)[0] ?? null
     : null;
 
   if (leadStory) used.add(leadStory.id);
