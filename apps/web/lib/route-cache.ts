@@ -3,6 +3,7 @@ import { publicDataProject, publicDataProjectById, publicDataSection } from "./p
 import { nativeArticlePresentation } from "./native-article";
 import { stableDigest } from "@byline/content";
 import { buildArticlePresentation } from "./article-presentation";
+import { getTagArchives } from "./tags";
 import { buildCoveragePresentation } from "./coverage-presentation";
 import { isGeneralEditorialPost, isVisibleContentPost } from "./content";
 import { getPublicationConfig } from "./publication";
@@ -54,7 +55,7 @@ function dataEmbedInputs(story: NonNullable<ReturnType<typeof nativeStory>>) {
   });
 }
 
-export type DynamicRouteKind = "article" | "category" | "author" | "page" | "coverage" | "data";
+export type DynamicRouteKind = "article" | "category" | "tag" | "author" | "page" | "coverage" | "data";
 export function routeCacheDependency(snapshot: WebBuildSnapshot, kind: DynamicRouteKind, id: string | number, publication = getPublicationConfig()) {
   // Revision changes alone must not invalidate every page. All presentation
   // state does: navigation, branding, SEO, feature gates, URLs and locale.
@@ -78,6 +79,10 @@ export function routeCacheDependency(snapshot: WebBuildSnapshot, kind: DynamicRo
     const posts = snapshot.posts.filter((post) => post.categories.includes(Number(id)) && isGeneralEditorialPost(post));
     data = { category, posts };
     dependencies = { category: id, posts: posts.map((post) => post.id) };
+  } else if (kind === "tag") {
+    const archive = getTagArchives(snapshot.posts).find((entry) => String(entry.tag.id) === String(id));
+    data = archive;
+    dependencies = { tag: id, posts: archive?.posts.map((post) => post.id) ?? [] };
   } else if (kind === "author") {
     const contributor = snapshot.contributors.find((entry) => identity(entry) === String(id));
     const posts = snapshot.indexes.postsByContributor.get(String(id))?.filter(isVisibleContentPost) ?? [];

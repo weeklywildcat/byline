@@ -67,6 +67,8 @@ export type ArticleCorrectionView = {
 export type ArticleTopicView = {
   id: string;
   name: string;
+  /** The topic's page, where the site has one. */
+  href?: string;
 };
 
 /** A video story's card treatment: the label and, when known, the running time ("4:13"). */

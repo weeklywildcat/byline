@@ -43,8 +43,8 @@
       "credit": "Canonical Photographer"
     },
     "topics": [
-      { "id": "post_tag-11", "name": "Sport: Basketball" },
-      { "id": "post_tag-12", "name": "Campus" }
+      { "id": "post_tag-11", "name": "Sport: Basketball", "href": "/tag/sport-basketball/" },
+      { "id": "post_tag-12", "name": "Campus", "href": "/tag/campus/" }
     ],
     "corrections": [
       {

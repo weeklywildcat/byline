@@ -1,5 +1,5 @@
 export type RouteKind =
-  | "home" | "article" | "page" | "category" | "author" | "coverage" | "data"
+  | "home" | "article" | "page" | "category" | "tag" | "author" | "coverage" | "data"
   | "redirect" | "sports" | "search" | "feed" | "sitemap" | "robots" | "not-found" | "other";
 
 export type RouteManifestEntry = {

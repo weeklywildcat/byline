@@ -339,7 +339,7 @@ export function ArticleTopics({ presentation }: { presentation: ArticlePresentat
   return (
     <footer className="article-tags" aria-label="Story topics">
       <h2>Topics</h2>
-      <div>{presentation.topics.map((topic) => <span key={topic.id}>{topic.name}</span>)}</div>
+      <div>{presentation.topics.map((topic) => topic.href ? <a key={topic.id} href={topic.href}>{topic.name}</a> : <span key={topic.id}>{topic.name}</span>)}</div>
     </footer>
   );
 }

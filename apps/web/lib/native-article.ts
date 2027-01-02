@@ -6,6 +6,8 @@ import type { ArticleRenderHost } from "@byline/ui/article-body";
 import { decodeHtml } from "./format";
 import { attachLiveSource } from "./live-coverage";
 import { getNativeSnapshot, nativeMedia, nativeStory, nativeStoryIndex } from "./native-snapshot";
+import { getPreparedDatasets } from "./prepared-data";
+import { linkTopics } from "./tags";
 
 function displayTerm(term: PublicTerm): PublicTerm {
   return { ...term, name: decodeHtml(term.name) };
@@ -60,7 +62,7 @@ export const nativeBodyImage: ArticleRenderHost["imageSources"] = (asset, _sizes
 export function nativeArticlePresentation(story: PublicStorySnapshot) {
   const { publication } = getNativeSnapshot()!;
   const { byTerm, byContributor, collections } = nativeStoryIndex()!;
-  const presentation = buildArticlePresentation(storyWithDisplayTerms(story), {
+  const presentation = linkTopics(buildArticlePresentation(storyWithDisplayTerms(story), {
     image: (id, usage) => {
       const image = nativeImage(id, usage);
       return image && usage.role === "lead" ? { ...image, fallbackCaption: story.leadCaption } : image;
@@ -73,7 +75,7 @@ export function nativeArticlePresentation(story: PublicStorySnapshot) {
       id: entry.id, title: entry.title, href: `/coverage/${entry.slug}/`, description: entry.description, format: entry.format,
       complete: entry.status === "past" || entry.status === "archived", stories: entry.stories.map((id) => nativeStory(id)!)
     }))
-  });
+  }), getPreparedDatasets().posts);
   const live = attachLiveSource(presentation.live, story.id, {
     cms: publication.urls.cms,
     locale: publication.locale,
