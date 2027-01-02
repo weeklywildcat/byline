@@ -210,15 +210,34 @@ test.describe("public Astro site", () => {
     await expect(page.locator(".search-result h3")).toContainText("Weekly Wildcat latest fixture story");
     await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("latest fixture");
 
-    await page.getByRole("button", { name: "Stories", exact: true }).click();
-    await expect.poll(() => new URL(page.url()).searchParams.get("type")).toBe("story");
+    const news = page.getByRole("button", { name: /^News/ });
+    await news.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("news");
+    await expect(news).toHaveAttribute("aria-pressed", "true");
     await page.goBack();
-    await expect.poll(() => new URL(page.url()).searchParams.get("type")).toBeNull();
+    await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBeNull();
     await expect(searchInput).toHaveValue("latest fixture");
     await page.goForward();
-    await expect.poll(() => new URL(page.url()).searchParams.get("type")).toBe("story");
+    await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("news");
 
+    await searchInput.press("Escape");
+    await expect(searchInput).toHaveValue("");
     await expectNoBrowserErrors(errors);
+  });
+
+  test("search recovers when nothing is found or the index does not load", async ({ page }) => {
+    await page.goto("/search/?q=zzqx&section=news", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: "Nothing found for “zzqx”." })).toBeVisible();
+    await expect(page.locator(".search-result").first()).toBeVisible();
+    await page.getByRole("button", { name: "Search everything" }).click();
+    await expect.poll(() => new URL(page.url()).search).toBe("?q=zzqx");
+
+    await page.route("**/_byline/search-index.json", (route) => route.abort());
+    await page.goto("/search/?q=latest+fixture", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("alert")).toContainText("Search isn’t loading right now.");
+    await page.unroute("**/_byline/search-index.json");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.locator(".search-result")).toHaveCount(1);
   });
 
   test("sports records are normal static Pages, including with JavaScript disabled", async ({ page, browser }) => {
@@ -248,5 +267,11 @@ test.describe("public Astro site", () => {
 
     expect(response?.status()).toBe(404);
     await expect(page.locator("h1")).toHaveText("Page not found");
+    await expect(page.locator(".not-found .story-teaser")).toHaveCount(3);
+
+    await page.getByRole("searchbox").fill("latest fixture");
+    await page.getByRole("searchbox").press("Enter");
+    await expect(page).toHaveURL(/\/search\/\?q=latest\+fixture$/);
+    await expect(page.locator(".search-result h3")).toContainText("latest fixture story");
   });
 });

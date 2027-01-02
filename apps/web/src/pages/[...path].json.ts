@@ -41,7 +41,7 @@ export async function GET({ params }: { params: { path?: string } }) {
     return new Response("Not Found", { status: 404 });
   }
 
-  const { items } = await getSearchPageProps();
+  const { items, people } = await getSearchPageProps();
 
-  return json(createSearchIndexDocument(items));
+  return json(createSearchIndexDocument(items, people));
 }

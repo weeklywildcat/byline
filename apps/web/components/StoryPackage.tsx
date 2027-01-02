@@ -10,6 +10,8 @@ type StoryPackageProps = {
   showContributors?: boolean;
   /** Load the first photograph right away: for a package that opens its page. */
   priority?: boolean;
+  /** Off where the stories are a suggestion under something else. */
+  leads?: boolean;
 };
 
 const LEAD_SIZES = "(min-width: 1180px) 680px, (min-width: 901px) 60vw, 100vw";
@@ -26,9 +28,9 @@ export function wideCardCount(cards: number): number {
 }
 
 /** A list of stories: the newest beside its photograph, then full rows of cards. */
-export function StoryPackage({ posts, showCategory = true, showContributors = true, priority = false }: StoryPackageProps) {
+export function StoryPackage({ posts, showCategory = true, showContributors = true, priority = false, leads = true }: StoryPackageProps) {
   // Two stories share a row; a lead would leave the second one alone beneath it.
-  const lead = posts.length === 2 ? null : posts[0] ?? null;
+  const lead = !leads || posts.length === 2 ? null : posts[0] ?? null;
   const cards = lead ? posts.slice(1) : posts;
   const wide = wideCardCount(cards.length);
 

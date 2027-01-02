@@ -2109,6 +2109,11 @@ html[data-byline-theme="weekly-wildcat"] .story-package .article-byline {
   .story-rows .story-teaser {
     grid-column: span 3;
   }
+
+  /* Three on their own keep one row; two and one would leave a hole. */
+  .story-rows:has(> :nth-child(3):last-child) > .story-teaser {
+    grid-column: span 2;
+  }
 }
 
 /* Phones: the lead keeps its photo, the rest become a list of small photos. */
@@ -2424,8 +2429,7 @@ html[data-byline-theme="weekly-wildcat"] .story-package .article-byline {
 }
 
 .story-excerpt,
-.article-excerpt,
-.search-result p {
+.article-excerpt {
   color: var(--muted);
   font-family: var(--font-serif);
   font-size: 1rem;
@@ -3775,332 +3779,419 @@ html[data-byline-theme="weekly-wildcat"] .byline-article-view .article-newslette
   font-weight: 700;
 }
 
+/* Search: the box is the page's headline; results are stories with their photographs. */
 .search-page-shell {
   margin: 0 auto;
-  max-width: 820px;
-  padding: 40px 20px 88px;
+  max-width: var(--max-width);
+  min-height: 60vh;
+  padding: 36px 20px 88px;
 }
 
-.search-page {
-  display: grid;
-  gap: 18px;
-}
-
-.search-page-header h1 {
-  color: var(--ink);
-  font-family: var(--font-body);
-  font-size: clamp(2rem, 5vw, 3rem);
-  font-weight: 800;
-  line-height: 1.02;
-  margin: 0;
+.search-visually-hidden {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
 }
 
 .search-control {
   align-items: center;
-  background: #ffffff;
-  border: 1px solid var(--rule-strong);
-  border-radius: 4px;
-  display: grid;
-  gap: 12px;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  padding: 6px 8px 6px 16px;
+  border-bottom: 3px solid var(--ink);
+  display: flex;
+  gap: 16px;
 }
 
-.search-control svg {
-  color: var(--muted);
+.search-control:focus-within {
+  border-color: var(--accent);
 }
 
 .search-control input {
   appearance: none;
   background: transparent;
   border: 0;
+  border-radius: 0;
   color: var(--ink);
-  font-family: var(--font-body);
-  font-size: 1.1rem;
+  flex: 1;
+  font-family: var(--font-headline, var(--font-display));
+  font-size: clamp(2rem, 6vw, 4rem);
   font-weight: 600;
-  min-height: 46px;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
   min-width: 0;
+  /* The rule under the box is the focus indicator, and it changes colour. */
   outline: 0;
+  padding: 10px 0 14px;
 }
 
 .search-control input::placeholder {
-  color: var(--soft-muted);
-  font-weight: 500;
+  color: #8a8a8a;
+  opacity: 1;
 }
 
 .search-control input::-webkit-search-cancel-button {
   display: none;
 }
 
-.search-control:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+.search-control svg {
+  color: var(--ink);
+  flex: none;
 }
 
 .search-control button {
-  appearance: none;
-  background: transparent;
-  border: 1px solid var(--rule);
-  border-radius: 3px;
-  color: var(--muted);
-  cursor: pointer;
-  font-family: var(--font-ui);
-  font-size: 0.7rem;
-  font-weight: 700;
-  min-height: 32px;
-  padding: 0 12px;
-}
-
-.search-control button:hover {
-  border-color: var(--ink);
-  color: var(--ink);
-}
-
-.search-control button:focus-visible,
-.search-kind-filter button:focus-visible,
-.search-reset:focus-visible,
-.search-facet-filter select:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.search-filters {
-  align-items: end;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 20px;
-}
-
-.search-kind-filter {
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  display: inline-flex;
-  margin: 0;
-  overflow: hidden;
-  padding: 0;
-}
-
-.search-kind-filter button {
-  appearance: none;
-  background: transparent;
-  border: 0;
-  border-left: 1px solid var(--rule);
-  color: var(--muted);
-  cursor: pointer;
-  font-family: var(--font-ui);
-  font-size: 0.78rem;
-  font-weight: 700;
-  min-height: 38px;
-  padding: 0 16px;
-}
-
-.search-kind-filter button:first-of-type {
-  border-left: 0;
-}
-
-.search-kind-filter button:hover {
-  color: var(--ink);
-}
-
-.search-kind-filter button[aria-pressed="true"] {
-  background: var(--ink);
-  color: #ffffff;
-}
-
-.search-kind-filter button:focus-visible {
-  outline-offset: -3px;
-}
-
-.search-facet-filters {
-  display: flex;
-  flex: 1 1 360px;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.search-facet-filter {
-  flex: 1 1 140px;
-  min-width: 0;
-}
-
-.search-facet-filter label {
-  border: 0;
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  padding: 0;
-  position: absolute;
-  white-space: nowrap;
-  width: 1px;
-}
-
-.search-facet-filter select {
-  background: #ffffff;
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: 0.82rem;
-  min-height: 38px;
-  padding: 0 10px;
-  width: 100%;
-}
-
-.search-facet-filter select:hover:not(:disabled) {
-  border-color: var(--ink);
-}
-
-.search-facet-filter select:disabled {
-  color: var(--soft-muted);
-  cursor: not-allowed;
-}
-
-.search-reset {
-  appearance: none;
-  background: transparent;
+  align-items: center;
+  background: none;
   border: 0;
   color: var(--accent);
   cursor: pointer;
-  font-family: var(--font-ui);
-  font-size: 0.78rem;
-  font-weight: 700;
-  min-height: 24px;
-  padding: 0;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.search-visually-hidden {
-  border: 0;
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  padding: 0;
-  position: absolute;
-  white-space: nowrap;
-  width: 1px;
-}
-
-.search-results-header {
-  align-items: baseline;
-  border-bottom: 2px solid var(--ink);
   display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  margin-top: 10px;
-  padding-bottom: 8px;
-}
-
-.search-results-header h2 {
-  color: var(--ink);
+  flex: none;
   font-family: var(--font-ui);
-  font-size: 0.8rem;
-  font-weight: 800;
-  line-height: 1;
-  margin: 0;
-  text-transform: uppercase;
+  font-size: 0.95rem;
+  font-weight: 700;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
 }
 
-.search-results-header span {
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-
-.search-result-list {
-  display: grid;
-  gap: 0;
-}
-
-.search-result {
-  border-bottom: 1px solid var(--rule);
-  display: grid;
-  gap: 6px;
-  padding: 22px 0;
-}
-
-.search-result-meta {
+.search-filters {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  font-family: var(--font-ui);
-  font-size: 0.7rem;
-  font-weight: 800;
-  gap: 8px;
-  line-height: 1.2;
-  text-transform: uppercase;
+  gap: 14px 24px;
+  justify-content: space-between;
+  margin-top: 20px;
 }
 
-.search-result-meta:empty {
-  display: none;
+.search-sections,
+.search-selects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.search-sections button,
+.search-select select,
+.search-action {
+  background: #ffffff;
+  border: 1px solid var(--rule-strong);
+  border-radius: 0;
+  color: var(--ink);
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+  min-height: 40px;
+  padding: 8px 14px;
+}
+
+.search-sections button span {
+  color: var(--soft-muted);
+  font-weight: 400;
+  margin-left: 3px;
+}
+
+.search-sections button:hover,
+.search-select select:hover,
+.search-action:hover {
+  border-color: var(--ink);
+}
+
+.search-sections button[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
+}
+
+.search-sections button[aria-pressed="true"] span {
+  color: #d0d0d0;
+}
+
+.search-page-shell :is(button, select, a):focus-visible,
+.not-found :is(button, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.search-results-heading {
+  font-family: var(--font-headline, var(--font-display));
+  font-size: clamp(1.6rem, 2.6vw, 1.9rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  margin: 44px 0 20px;
+}
+
+/* Someone the search names, above the stories that mention them. */
+.search-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 48px;
+  margin-top: 36px;
+}
+
+.search-people a {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+}
+
+.search-people :is(img, .search-person-initial) {
+  border-radius: 50%;
+  flex: none;
+  height: 64px;
+  object-fit: cover;
+  outline: 1px solid var(--rule);
+  outline-offset: -1px;
+  width: 64px;
+}
+
+.search-person-initial {
+  align-items: center;
+  background: #ece5dd;
+  color: var(--accent-dark);
+  display: flex;
+  font-family: var(--font-ui);
+  font-size: 1.4rem;
+  font-weight: 700;
+  justify-content: center;
+}
+
+.search-people strong {
+  display: block;
+  font-family: var(--font-headline, var(--font-display));
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.search-people strong + span {
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+}
+
+.search-people a:hover strong,
+.search-result:hover h3 a {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.search-result {
+  align-items: start;
+  border-top: 1px solid var(--rule);
+  display: grid;
+  gap: 48px;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  padding: 24px 0;
+  position: relative;
+}
+
+.search-result:not(:has(> .search-result-image)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.search-result:first-child {
+  border-top-color: var(--rule-strong);
+}
+
+.search-result-body {
+  max-width: 760px;
+}
+
+.search-result-body p {
+  margin: 0;
+}
+
+.search-result-meta {
+  color: var(--soft-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  font-weight: 700;
+  gap: 4px 12px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
 }
 
 .search-result-section {
   color: var(--accent);
 }
 
-.search-result-kind {
+/* A joke is never listed as reporting. */
+.search-result-satire {
   background: var(--ink);
-  border-radius: 2px;
   color: #ffffff;
-  padding: 3px 6px;
+  padding: 0 5px;
 }
 
 .search-result h3 {
-  color: var(--ink);
-  font-family: var(--font-body);
-  font-size: clamp(1.25rem, 2.6vw, 1.6rem);
-  font-weight: 800;
-  line-height: 1.14;
-  margin: 0;
+  font-family: var(--font-headline, var(--font-display));
+  font-size: clamp(1.3rem, 2.4vw, 1.8rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+  margin: 8px 0 0;
   text-wrap: balance;
 }
 
-.search-result h3 a:hover {
-  color: var(--accent);
+/* The whole row opens the story. */
+.search-result h3 a::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+.search-result .search-result-excerpt {
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  line-height: 1.45;
+  margin-top: 8px;
+  text-wrap: pretty;
+}
+
+.search-result :is(.search-result-byline, .search-result-mention) {
+  color: var(--soft-muted);
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  margin-top: 10px;
+}
+
+.search-result .search-result-mention {
+  margin-top: 4px;
 }
 
 .search-result mark {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  border-radius: 2px;
+  background: #f3e3e6;
+  box-shadow: 0 0 0 2px #f3e3e6;
   color: inherit;
-  padding: 0 0.08em;
 }
 
-.search-result p {
+.search-result-image {
+  aspect-ratio: 3 / 2;
+  display: block;
+  height: auto;
+  object-fit: cover;
+  width: 100%;
+}
+
+.search-action {
+  align-items: center;
+  border-color: var(--ink);
+  display: inline-flex;
+  margin-top: 24px;
+  min-height: 44px;
+  padding: 10px 20px;
+}
+
+.search-action:hover {
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.search-nothing {
+  margin-top: 44px;
+}
+
+.search-nothing h2 {
+  font-family: var(--font-headline, var(--font-display));
+  font-size: clamp(1.7rem, 3.4vw, 2.5rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.search-nothing p,
+.search-note {
   color: var(--muted);
   font-family: var(--font-serif);
-  font-size: 1rem;
+  font-size: 1.15rem;
   line-height: 1.5;
-  margin: 0;
-  max-width: 68ch;
+  margin: 10px 0 0;
 }
 
-.search-result p.search-result-byline {
-  align-items: center;
-  color: var(--soft-muted);
-  display: flex;
-  flex-wrap: wrap;
-  font-family: var(--font-ui);
-  font-size: 0.74rem;
-  font-weight: 600;
-  gap: 4px 0;
-  margin-top: 2px;
+.search-note {
+  margin-top: 36px;
 }
 
-.search-result-byline > * + *::before {
-  color: var(--rule);
-  content: "|";
-  margin: 0 8px;
+:is(.search-nothing, .search-note, .not-found) p a,
+.search-note a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
-.search-empty {
-  margin: 0;
+@media (max-width: 640px) {
+  .search-page-shell {
+    padding-top: 20px;
+  }
+
+  /* One row that slides under the thumb, out to the edges of the screen. */
+  .search-filters {
+    flex-wrap: nowrap;
+    gap: 8px;
+    justify-content: flex-start;
+    margin: 12px -16px 0;
+    overflow-x: auto;
+    /* Room for a focus ring, which scrolling would otherwise cut off. */
+    padding: 6px 16px;
+    /* Holds the menus' hidden labels, which would otherwise widen the page. */
+    position: relative;
+    scrollbar-width: none;
+  }
+
+  .search-sections,
+  .search-selects {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+
+  .search-result {
+    gap: 16px;
+    padding: 18px 0;
+  }
+
+  .search-result:has(> .search-result-image) {
+    grid-template-columns: minmax(0, 1fr) 104px;
+  }
+
+  .search-result .search-result-excerpt {
+    display: -webkit-box;
+    font-size: 1rem;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .search-results-heading {
+    margin: 32px 0 14px;
+  }
+
+  .search-action {
+    justify-content: center;
+    width: 100%;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .search-sections button,
+  .search-select select {
+    min-height: 44px;
+  }
+
+  /* iOS zooms the page when a smaller select takes focus. */
+  .search-select select {
+    font-size: 1rem;
+  }
 }
 
 .static-page-shell {
@@ -4172,20 +4263,39 @@ html[data-byline-theme="weekly-wildcat"] .byline-article-view .article-newslette
 
 .not-found {
   margin: 0 auto;
-  max-width: 720px;
-  padding: 72px 20px;
+  max-width: var(--max-width);
+  padding: 48px 20px 80px;
 }
 
 .not-found h1 {
-  font-size: 4rem;
-  line-height: 1;
-  margin: 0 0 12px;
+  font-size: clamp(2.75rem, 7.4vw, 5.25rem);
+  line-height: 0.98;
+  margin: 0;
 }
 
-.not-found p {
-  color: var(--muted);
-  font-family: var(--font-body);
-  line-height: 1.55;
+.not-found > p {
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  line-height: 1.5;
+  margin: 18px 0 0;
+  max-width: 720px;
+  text-wrap: pretty;
+}
+
+.not-found .search-control {
+  margin: 28px 0 64px;
+}
+
+.not-found .search-control input {
+  font-size: clamp(1.6rem, 4vw, 2.5rem);
+}
+
+.not-found > .not-found-report {
+  border-top: 1px solid var(--rule);
+  font-size: 1.08rem;
+  margin-top: 56px;
+  max-width: none;
+  padding-top: 20px;
 }
 
 /* The homepage shell's own box, section rhythm and package headings moved to
@@ -5591,15 +5701,6 @@ body:has(.live-home-shell > .home-newsletter-section:last-child) .site-footer::b
 }
 
 @media (max-width: 640px) {
-  .search-kind-filter {
-    display: flex;
-    width: 100%;
-  }
-
-  .search-kind-filter button {
-    flex: 1;
-  }
-
   .featured-image-caption-row {
     display: grid;
     gap: 5px;
@@ -5660,6 +5761,7 @@ body:has(.live-home-shell > .home-newsletter-section:last-child) .site-footer::b
 	  .section-page-shell,
 	  .article-shell,
 	  .search-page-shell,
+	  .not-found,
 	  .sports-archive-shell,
 	  .live-home-shell {
 	    padding-left: 16px;
@@ -5967,9 +6069,6 @@ body:has(.live-home-shell > .home-newsletter-section:last-child) .site-footer::b
     width: 100%;
   }
 
-  .not-found h1 {
-    font-size: 2.7rem;
-  }
 }
 
 /* Final cascade for team hubs; legacy sports rules above remain for landing/archive pages. */
@@ -6157,7 +6256,7 @@ html[data-byline-theme="weekly-wildcat"] .story-teaser-lead h2 {
   line-height: 1.04;
 }
 
-html[data-byline-theme="weekly-wildcat"] :is(.section-page-shell h1, .author-profile h1, .author-about h2, .author-card h2, .search-page-header h1, .search-result h3, .static-page-header h1, .not-found h1) {
+html[data-byline-theme="weekly-wildcat"] :is(.section-page-shell h1, .author-profile h1, .author-about h2, .author-card h2, .search-result h3, .static-page-header h1, .not-found h1) {
   font-family: var(--font-headline);
   font-weight: 600;
   letter-spacing: -0.022em;

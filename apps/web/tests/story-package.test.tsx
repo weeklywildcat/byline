@@ -26,6 +26,10 @@ describe("story package", () => {
     expect(render(7)).toContain("story-rows-wide-0");
   });
 
+  it("shows suggestions as equals", () => {
+    expect(renderToStaticMarkup(<StoryPackage posts={[{ id: 1 }, { id: 2 }, { id: 3 }] as never} leads={false} />)).not.toContain('data-story="lead"');
+  });
+
   it("loads only the opening photograph early", () => {
     for (const count of [1, 2, 7]) expect(render(count).match(/data-first/g)).toHaveLength(1);
   });

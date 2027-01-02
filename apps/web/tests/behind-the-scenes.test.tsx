@@ -40,7 +40,7 @@ beforeEach(() => {
   vi.mocked(getPostsByCategory).mockResolvedValue(posts);
   vi.mocked(getContributorBySlug).mockResolvedValue(writer);
   vi.mocked(getPostsByContributor).mockResolvedValue(posts);
-  vi.mocked(getBuildSnapshot).mockResolvedValue({ posts, pages: [] } as unknown as Awaited<ReturnType<typeof getBuildSnapshot>>);
+  vi.mocked(getBuildSnapshot).mockResolvedValue({ posts, pages: [], contributors: [writer] } as unknown as Awaited<ReturnType<typeof getBuildSnapshot>>);
 });
 
 describe("Behind the Scenes placement", () => {
