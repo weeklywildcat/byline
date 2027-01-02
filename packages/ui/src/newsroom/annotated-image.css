@@ -42,7 +42,6 @@
 
   & .byline-annotations { counter-reset: annotation; display: grid; list-style: none; margin: 0; max-width: 40rem; min-width: 0; padding: 0; }
   & .byline-annotations > li {
-    border-block-start: var(--story-rule);
     column-gap: .9rem;
     counter-increment: annotation;
     display: grid;
@@ -50,7 +49,7 @@
     grid-template-columns: 1.75rem minmax(0, 1fr);
     line-height: 1.5;
     margin: 0;
-    padding: 1rem 0 1.15rem;
+    padding: 0 0 1.5rem;
     scroll-margin-block: 5rem;
   }
   /* The number repeats the marker so a note is found by the same sign. */
@@ -74,13 +73,13 @@
   & .byline-annotation-layout .byline-annotations h3 {
     color: var(--ink, #121212);
     font: 700 1rem/1.3 var(--story-sans);
+    letter-spacing: 0;
     margin: .25rem 0 0;
     overflow-wrap: anywhere;
     text-wrap: balance;
   }
   & .byline-annotation-layout .byline-annotations p { color: var(--ink, #121212); margin: .3rem 0 0; overflow-wrap: anywhere; text-wrap: pretty; }
   & .byline-annotation-layout .byline-annotations > li > p:first-child { margin-top: .2rem; }
-  & .byline-annotations > li:is(.is-active, :target) { border-block-start-color: var(--ink, #121212); }
   & .byline-annotations > li:is(.is-active, :target)::before { background: var(--story-accent); }
   & .byline-annotations > li:focus-visible { outline: 2px solid var(--story-accent); outline-offset: 3px; }
 }

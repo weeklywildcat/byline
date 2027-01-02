@@ -233,8 +233,7 @@
 .byline-article-canvas .byline-media-empty:has([data-slot="input-group"]) { aspect-ratio: auto; min-height: 200px; }
 
 /* Final Score: scores typed exactly where the public scores print. */
-.byline-article-canvas input.byline-final-score-input { font-variant-numeric: lining-nums tabular-nums; text-align: right; width: 3ch; }
-.byline-article-canvas .byline-final-score-row[data-winner] .byline-field { font-weight: 700; }
+.byline-article-canvas input.byline-final-score-input { font-variant-numeric: lining-nums; width: 3ch; }
 
 /* Repository Tracker: a faithful stand-in; the tracker itself renders in Preview. */
 .byline-article-canvas .byline-tracker-standin { align-items: center; border-block: 1px dashed var(--rule-strong, #aab2bb); color: var(--muted-foreground, #71717a); display: flex; font-family: var(--byline-chrome-font); font-size: 13px; gap: 8px; min-height: 120px; padding: 16px 0; }
