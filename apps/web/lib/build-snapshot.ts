@@ -14,6 +14,7 @@ import {
 } from "@byline/content";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { getTagArchives, getTagHref } from "@/lib/tags";
 import { optionalBuildData, requireBuildData } from "@/lib/build-data";
 import { isHiddenCategory, isVisibleContentPost } from "@/lib/content";
 import { BEHIND_THE_SCENES } from "@/lib/behind-the-scenes";
@@ -105,6 +106,7 @@ function routeEntries(input: {
         : { kind: "category" as const }),
     digest: archiveRouteDigest([category, input.posts.filter((post) => post.categories.includes(category.id)).map((post) => post.id)])
   }));
+  const tags = getTagArchives(input.posts).map((archive) => ({ path: getTagHref(archive.tag), kind: "tag" as const, digest: archiveRouteDigest([archive.tag, archive.posts.map((post) => post.id)]) }));
   const authors = input.contributors.map((contributor) => ({
     path: getContributorHref(contributor),
     kind: "author" as const,
@@ -116,7 +118,7 @@ function routeEntries(input: {
     .map(({ path, target }) => ({ path, kind: "redirect" as const, redirectTo: target, delivery: "edge" as const }));
   const redirects = getNativeSnapshot()?.datasets.redirects.map(({ from, to }): RouteManifestEntry => ({ path: from, redirectTo: to, kind: "redirect", delivery: "edge" })) ?? [];
   const data = publicDataProjects().map((project): RouteManifestEntry => ({ path: project.href, kind: "data", digest: archiveRouteDigest([project, project.bindings.map((binding) => binding.release)]) }));
-  return [...fixed, ...articles, ...pages, ...categories, ...authors, ...coverages, ...sports, ...redirects, ...data];
+  return [...fixed, ...articles, ...pages, ...categories, ...tags, ...authors, ...coverages, ...sports, ...redirects, ...data];
 }
 
 async function loadSnapshot(): Promise<WebBuildSnapshot> {
@@ -181,6 +183,7 @@ export const getBuildSnapshot = memoizeBuildSnapshot(async () => {
   const cacheKeys = [
     ...snapshot.posts.filter(isVisibleContentPost).map((post) => ({ path: getPostHref(post), ...routeCacheDependency(snapshot, "article", post.id) })),
     ...snapshot.categories.filter((category) => !isHiddenCategory(category)).map((category) => ({ path: `/category/${category.slug}/`, ...routeCacheDependency(snapshot, "category", category.id) })),
+    ...getTagArchives(snapshot.posts).map(({ tag }) => ({ path: getTagHref(tag), ...routeCacheDependency(snapshot, "tag", tag.id) })),
     ...snapshot.contributors.map((person) => ({ path: getContributorHref(person), ...routeCacheDependency(snapshot, "author", contributorIdentity(person)) })),
     ...snapshot.pages.filter((page) => !CODE_ROUTED_PAGE_SLUGS.includes(page.slug)).map((page) => ({ path: publicPageHref(page), ...routeCacheDependency(snapshot, "page", page.slug) })),
     ...snapshot.sports.coverages.map((coverage) => ({ path: `/coverage/${coverage.slug}/`, ...routeCacheDependency(snapshot, "coverage", coverage.slug) })),

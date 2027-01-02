@@ -3000,7 +3000,7 @@ html[data-byline-theme="weekly-wildcat"] .story-package .article-byline {
   text-transform: uppercase;
 }
 
-.article-tags span {
+.article-tags :is(a, span) {
   border: 1px solid var(--rule);
   color: var(--muted);
   font-family: var(--font-ui);
@@ -3008,6 +3008,10 @@ html[data-byline-theme="weekly-wildcat"] .story-package .article-byline {
   font-weight: 800;
   padding: 7px 9px;
   text-transform: uppercase;
+}
+
+.article-tags a:is(:hover, :focus-visible) {
+  color: var(--accent);
 }
 
 .article-update-notice {

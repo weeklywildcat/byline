@@ -14,6 +14,7 @@ import {
 } from "@byline/content/story";
 import { isGeneralEditorialPost, isVisibleContentPost } from "@/lib/content";
 import { formatDisplayDate } from "@/lib/format";
+import { linkTopics } from "@/lib/tags";
 import {
   isCoverageComplete,
   archiveImage,
@@ -116,10 +117,10 @@ export function buildArticlePresentation({ post, allPosts, contributors, author,
   const authorPosts = indexedAuthorPosts ?? (displayContributors.length > 0
     ? visiblePosts.filter((candidate) => displayContributors.some((contributor) => postHasContributor(candidate, contributor)))
     : []);
-  return buildCanonicalArticlePresentation(archivePublicStory(post, displayContributors), {
+  return linkTopics(buildCanonicalArticlePresentation(archivePublicStory(post, displayContributors), {
     ...archivePresentationContext(),
     relatedCandidates: (relatedCandidates ?? visiblePosts).map(archiveStorySummary),
     contributorStories: authorPosts.map(archiveStorySummary),
     series: seriesInputs(post, coverages, allPosts)
-  });
+  }), allPosts);
 }

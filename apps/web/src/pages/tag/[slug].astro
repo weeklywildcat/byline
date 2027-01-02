@@ -1,0 +1,14 @@
+---
+import { routeCacheKey } from "@/lib/route-cache";
+import BaseLayout from "@/src/layouts/BaseLayout.astro";
+import Page, { getMetadata } from "@/views/tag/[slug]/page";
+import { getBuildSnapshot } from "@/lib/build-snapshot";
+import { getTagArchives } from "@/lib/tags";
+export async function getStaticPaths() {
+  const snapshot = await getBuildSnapshot();
+  return getTagArchives(snapshot.posts).map(({ tag }) => ({ params: { slug: tag.slug }, cacheKey: routeCacheKey(snapshot, "tag", tag.id) }));
+}
+const params = { slug: Astro.params.slug! };
+const metadata = await getMetadata({ params: Promise.resolve(params) });
+---
+<BaseLayout metadata={metadata}><Page params={Promise.resolve(params)} /></BaseLayout>

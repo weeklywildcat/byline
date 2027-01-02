@@ -8,6 +8,7 @@ import { filterGeneralEditorialPosts, getBehindTheScenesPosts, getProwlerPosts }
 import { getWordPressInstant } from "@/lib/dates";
 import { getPostSitemapImages } from "@/lib/sitemap-images";
 import { getVideoStories } from "@/lib/story-video";
+import { getTagArchives, getTagHref } from "@/lib/tags";
 import type { SitemapEntry } from "@/lib/metadata";
 import {
   contributorHasProfilePage,
@@ -116,6 +117,10 @@ export function buildSitemapEntries(input: SitemapInput): SitemapEntry[] {
       changeFrequency: "daily",
       priority: 0.7
     });
+  }
+
+  for (const { tag, posts: tagPosts } of getTagArchives(posts)) {
+    add({ url: url(getTagHref(tag)), lastModified: latest(tagPosts.map((post) => postDates.get(post.id))), changeFrequency: "weekly", priority: 0.5 });
   }
 
   const behindTheScenesPosts = getBehindTheScenesPosts(posts);
