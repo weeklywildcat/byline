@@ -14,7 +14,11 @@ export const STATIC_HEADER_RULES: HeaderRule[] = [
   // Prepared publication media: every path carries its content hash and is
   // never overwritten with other bytes (docs/publication-media.md), so it may
   // be cached for a year and never revalidated.
-  { path: "/_byline/media/*", headers: { "Cache-Control": "public, max-age=31556952, immutable" } }
+  { path: "/_byline/media/*", headers: { "Cache-Control": "public, max-age=31556952, immutable" } },
+  // Copies of other stories' photos for article cards (lib/card-thumbnails.ts):
+  // kept out of image search so a photo is found under its own story only.
+  // robots.txt must keep allowing this path, or the header is never seen.
+  { path: "/_byline/thumbnails/*", headers: { "Cache-Control": "public, max-age=31556952, immutable", "X-Robots-Tag": "noindex" } }
 ];
 
 export function buildHeadersFile(rules: HeaderRule[] = STATIC_HEADER_RULES) {

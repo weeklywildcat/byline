@@ -76,12 +76,13 @@ async function* walk(dir) {
 
 /**
  * Prepared publication media (docs/publication-media.md): every file under
- * `_byline/media/` must be named by its own bytes (directory and fingerprint
+ * `_byline/media/`, and every card copy under `_byline/thumbnails/` (images
+ * only), must be named by its own bytes (directory and fingerprint
  * from its SHA-256), fit Cloudflare's static file limit, and, for images,
  * carry no EXIF/XMP metadata: prepared outputs are re-encoded, so a camera
  * original copied there would fail. Acquisition staging must be gone.
  */
-const MEDIA_FILE = /^_byline\/media\/(images|documents|audio)\/([0-9a-f]{2})\/[a-z0-9]+(?:-[a-z0-9]+)*--[a-z0-9]+(?:-[a-z0-9]+)*--([0-9a-f]{16})\.(webp|jpg|pdf|mp3|m4a|wav)$/;
+const MEDIA_FILE = /^_byline\/(media|thumbnails)\/(images|documents|audio)\/([0-9a-f]{2})\/[a-z0-9]+(?:-[a-z0-9]+)*--[a-z0-9]+(?:-[a-z0-9]+)*--([0-9a-f]{16})\.(webp|jpg|pdf|mp3|m4a|wav)$/;
 const STATIC_ASSET_MAX_BYTES = 25 * 1024 * 1024;
 
 /** True when a JPEG has an EXIF/XMP APP1 segment or a WebP has an EXIF/XMP chunk. */
@@ -113,22 +114,24 @@ export async function verifyPublicationMedia(root, files = null) {
   for (const entry of await readdir(path.join(root, "_byline")).catch(() => [])) {
     if (entry.startsWith(".media-staging")) throw new Error(`Static export contains publication media staging (${entry}).`);
   }
-  const mediaRoot = path.join(root, "_byline", "media");
-  if (!(await exists(mediaRoot))) return 0;
   let count = 0;
-  const mediaFiles = files ? files.filter((file) => file.startsWith(`${mediaRoot}${path.sep}`)) : await Array.fromAsync(walk(mediaRoot));
-  for (const file of mediaFiles) {
-    const relative = path.relative(root, file).split(path.sep).join("/");
-    const match = MEDIA_FILE.exec(relative);
-    if (!match) throw new Error(`Unexpected file in publication media: ${relative}`);
-    const data = await readFile(file);
-    if (data.length > STATIC_ASSET_MAX_BYTES) throw new Error(`${relative} is larger than the static asset limit.`);
-    const sha = createHash("sha256").update(data).digest("hex");
-    if (sha.slice(0, 2) !== match[2] || !sha.startsWith(match[3])) throw new Error(`${relative} does not match its content fingerprint.`);
-    if ((match[4] === "jpg" || match[4] === "webp") && carriesImageMetadata(data, match[4])) {
-      throw new Error(`${relative} carries camera metadata: only prepared publication files may be published.`);
+  for (const kind of ["media", "thumbnails"]) {
+    const mediaRoot = path.join(root, "_byline", kind);
+    if (!(await exists(mediaRoot))) continue;
+    const mediaFiles = files ? files.filter((file) => file.startsWith(`${mediaRoot}${path.sep}`)) : await Array.fromAsync(walk(mediaRoot));
+    for (const file of mediaFiles) {
+      const relative = path.relative(root, file).split(path.sep).join("/");
+      const match = MEDIA_FILE.exec(relative);
+      if (!match || (kind === "thumbnails" && match[2] !== "images")) throw new Error(`Unexpected file in publication media: ${relative}`);
+      const data = await readFile(file);
+      if (data.length > STATIC_ASSET_MAX_BYTES) throw new Error(`${relative} is larger than the static asset limit.`);
+      const sha = createHash("sha256").update(data).digest("hex");
+      if (sha.slice(0, 2) !== match[3] || !sha.startsWith(match[4])) throw new Error(`${relative} does not match its content fingerprint.`);
+      if ((match[5] === "jpg" || match[5] === "webp") && carriesImageMetadata(data, match[5])) {
+        throw new Error(`${relative} carries camera metadata: only prepared publication files may be published.`);
+      }
+      if (kind === "media") count++;
     }
-    count++;
   }
   return count;
 }
