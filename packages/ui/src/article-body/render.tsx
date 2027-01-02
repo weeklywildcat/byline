@@ -234,6 +234,9 @@ export function BodyParagraphs({ body }: { body: readonly ParagraphNode[] }): Re
 }
 
 
+/** One of two pictures side by side in a wide block. */
+const HALF_WIDE_SIZES = "(min-width: 1180px) 561px, (min-width: 1080px) 48vw, 100vw";
+
 type BlockRenderer<T extends ArticleBlockType> = (props: { block: ArticleBlockOf<T>; media: MediaTable; context: BlockContext }) => ReactNode;
 
 /**
@@ -247,7 +250,7 @@ export const ARTICLE_BLOCK_RENDERERS: { [K in ArticleBlockType]: BlockRenderer<K
     if (!asset) return null;
     return (
       <ArticleBlockFrame type="photo" placement={articleBlockPlacement(block)} phoneBleed={articleBlockPhoneBleed(block)}>
-        <StoryFigure className="byline-photo" media={<BodyImage host={context.host} asset={asset} alt={altFor(asset, block.altOverride)} sizes={block.placement === "column" ? "(min-width: 800px) 760px, 100vw" : block.placement === "wide" ? "(min-width: 1080px) 1040px, 100vw" : "100vw"} />} caption={<CaptionText text={block.caption} />} credit={asset.credit} />
+        <StoryFigure className="byline-photo" media={<BodyImage host={context.host} asset={asset} alt={altFor(asset, block.altOverride)} sizes={block.placement === "column" ? "(min-width: 760px) 720px, 100vw" : block.placement === "wide" ? "(min-width: 1180px) 1140px, 100vw" : "100vw"} />} caption={<CaptionText text={block.caption} />} credit={asset.credit} />
       </ArticleBlockFrame>
     );
   },
@@ -255,7 +258,7 @@ export const ARTICLE_BLOCK_RENDERERS: { [K in ArticleBlockType]: BlockRenderer<K
     const items = block.items.map((item) => ({ item, asset: lookup(media, item.media) })).filter((entry): entry is { item: typeof entry.item; asset: ArticleMediaAsset } => entry.asset !== null);
     if (!items.length) return null;
     const layout = block.layout ?? "grid";
-    const sizes = (index: number) => (layout === "essay" || (layout === "featured" && index === 0) ? "(min-width: 1080px) 1040px, 100vw" : "(min-width: 1080px) 520px, 100vw");
+    const sizes = (index: number) => (layout === "essay" || (layout === "featured" && index === 0) ? "(min-width: 1180px) 1140px, 100vw" : HALF_WIDE_SIZES);
     return (
       <ArticleBlockFrame type="gallery" placement={articleBlockPlacement(block)} phoneBleed={articleBlockPhoneBleed({ type: "gallery", layout })}>
         <GalleryLayout count={items.length} fit={block.fit} layout={layout}>
@@ -437,7 +440,7 @@ export const ARTICLE_BLOCK_RENDERERS: { [K in ArticleBlockType]: BlockRenderer<K
     if (block.mode === "static" && !asset) return null;
     const graphic = asset ? (
       <div className="byline-visualization-fallback-image">
-        <BodyImage host={context.host} asset={asset} alt={altFor(asset, block.altOverride)} sizes="(min-width: 1080px) 1040px, 100vw" />
+        <BodyImage host={context.host} asset={asset} alt={altFor(asset, block.altOverride)} sizes="(min-width: 1180px) 1140px, 100vw" />
       </div>
     ) : null;
     return (
@@ -534,8 +537,8 @@ export const ARTICLE_BLOCK_RENDERERS: { [K in ArticleBlockType]: BlockRenderer<K
         <BeforeAfterFigure
           fit={block.fit}
           aspect={aspect}
-          before={<BodyImage host={context.host} asset={before} alt={altFor(before)} sizes="(min-width: 1080px) 520px, 100vw" />}
-          after={<BodyImage host={context.host} asset={after} alt={altFor(after)} sizes="(min-width: 1080px) 520px, 100vw" />}
+          before={<BodyImage host={context.host} asset={before} alt={altFor(before)} sizes={HALF_WIDE_SIZES} />}
+          after={<BodyImage host={context.host} asset={after} alt={altFor(after)} sizes={HALF_WIDE_SIZES} />}
           beforeLabel={block.beforeLabel}
           afterLabel={block.afterLabel}
           caption={block.caption ? <CaptionText text={block.caption} /> : undefined}
@@ -549,7 +552,7 @@ export const ARTICLE_BLOCK_RENDERERS: { [K in ArticleBlockType]: BlockRenderer<K
     const asset = kind === "text" ? null : lookup(media, block.media);
     if (kind !== "text" && !asset) return null;
     const placement = articleBlockPlacement(block);
-    const sizes = kind === "split" ? "(min-width: 900px) 50vw, 100vw" : placement === "wide" ? "(min-width: 1080px) 1040px, 100vw" : "100vw";
+    const sizes = kind === "split" ? "(min-width: 900px) 50vw, 100vw" : placement === "wide" ? "(min-width: 1180px) 1140px, 100vw" : "100vw";
     // A photo chapter fills its frame: a phone uses the photograph's Portrait crop and a wide screen its Wide crop, when the editor drew them.
     const art: ArtDirection[] | undefined = kind === "media" ? [{ shape: "portrait", media: PHONE_MEDIA, sizes: "100vw" }, { shape: "wide", media: WIDE_MEDIA, sizes }] : undefined;
     return (

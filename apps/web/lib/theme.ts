@@ -15,7 +15,7 @@ export const SELF_HOSTED_FONTS = {
   preload: [
     "/fonts/erode-600.woff2",
     "/fonts/newsreader-latin.woff2",
-    "/fonts/mona-sans-latin.woff2"
+    "/fonts/libre-franklin-normal-latin.woff2"
   ]
 } as const;
 

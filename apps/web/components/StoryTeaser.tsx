@@ -1,3 +1,4 @@
+import { unbrokenScores } from "@byline/ui";
 import { ArticleByline } from "@/components/ArticleByline";
 import { FeaturedImage } from "@/components/FeaturedImage";
 import { getPrimaryVisibleCategory } from "@/lib/content";
@@ -19,6 +20,10 @@ type StoryTeaserProps = {
   showImage?: boolean;
   // Off on a section's own page, where every story shares the section label.
   showCategory?: boolean;
+  // Off on a writer's own page.
+  showContributors?: boolean;
+  // The layout's own image sizes, when it differs from the variant's usual slot.
+  imageSizes?: string;
   priority?: boolean;
 };
 
@@ -41,7 +46,7 @@ function getStoryTeaserImageShape(variant: StoryTeaserVariant) {
   return "square";
 }
 
-export function StoryTeaser({ post, variant = "standard", showImage = true, showCategory = true, priority = false }: StoryTeaserProps) {
+export function StoryTeaser({ post, variant = "standard", showImage = true, showCategory = true, showContributors = true, imageSizes, priority = false }: StoryTeaserProps) {
   const href = getPostHref(post);
   const image = getFeaturedMedia(post);
   const contributors = getPostContributors(post);
@@ -63,7 +68,7 @@ export function StoryTeaser({ post, variant = "standard", showImage = true, show
           priority={priority}
           showCaption={false}
           showCredit={variant === "lead" || variant === "standard"}
-          sizes={getStoryTeaserImageSizes(variant)}
+          sizes={imageSizes ?? getStoryTeaserImageSizes(variant)}
           shape={getStoryTeaserImageShape(variant)}
           imageSearchVisibility="presentation"
         />
@@ -75,10 +80,10 @@ export function StoryTeaser({ post, variant = "standard", showImage = true, show
         </figure>
       ) : null}
       <div className="story-teaser-body">
-        <ArticleByline contributors={contributors} category={showCategory ? category : null} date={post.date} video={Boolean(video)} />
+        <ArticleByline contributors={contributors} category={showCategory ? category : null} date={post.date} video={Boolean(video)} showContributors={showContributors} />
         <h2>
           {getPostLiveCoverage(post)?.status === "live" ? <span className="story-teaser-live">Live</span> : null}
-          <a href={href}>{title}</a>
+          <a href={href}>{unbrokenScores(title)}</a>
         </h2>
         {shouldShowExcerpt ? <div className="story-excerpt" dangerouslySetInnerHTML={{ __html: excerpt }} /> : null}
       </div>

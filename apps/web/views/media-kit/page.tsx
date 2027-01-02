@@ -7,114 +7,87 @@ import { getPublicationConfig } from "@/lib/publication";
 import { absoluteUrl, buildPageMetadata, getBreadcrumbSchema, serializeJsonLd } from "@/lib/seo";
 import { getAllPosts, getFeaturedMedia, getPostHref, type ArchiveMedia, type ArchivePost } from "@/lib/public-content";
 
+type BrandFile = { href: string; format: string; size: string };
+
 type BrandAsset = {
   title: string;
   description: string;
-  href: string;
-  format: string;
-  size: string;
+  /** The same artwork in each format it comes in; the first is the one shown. */
+  files: BrandFile[];
   previewTone?: "light" | "dark";
 };
 
 const weeklyWildcatLogoAssets: BrandAsset[] = [
   {
-    title: "Wide Logo Black",
-    description: "Primary horizontal logo for light backgrounds, headers and print placements.",
-    href: "/media-kit/logos/SVG/Weekly Wildcat Wide Logo - SVG Black.svg",
-    format: "SVG",
-    size: "Vector"
+    title: "Wide Logo, Black",
+    description: "The main logo, for light backgrounds, headers and print.",
+    files: [
+      { href: "/media-kit/logos/SVG/Weekly Wildcat Wide Logo - SVG Black.svg", format: "SVG", size: "Vector" },
+      { href: "/media-kit/logos/PNG/Weekly Wildcat Wide Logo - SVG Black.png", format: "PNG", size: "1263 x 147" }
+    ]
   },
   {
-    title: "Wide Logo White",
-    description: "Primary horizontal logo for dark backgrounds, video title cards and overlays.",
-    href: "/media-kit/logos/SVG/Weekly Wildcat Wide Logo - SVG White.svg",
-    format: "SVG",
-    size: "Vector",
+    title: "Wide Logo, White",
+    description: "The main logo, for dark backgrounds, video title cards and overlays.",
+    files: [
+      { href: "/media-kit/logos/SVG/Weekly Wildcat Wide Logo - SVG White.svg", format: "SVG", size: "Vector" },
+      { href: "/media-kit/logos/PNG/Weekly Wildcat Wide Logo - PNG White.png", format: "PNG", size: "1263 x 147" }
+    ],
     previewTone: "dark"
   },
   {
-    title: "Standard Logo Black",
-    description: "Stacked logo lockup for light backgrounds and tighter placements.",
-    href: "/media-kit/logos/SVG/Weekly Wildcat Standard Logo - SVG Black.svg",
-    format: "SVG",
-    size: "Vector"
+    title: "Standard Logo, Black",
+    description: "The stacked logo, for light backgrounds and tighter spaces.",
+    files: [
+      { href: "/media-kit/logos/SVG/Weekly Wildcat Standard Logo - SVG Black.svg", format: "SVG", size: "Vector" },
+      { href: "/media-kit/logos/PNG/Weekly Wildcat Standard Logo - Black PNG.png", format: "PNG", size: "1843 x 588" }
+    ]
   },
   {
-    title: "Standard Logo White",
-    description: "Stacked logo lockup for dark backgrounds and high-contrast layouts.",
-    href: "/media-kit/logos/SVG/Weekly Wildcat Standard Logo - SVG White.svg",
-    format: "SVG",
-    size: "Vector",
+    title: "Standard Logo, White",
+    description: "The stacked logo, for dark backgrounds, slides and overlays.",
+    files: [
+      { href: "/media-kit/logos/SVG/Weekly Wildcat Standard Logo - SVG White.svg", format: "SVG", size: "Vector" },
+      { href: "/media-kit/logos/PNG/Weekly Wildcat Standard Logo - White PNG.png", format: "PNG", size: "1843 x 588" }
+    ],
     previewTone: "dark"
   },
   {
-    title: "Wide Logo Black PNG",
-    description: "Raster horizontal logo for platforms that do not accept SVG files.",
-    href: "/media-kit/logos/PNG/Weekly Wildcat Wide Logo - SVG Black.png",
-    format: "PNG",
-    size: "1263 x 147"
-  },
-  {
-    title: "Wide Logo White PNG",
-    description: "Raster horizontal logo for dark graphics, video exports and presentations.",
-    href: "/media-kit/logos/PNG/Weekly Wildcat Wide Logo - PNG White.png",
-    format: "PNG",
-    size: "1263 x 147",
-    previewTone: "dark"
-  },
-  {
-    title: "Standard Logo Black PNG",
-    description: "Raster stacked logo for documents, slides and social graphics.",
-    href: "/media-kit/logos/PNG/Weekly Wildcat Standard Logo - Black PNG.png",
-    format: "PNG",
-    size: "1843 x 588"
-  },
-  {
-    title: "Standard Logo White PNG",
-    description: "Raster stacked logo for dark graphics, overlays and presentation slides.",
-    href: "/media-kit/logos/PNG/Weekly Wildcat Standard Logo - White PNG.png",
-    format: "PNG",
-    size: "1843 x 588",
-    previewTone: "dark"
-  },
-  {
-    title: "Open Graph Social Image",
-    description: "Default social share image used when a page or story does not provide its own image.",
-    href: "/media-kit/open-graph-social.png",
-    format: "PNG",
-    size: "1200 x 600"
+    title: "Social Share Image",
+    description: "Shown when a shared page or story has no image of its own.",
+    files: [{ href: "/media-kit/open-graph-social.png", format: "PNG", size: "1200 x 600" }]
   }
 ];
 
 const weeklyWildcatFontAssets = [
   {
     name: "Babbell Bold",
-    role: "Logo Lettering",
+    role: "Logo lettering",
     sample: "logo"
   },
   {
     name: "Erode",
-    role: "Headlines",
+    role: "Headlines, section names and front page decks",
     sample: "Ninety Six Shuts Out Thornwell, 63-0",
     className: "media-kit-font-sample-headline"
   },
   {
     name: "Newsreader",
-    role: "Decks, story text and photo credits",
+    role: "Story text and story page decks",
     sample: "Weekly Wildcat covers school stories with clarity and energy.",
     className: "media-kit-font-sample-serif"
   },
   {
     name: "Libre Franklin",
     role: "Navigation, section labels, bylines, metadata and buttons",
-    sample: "News  Sports  Opinion  Features",
+    sample: "News, Sports, Opinion, Features",
     className: "media-kit-font-sample-nav"
   }
 ];
 
 // The Weekly Wildcat palette: maroon is the only accent, on white and ink.
 const weeklyWildcatColors = [
-  { name: "Wildcat Maroon", hex: "#73192a", role: "The accent: section labels, links, highlights" },
+  { name: "Wildcat Maroon", hex: "#73192a", role: "The accent: small labels, links, highlights" },
   { name: "Deep Maroon", hex: "#4a0f1a", role: "Hover and pressed states, maroon bands" },
   { name: "Ink", hex: "#121212", role: "Headlines, body text, heavy rules, dark bands" },
   { name: "White", hex: "#ffffff", role: "Page background" },
@@ -140,7 +113,7 @@ function configuredBrandAssets(): BrandAsset[] {
     seen.add(asset.url);
     const extension = /\.([a-z0-9]+)(?:\?|$)/i.exec(asset.url)?.[1]?.toUpperCase() || "IMAGE";
     const size = asset.width && asset.height ? `${asset.width} x ${asset.height}` : extension === "SVG" ? "Vector" : "Original";
-    return [{ title, description, href: asset.url, format: extension, size }];
+    return [{ title, description, files: [{ href: asset.url, format: extension, size }] }];
   });
 }
 
@@ -227,44 +200,37 @@ export default async function MediaKitPage() {
       />
 
       <section className="media-kit-intro" aria-labelledby="media-kit-intro-heading">
-        <div>
-          <p className="profile-kicker">{publication.identity.shortName} Assets</p>
-          <h2 id="media-kit-intro-heading">Use the official marks and credit student work clearly.</h2>
-        </div>
+        <h2 id="media-kit-intro-heading">Use the official marks and credit student work clearly.</h2>
         <p>
           These files are provided for coverage, school communications and community partners. Keep the logos unaltered,
-          credit {publication.identity.shortName} when using publication images, and contact the newsroom for permissions, original files or
-          b-roll requests.
+          credit {publication.identity.shortName} when using publication images, and{" "}
+          <a href={publication.urls.contact}>contact the newsroom</a> for permissions, original files or b-roll requests.
         </p>
       </section>
 
       <section className="media-kit-section" aria-labelledby="media-kit-logos-heading">
         <div className="media-kit-section-heading">
-          <h2 id="media-kit-logos-heading">Logos & Marks</h2>
-          <p>Download the official logo files and default social share artwork for web, print, social and video placements.</p>
+          <h2 id="media-kit-logos-heading">Logos</h2>
+          <p>Official logo files for web, print, social and video.</p>
         </div>
 
         <div className="media-kit-logo-grid">
           {logoAssets.map((asset) => (
-            <article className="media-kit-logo-card" key={asset.href}>
-              <div
-                className={
-                  asset.previewTone === "dark"
-                    ? "media-kit-logo-preview media-kit-logo-preview-dark"
-                    : "media-kit-logo-preview"
-                }
-              >
-                <img src={asset.href} alt="" loading="lazy" />
+            <article className="media-kit-logo-card" key={asset.title}>
+              <div className={`media-kit-logo-preview${asset.previewTone === "dark" ? " media-kit-logo-preview-dark" : ""}`}>
+                <img src={asset.files[0].href} alt="" loading="lazy" />
               </div>
               <div className="media-kit-card-body">
-                <p className="media-kit-card-meta">
-                  {asset.format} <span>{asset.size}</span>
-                </p>
                 <h3>{asset.title}</h3>
                 <p>{asset.description}</p>
-                <a href={asset.href} download>
-                  Download
-                </a>
+                <div className="media-kit-card-actions">
+                  {asset.files.map((file) => (
+                    <a key={file.href} href={file.href} download aria-label={`Download ${asset.title}, ${file.format}`}>
+                      {file.format}
+                      <span>{file.size}</span>
+                    </a>
+                  ))}
+                </div>
               </div>
             </article>
           ))}
@@ -274,21 +240,21 @@ export default async function MediaKitPage() {
       <section className="media-kit-section" aria-labelledby="media-kit-fonts-heading">
         <div className="media-kit-section-heading">
           <h2 id="media-kit-fonts-heading">Typography</h2>
-          <p>{publication.identity.shortName} uses the typography defined by its active Byline theme and brand settings.</p>
+          <p>The typefaces behind {publication.identity.shortName}, and what each one is for.</p>
         </div>
 
         <div className="media-kit-font-grid">
           {fontAssets.map((font) => (
             <article className="media-kit-font-card" key={font.name}>
-              <p className="media-kit-card-meta">{font.role}</p>
-              <h3>{font.name}</h3>
               {font.sample === "logo" && logoAssets[0] ? (
-                <div className="media-kit-font-logo-sample">
-                  <img src={logoAssets[0].href} alt={`${publication.identity.shortName} logo lettering`} />
-                </div>
+                <p className="media-kit-font-sample">
+                  <img src={logoAssets[0].files[0].href} alt={`${publication.identity.shortName} logo lettering`} />
+                </p>
               ) : (
-                <p className={font.className}>{font.sample}</p>
+                <p className={`media-kit-font-sample ${font.className}`}>{font.sample}</p>
               )}
+              <h3>{font.name}</h3>
+              <p>{font.role}</p>
             </article>
           ))}
         </div>
@@ -307,8 +273,8 @@ export default async function MediaKitPage() {
             {weeklyWildcatColors.map((color) => (
               <article className="media-kit-color-card" key={color.hex}>
                 <div className="media-kit-color-swatch" style={{ background: color.hex }} />
-                <p className="media-kit-card-meta">{color.hex.toUpperCase()}</p>
                 <h3>{color.name}</h3>
+                <p className="media-kit-card-meta">{color.hex.toUpperCase()}</p>
                 <p>{color.role}</p>
               </article>
             ))}
@@ -318,8 +284,8 @@ export default async function MediaKitPage() {
 
       <section className="media-kit-section" aria-labelledby="media-kit-images-heading">
         <div className="media-kit-section-heading">
-          <h2 id="media-kit-images-heading">Images & B-Roll</h2>
-          <p>Recent publication images are available below. For raw files, video clips or interview b-roll, contact the newsroom.</p>
+          <h2 id="media-kit-images-heading">Photos and B-Roll</h2>
+          <p>Recent photos from our stories. Please keep the credit with each one.</p>
         </div>
 
         {mediaImages.length ? (
@@ -344,9 +310,9 @@ export default async function MediaKitPage() {
                     <h3>{stripHtml(post.title.rendered)}</h3>
                     <div className="media-kit-card-actions">
                       <a href={image.source_url} download>
-                        Download Image
+                        Download
                       </a>
-                      <a href={storyHref}>View Story</a>
+                      <a href={storyHref}>View story</a>
                     </div>
                   </div>
                 </article>
@@ -359,13 +325,13 @@ export default async function MediaKitPage() {
 
         <div className="media-kit-broll-panel">
           <div>
-            <h3>B-Roll Requests</h3>
+            <h3>Need video or original files?</h3>
             <p>
-              Need clips from campus events, interviews or sports coverage? Send the newsroom the deadline, intended use
-              and format you need so the staff can check what is available.
+              For clips from campus events, interviews or sports coverage, send the newsroom your deadline, how you plan to
+              use them and the format you need.
             </p>
           </div>
-          <a href={publication.urls.contact}>Contact the Newsroom</a>
+          <a href={publication.urls.contact}>Contact the newsroom</a>
         </div>
       </section>
 

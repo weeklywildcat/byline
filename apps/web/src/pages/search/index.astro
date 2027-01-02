@@ -5,5 +5,7 @@ import { SearchPageClient } from "@/components/SearchPageClient";
 const { publicationName, searchGapEndpoint } = await getSearchPageProps();
 ---
 <BaseLayout metadata={metadata}>
-  <main class="search-page-shell"><SearchPageClient publicationName={publicationName} searchGapEndpoint={searchGapEndpoint} client:load /></main>
+  <main class="search-page-shell"><SearchPageClient publicationName={publicationName} searchGapEndpoint={searchGapEndpoint} client:load />
+    <noscript><p class="search-note">Search needs JavaScript. You can still <a href="/stories/">browse all stories</a>.</p></noscript>
+  </main>
 </BaseLayout>

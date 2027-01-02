@@ -5,9 +5,13 @@
  * selectors inside the explicit publication surface so WordPress/Puck chrome
  * cannot inherit publication typography, links, media, or layout.
  *
- * The 2026 system: Erode headlines (--font-headline), Newsreader decks and body
- * copy (--font-serif), Libre Franklin labels and UI (--font-ui), on white. Maroon is
- * the accent everywhere.
+ * The system: Erode for everything with a voice (section names, headlines,
+ * decks), Libre Franklin for labels and UI (--font-ui), Newsreader for reading
+ * text (--font-serif), on white. Scale and space set the hierarchy, not extra
+ * weight: headlines run large against small, quiet labels. Story labels and
+ * dates are small lines in capitals; every other label is in sentence case.
+ * Maroon is the accent everywhere. The brand's scratch marks appear once, across
+ * the newsletter band.
  */
 
 :where(.byline-publication-preview) {
@@ -59,20 +63,20 @@
 }
 
 /* --- section headers ------------------------------------------------------
-   Every package opens the same way: a hairline in ink, the section name in
-   Libre Franklin, and an optional archive link on the right. */
+   Every package opens the same way: an ink rule, the section name in black
+   Erode, and an optional archive link on the right. */
 
 :where(.byline-publication-preview) .section-header-row,
 :where(.byline-publication-preview) .more-weekly-header,
 :where(.byline-publication-preview) .opinion-package-header {
   align-items: baseline;
-  border-top: 1px solid var(--rule-strong);
+  border-top: 3px solid var(--rule-strong);
   display: flex;
   flex-wrap: wrap;
   gap: 6px 16px;
   justify-content: space-between;
-  margin: 0 0 22px;
-  padding-top: 10px;
+  margin: 0 0 32px;
+  padding-top: 16px;
 }
 
 :where(.byline-publication-preview) .live-package-label,
@@ -82,30 +86,52 @@
 :where(.byline-publication-preview) .more-weekly-header h2,
 :where(.byline-publication-preview) .opinion-package-header h2 {
   color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: 0.9rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-family: var(--font-headline);
+  font-size: clamp(2.1rem, 3.7vw, 3.25rem);
+  font-weight: 600;
+  letter-spacing: -0.032em;
   line-height: 1;
   margin: 0;
-  text-transform: uppercase;
 }
 
-:where(.byline-publication-preview) .the-brief > h2,
+:where(.byline-publication-preview) .the-brief > h2 {
+  border-top: 3px solid var(--rule-strong);
+  margin-bottom: 32px;
+  padding-top: 16px;
+}
+
+/* The Latest sits level with the top of the lead photo; the column rule beside
+   it is the only frame it needs. */
 :where(.byline-publication-preview) .top-stories-rail > h2 {
-  border-top: 1px solid var(--rule-strong);
-  margin-bottom: 22px;
-  padding-top: 10px;
+  font-size: clamp(1.8rem, 2.2vw, 2rem);
+  line-height: 0.8;
+  padding-bottom: 20px;
+}
+
+@media (max-width: 1040px) {
+  /* Stacked under the lead, it opens like any other section. */
+  :where(.byline-publication-preview) .top-stories-rail > h2 {
+    border-top: 3px solid var(--rule-strong);
+    font-size: clamp(2.1rem, 3.7vw, 3.25rem);
+    line-height: 1;
+    padding-top: 16px;
+  }
 }
 
 :where(.byline-publication-preview) .section-header-row a,
 :where(.byline-publication-preview) .more-weekly-header a,
 :where(.byline-publication-preview) .opinion-package-header > a {
-  color: var(--muted);
+  color: var(--ink);
   font-family: var(--font-ui);
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 0.85rem;
+  font-weight: 700;
   white-space: nowrap;
+}
+
+:where(.byline-publication-preview) .section-header-row a:hover,
+:where(.byline-publication-preview) .more-weekly-header a:hover,
+:where(.byline-publication-preview) .opinion-package-header > a:hover {
+  color: var(--accent);
 }
 
 :where(.byline-publication-preview) .more-weekly-header > span {
@@ -144,6 +170,21 @@
   width: 100%;
 }
 
+/* A video story says so on its photo, where the eye lands first. */
+:where(.byline-publication-preview) .home-story:has(.home-story-video) .home-story-image {
+  position: relative;
+}
+
+:where(.byline-publication-preview) .home-story:has(.home-story-video) .home-story-image::after {
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fff'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / 62% no-repeat;
+  content: "";
+  height: 32px;
+  left: 0;
+  position: absolute;
+  top: 0;
+  width: 32px;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   :where(.byline-publication-preview) .home-story:hover .home-story-image img {
     transform: scale(1.025);
@@ -160,34 +201,31 @@
   display: flex;
   flex-wrap: wrap;
   font-family: var(--font-ui);
-  font-size: 0.75rem;
-  font-weight: 500;
+  font-size: 0.72rem;
+  font-weight: 400;
   gap: 4px 10px;
+  letter-spacing: 0.035em;
   line-height: 1.2;
+  text-transform: uppercase;
 }
 
 :where(.byline-publication-preview) .home-story-live {
   color: var(--accent);
   font-family: var(--font-ui);
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: inherit;
+  font-weight: 700;
   line-height: 1.2;
-  text-transform: uppercase;
 }
 
 :where(.byline-publication-preview) .home-story-category {
   color: var(--accent);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: inherit;
+  font-weight: 700;
 }
 
 :where(.byline-publication-preview) .home-story-video {
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.07em;
+  font-size: inherit;
+  font-weight: 700;
 }
 
 :where(.byline-publication-preview) .home-story-category:hover {
@@ -205,15 +243,23 @@
   text-wrap: balance;
 }
 
+:where(.byline-publication-preview) .unbroken-score {
+  white-space: nowrap;
+}
+
 :where(.byline-publication-preview) .home-story h2 a:hover {
-  color: var(--accent);
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.14em;
 }
 
 :where(.byline-publication-preview) .home-story-deck {
   color: var(--muted);
-  font-family: var(--font-serif);
+  font-family: var(--font-headline);
   font-size: 1rem;
-  line-height: 1.5;
+  line-height: 1.45;
   margin: 8px 0 0;
   text-wrap: pretty;
 }
@@ -255,13 +301,40 @@
 }
 
 /* --- top stories -----------------------------------------------------------
-   The lead is a split: words on the left, the photo large on the right. The
-   Latest runs underneath as a text-only ribbon, divided by hairlines. */
+   A front page: the lead headline across the full width of the paper, then its
+   photo with The Latest as a ruled column beside it. On phones the photo comes
+   first and runs edge to edge. */
 
 :where(.byline-publication-preview) .top-stories-layout {
   display: grid;
-  gap: 36px;
+  gap: 40px;
   grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1041px) {
+  :where(.byline-publication-preview) .top-stories-layout:has(> .top-stories-rail) {
+    gap: 56px;
+    grid-template-columns: minmax(0, 69fr) minmax(0, 31fr);
+  }
+
+  :where(.byline-publication-preview) .top-stories-layout > .top-stories-rail {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  :where(.byline-publication-preview) .top-stories-layout > .top-stories-rail::before {
+    background: var(--rule);
+    content: "";
+    inset: 0 auto 0 -28px;
+    position: absolute;
+    width: 1px;
+  }
+
+  :where(.byline-publication-preview) .top-stories-layout .right-now-list {
+    align-content: space-between;
+    flex: 1;
+  }
 }
 
 :where(.byline-publication-preview) .live-lead {
@@ -269,24 +342,13 @@
 }
 
 :where(.byline-publication-preview) .home-story-lead {
-  align-items: center;
   display: grid;
-  gap: var(--ww-gap) 40px;
-  grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+  gap: 16px;
 }
 
-:where(.byline-publication-preview) .home-story-lead .home-story-image {
-  grid-column: 2;
-  grid-row: 1;
-}
-
-:where(.byline-publication-preview) .home-story-lead .home-story-body {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-:where(.byline-publication-preview) .home-story-lead.home-story-no-image {
-  grid-template-columns: minmax(0, 1fr);
+:where(.byline-publication-preview) .home-story-lead .home-story-image img {
+  aspect-ratio: 16 / 9;
+  height: auto;
 }
 
 :where(.byline-publication-preview) .home-story-lead.home-story-no-image .home-story-body {
@@ -294,30 +356,105 @@
 }
 
 :where(.byline-publication-preview) .home-story-lead h2 {
-  font-size: clamp(2.1rem, 4vw, 3.7rem);
-  letter-spacing: -0.024em;
-  line-height: 1.03;
+  font-size: clamp(3rem, 6.7vw, 6rem);
+  letter-spacing: -0.042em;
+  line-height: 0.94;
   margin-top: 14px;
   text-wrap: balance;
 }
 
 :where(.byline-publication-preview) .home-story-lead .home-story-deck {
   display: -webkit-box;
-  font-size: 1.2rem;
-  line-height: 1.5;
-  margin-top: 18px;
+  font-size: clamp(1.3rem, 1.75vw, 1.6rem);
+  line-height: 1.34;
+  margin-top: 20px;
+  max-width: 38em;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
   overflow: hidden;
 }
 
-:where(.byline-publication-preview) .home-story-lead .home-story-read-link {
-  display: inline-block;
-  margin-top: 20px;
+/* The headline crosses both columns, so the lead's two halves sit in the page
+   grid themselves: words on the first row, photo and The Latest on the second. A lead with no
+   photo keeps its place beside The Latest. */
+@media (min-width: 641px) {
+  :where(.byline-publication-preview) .top-stories-layout:has(> .top-stories-rail):not(:has(.home-story-lead.home-story-no-image)) .live-lead,
+  :where(.byline-publication-preview) .top-stories-layout:has(> .top-stories-rail):not(:has(.home-story-lead.home-story-no-image)) .home-story-lead {
+    display: contents;
+  }
+
+  :where(.byline-publication-preview) .top-stories-layout:has(> .top-stories-rail):not(:has(.home-story-lead.home-story-no-image)) {
+    row-gap: 32px;
+  }
+
+  :where(.byline-publication-preview) .top-stories-layout:has(> .top-stories-rail):not(:has(.home-story-lead.home-story-no-image)) .home-story-lead .home-story-body {
+    grid-column: 1 / -1;
+    max-width: none;
+    order: -1;
+  }
+
+  :where(.byline-publication-preview) .home-story-lead .home-story-meta {
+    font-size: 0.82rem;
+  }
 }
 
-:where(.byline-publication-preview) .top-stories-single .home-story-lead {
+/* Beside The Latest, the photo is as tall as the list rather than leaving a gap. */
+@media (min-width: 1041px) {
+  :where(.byline-publication-preview) .top-stories-layout:has(> .top-stories-rail):not(:has(.home-story-lead.home-story-no-image)) .home-story-lead .home-story-image {
+    display: flex;
+    flex-direction: column;
+  }
+
+  :where(.byline-publication-preview) .top-stories-layout:has(> .top-stories-rail):not(:has(.home-story-lead.home-story-no-image)) .home-story-lead .home-story-image img {
+    aspect-ratio: auto;
+    flex: 1;
+    /* The list sets the height; the photo only fills it. */
+    height: 0;
+    min-height: min(34vw, 460px);
+  }
+}
+
+/* The photo and the headline are both links already. */
+:where(.byline-publication-preview) .home-story-lead .home-story-read-link {
+  display: none;
+}
+
+/* Large headlines step down when they are long, so they stay a few lines tall. */
+:where(.byline-publication-preview) .home-story-lead.home-story-long-title h2 {
+  font-size: clamp(2.2rem, 5vw, 4.5rem);
+  line-height: 0.97;
+}
+
+:where(.byline-publication-preview) .home-story-focus.home-story-long-title h2 {
+  font-size: clamp(2.2rem, 4.2vw, 4.1rem);
+  line-height: 0.98;
+}
+
+:where(.byline-publication-preview) .home-story-opinion-lead.home-story-long-title h2 {
+  font-size: clamp(2.1rem, 4vw, 3.9rem);
+  line-height: 1;
+}
+
+:where(.byline-publication-preview) .home-story-field.home-story-long-title h2 {
+  font-size: clamp(1.9rem, 4vw, 3.9rem);
+  line-height: 0.98;
+}
+
+/* A lead with nothing beside it splits: words on the left, photo on the right. */
+:where(.byline-publication-preview) .top-stories-single .home-story-lead:not(.home-story-no-image) {
+  align-items: center;
+  gap: var(--ww-gap) 40px;
   grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+}
+
+:where(.byline-publication-preview) .top-stories-single .home-story-lead:not(.home-story-no-image) h2 {
+  font-size: clamp(2.4rem, 4.2vw, 3.9rem);
+  line-height: 0.98;
+}
+
+:where(.byline-publication-preview) .top-stories-single .home-story-lead .home-story-image {
+  grid-column: 2;
+  grid-row: 1;
 }
 
 :where(.byline-publication-preview) .top-stories-rail {
@@ -327,31 +464,50 @@
 :where(.byline-publication-preview) .right-now-list {
   display: grid;
   gap: 0;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 :where(.byline-publication-preview) .top-stories-rail .home-story-briefing {
-  border-left: 1px solid var(--rule);
-  display: block;
-  padding: 0 20px;
+  border-top: 1px solid var(--rule);
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) 108px;
+  padding: 16px 0;
 }
 
-:where(.byline-publication-preview) .top-stories-rail .home-story-briefing:first-child {
-  border-left: 0;
-  padding-left: 0;
+:where(.byline-publication-preview) .top-stories-rail .home-story-briefing.home-story-no-image {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-:where(.byline-publication-preview) .top-stories-rail .home-story-briefing:last-child {
-  padding-right: 0;
-}
-
-:where(.byline-publication-preview) .top-stories-rail .home-story-image {
+:where(.byline-publication-preview) .top-stories-rail .home-story-author {
   display: none;
 }
 
+/* The play mark on the picture already says it; screen readers still hear it. */
+:where(.byline-publication-preview) .top-stories-rail .home-story-briefing:not(.home-story-no-image) .home-story-video {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  width: 1px;
+}
+
+:where(.byline-publication-preview) .top-stories-rail .home-story-briefing:last-child {
+  padding-bottom: 0;
+}
+
+:where(.byline-publication-preview) .top-stories-rail .home-story-image {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+:where(.byline-publication-preview) .top-stories-rail .home-story-body {
+  grid-column: 1;
+  grid-row: 1;
+}
+
 :where(.byline-publication-preview) .top-stories-rail .home-story-briefing h2 {
-  font-size: 1.08rem;
-  line-height: 1.2;
+  font-size: 1.25rem;
+  line-height: 1.12;
+  text-wrap: pretty;
 }
 
 :where(.byline-publication-preview) .top-stories-rail .home-story-author {
@@ -360,13 +516,34 @@
   margin-top: 8px;
 }
 
+/* On a small laptop the column is narrow: smaller type and thumbnails keep it level with the lead. */
+@media (min-width: 1041px) and (max-width: 1239px) {
+  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing {
+    gap: 12px;
+    padding: 12px 0;
+  }
+
+  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing:not(.home-story-no-image) {
+    grid-template-columns: minmax(0, 1fr) 84px;
+  }
+
+  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing h2 {
+    font-size: 1.05rem;
+  }
+
+  :where(.byline-publication-preview) .top-stories-rail .home-story-author {
+    display: none;
+  }
+}
+
 /* --- the brief -------------------------------------------------------------
-   Lead story on the left, a ruled list with thumbnails on the right. */
+   Lead story on the left, three picture stories with a short summary on the
+   right, filling the same height. */
 
 :where(.byline-publication-preview) .brief-digest-layout {
   display: grid;
   gap: 40px;
-  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
 :where(.byline-publication-preview) .brief-digest-layout-single {
@@ -385,9 +562,9 @@
 }
 
 :where(.byline-publication-preview) .home-story-brief-lead h2 {
-  font-size: clamp(1.6rem, 2.2vw, 2.1rem);
-  letter-spacing: -0.018em;
-  line-height: 1.08;
+  font-size: clamp(2rem, 3.6vw, 3.3rem);
+  letter-spacing: -0.034em;
+  line-height: 0.99;
   margin-top: 10px;
 }
 
@@ -396,22 +573,16 @@
 }
 
 :where(.byline-publication-preview) .brief-support-list {
-  align-content: start;
+  align-content: space-between;
   display: grid;
+  gap: 24px;
 }
 
 :where(.byline-publication-preview) .home-story-row {
   align-items: start;
-  border-top: 1px solid var(--rule);
   display: grid;
-  gap: 18px;
-  grid-template-columns: minmax(0, 1fr) 132px;
-  padding: 18px 0;
-}
-
-:where(.byline-publication-preview) .home-story-row:first-child {
-  border-top: 0;
-  padding-top: 0;
+  gap: 24px;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
 }
 
 :where(.byline-publication-preview) .home-story-row .home-story-image {
@@ -429,18 +600,29 @@
 }
 
 :where(.byline-publication-preview) .home-story-row h2 {
-  font-size: 1.14rem;
-  line-height: 1.2;
+  font-size: clamp(1.3rem, 2vw, 1.8rem);
+  letter-spacing: -0.022em;
+  line-height: 1.05;
+}
+
+:where(.byline-publication-preview) .home-story-row + .home-story-row {
+  border-top: 1px solid var(--rule);
+  padding-top: 24px;
 }
 
 :where(.byline-publication-preview) .home-story-row .home-story-deck {
-  display: none;
+  display: -webkit-box;
+  font-size: 1rem;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
-:where(.byline-publication-preview) .home-story-row .home-story-author {
-  color: var(--muted);
-  font-size: 0.75rem;
-  margin-top: 8px;
+/* Bylines stay on the story; here they only repeat. */
+:where(.byline-publication-preview) :is(.the-brief, .from-field) .home-story-author,
+:where(.byline-publication-preview) .more-story-grid .home-story-deck {
+  display: none;
 }
 
 /* A briefing card outside the top-stories ribbon (sports rail, special
@@ -462,27 +644,90 @@
 }
 
 /* --- in focus --------------------------------------------------------------
-   The one immersive moment: a full-bleed ink band. The filled border image
-   paints the band edge to edge as ink overflow, so the page never widens. */
+   The one immersive moment: a full-bleed ink band whose photo runs off the left
+   edge of the window. The filled border image paints the band edge to edge as
+   ink overflow, so the page never widens. */
 
 :where(.byline-publication-preview) .in-focus {
   border-image: linear-gradient(var(--ww-ink) 0 0) fill 0 / 0 / 0 100vmax;
   color: var(--ww-on-ink);
-  padding-block: 44px 52px;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
+/* A tag, not a heading: it names the section without reading as the story's own
+   headline. */
 :where(.byline-publication-preview) .in-focus .live-package-label {
-  border-top: 1px solid var(--ww-on-ink-rule);
+  background: var(--accent);
   color: var(--ww-on-ink);
-  margin-bottom: 26px;
-  padding-top: 10px;
+  font-size: 1.35rem;
+  font-style: italic;
+  justify-self: start;
+  letter-spacing: -0.01em;
+  padding: 7px 14px 8px 12px;
 }
 
 :where(.byline-publication-preview) .home-story-focus {
   align-items: center;
   display: grid;
-  gap: var(--ww-gap) 44px;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--ww-gap) 56px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (min-width: 901px) {
+  /* The label and the story's text are centred beside the photo as one group, so
+     the card's own box steps aside and its parts join the section's grid. */
+  :where(.byline-publication-preview) .in-focus:not(:has(.home-story-no-image)) {
+    column-gap: 56px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(48px, 1fr) auto auto minmax(48px, 1fr);
+  }
+
+  :where(.byline-publication-preview) .in-focus:not(:has(.home-story-no-image)) .home-story-focus {
+    display: contents;
+  }
+
+  :where(.byline-publication-preview) .in-focus:not(:has(.home-story-no-image)) .home-story-image {
+    grid-column: 1;
+    grid-row: 1 / -1;
+  }
+
+  :where(.byline-publication-preview) .in-focus:not(:has(.home-story-no-image)) .live-package-label {
+    grid-column: 2;
+    grid-row: 2;
+    margin-bottom: 26px;
+  }
+
+  :where(.byline-publication-preview) .in-focus:not(:has(.home-story-no-image)) .home-story-body {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  :where(.byline-publication-preview) .in-focus .home-story-image {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    margin-left: calc(50cqw - 50vw);
+    position: relative;
+    min-height: min(44vw, 680px);
+  }
+
+  :where(.byline-publication-preview) .in-focus .home-story-image img {
+    aspect-ratio: auto;
+    flex: 1;
+    min-height: 0;
+  }
+
+  :where(.byline-publication-preview) .in-focus .home-story-focus .home-story-credit {
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.6));
+    color: #ffffff;
+    bottom: 0;
+    left: 0;
+    padding: 28px 20px 10px max(20px, calc(50vw - 50cqw));
+    position: absolute;
+    right: 0;
+  }
 }
 
 :where(.byline-publication-preview) .home-story-focus.home-story-no-image {
@@ -508,9 +753,9 @@
 
 :where(.byline-publication-preview) .home-story-focus h2 {
   color: var(--ww-on-ink);
-  font-size: clamp(2rem, 3.4vw, 3.3rem);
-  letter-spacing: -0.022em;
-  line-height: 1.04;
+  font-size: clamp(2.4rem, 4.9vw, 4.75rem);
+  letter-spacing: -0.038em;
+  line-height: 0.96;
   margin-top: 12px;
 }
 
@@ -523,8 +768,9 @@
 
 :where(.byline-publication-preview) .home-story-focus .home-story-deck {
   color: #d6d6d6;
-  font-size: 1.12rem;
-  margin-top: 14px;
+  font-size: 1.2rem;
+  margin-top: 18px;
+  text-wrap: balance;
 }
 
 :where(.byline-publication-preview) .home-story-focus .home-story-author {
@@ -586,24 +832,12 @@
 }
 
 /* --- opinion ---------------------------------------------------------------
-   Voices, not reports: italic Erode, the byline promoted, maroon section name. */
+   Voices, not reports: a light Erode against the semibold news, with the byline
+   above the headline and the art at half the page. */
 
-:where(.byline-publication-preview) .opinion-package-header {
-  border-top-color: var(--accent);
-  border-top-width: 3px;
-}
-
-:where(.byline-publication-preview) .opinion-package-header h2 {
-  color: var(--accent);
-}
-
+/* The section name says it; the tagline stays on the Opinion page. */
 :where(.byline-publication-preview) .opinion-package-header p {
-  color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 1rem;
-  font-style: italic;
-  line-height: 1.4;
-  margin: 8px 0 0;
+  display: none;
 }
 
 :where(.byline-publication-preview) .opinion-package-layout {
@@ -620,8 +854,8 @@
 :where(.byline-publication-preview) .home-story-opinion-lead {
   align-items: center;
   display: grid;
-  gap: var(--ww-gap) 36px;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--ww-gap) 48px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
 :where(.byline-publication-preview) .home-story-opinion-lead.home-story-no-image {
@@ -639,15 +873,14 @@
 
 :where(.byline-publication-preview) .home-story-opinion-lead h2,
 :where(.byline-publication-preview) .home-story-opinion h2 {
-  font-family: "Libre Caslon Condensed", Georgia, "Times New Roman", serif;
-  font-weight: 500;
+  font-weight: 400;
   margin-top: 0;
 }
 
 :where(.byline-publication-preview) .home-story-opinion-lead h2 {
-  font-size: clamp(2.1rem, 3.3vw, 3.1rem);
-  letter-spacing: 0;
-  line-height: 1.04;
+  font-size: clamp(2.4rem, 5.6vw, 5.25rem);
+  letter-spacing: -0.042em;
+  line-height: 0.96;
 }
 
 :where(.byline-publication-preview) .home-story-opinion-lead .home-story-deck {
@@ -658,11 +891,9 @@
 :where(.byline-publication-preview) .home-story-opinion-lead .home-story-author,
 :where(.byline-publication-preview) .home-story-opinion .home-story-author {
   color: var(--accent);
-  font-size: 0.8rem;
-  letter-spacing: 0.06em;
-  margin: 0 0 10px;
+  font-size: 1rem;
+  margin: 0 0 14px;
   order: -1;
-  text-transform: uppercase;
 }
 
 :where(.byline-publication-preview) .home-story-opinion-lead .home-story-body,
@@ -702,20 +933,18 @@
 }
 
 /* --- sports ------------------------------------------------------------------
-   Stories only, on the same white page and type as every other package; a
-   heavy ink rule over the section name is its only distinction. */
+   Photographs first: one action shot across the whole page with its headline on
+   it, then the next games side by side beneath. On phones the headline sits
+   under the photo. */
 
-:where(.byline-publication-preview) .from-field .section-header-row {
-  border-top: 3px solid var(--ink);
+/* As in the lead, the photo and headline are already the links. */
+:where(.byline-publication-preview) .from-field .home-story-read-link {
+  display: none;
 }
 
 :where(.byline-publication-preview) .field-layout {
   display: grid;
-  gap: 40px;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-}
-
-:where(.byline-publication-preview) .field-layout:not(:has(.field-rail)) {
+  gap: 48px;
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -726,9 +955,9 @@
 }
 
 :where(.byline-publication-preview) .home-story-field h2 {
-  font-size: clamp(1.7rem, 2.4vw, 2.3rem);
-  letter-spacing: -0.02em;
-  line-height: 1.06;
+  font-size: clamp(2.1rem, 5.6vw, 5.25rem);
+  letter-spacing: -0.042em;
+  line-height: 0.95;
   margin-top: 10px;
 }
 
@@ -746,24 +975,84 @@
 }
 
 :where(.byline-publication-preview) .field-rail {
-  align-content: start;
   display: grid;
+  gap: 24px 40px;
 }
 
-:where(.byline-publication-preview) .field-rail > * {
-  border-top: 1px solid var(--rule);
-  padding: 18px 0;
-}
+@media (min-width: 641px) {
+  /* The card is at least 2:1 and grows when its text needs more room, so large
+     type never climbs out of the photo. */
+  :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) {
+    align-content: end;
+    aspect-ratio: 2 / 1;
+  }
 
-:where(.byline-publication-preview) .field-rail > :first-child {
-  border-top: 0;
-  padding-top: 0;
-}
+  :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) .home-story-image {
+    inset: 0;
+    position: absolute;
+  }
 
-:where(.byline-publication-preview) .field-rail .home-story-author {
-  color: var(--muted);
-  font-size: 0.75rem;
-  margin-top: 8px;
+  :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) .home-story-image :is(a, img) {
+    aspect-ratio: auto;
+    display: block;
+    height: 100%;
+    width: 100%;
+  }
+
+  :where(.byline-publication-preview) .home-story-field .home-story-deck {
+    font-size: clamp(1.15rem, 1.6vw, 1.45rem);
+    margin-top: 16px;
+  }
+
+  :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) {
+    position: relative;
+  }
+
+  /* Dark enough behind the first line of the headline for white type on any photo. */
+  :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) .home-story-body {
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.58) 32%, rgba(0, 0, 0, 0.84));
+    color: #ffffff;
+    /* The bottom also holds the photo credit, whatever the type size. */
+    padding: clamp(96px, 8.5vw, 120px) clamp(20px, 3.2vw, 44px) max(2.6rem, 3.2vw);
+    /* The photo underneath stays one big link. */
+    pointer-events: none;
+    position: relative;
+  }
+
+  :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) .home-story-body a {
+    pointer-events: auto;
+  }
+
+  :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) :is(h2, h2 a, h2 a:hover, .home-story-meta, .home-story-category, .home-story-video, .home-story-deck) {
+    color: #ffffff;
+  }
+
+  :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) .home-story-body a:focus-visible {
+    outline-color: #ffffff;
+  }
+
+  :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) .home-story-credit {
+    bottom: 12px;
+    color: #ffffff;
+    position: absolute;
+    right: 16px;
+    z-index: 1;
+  }
+
+  :where(.byline-publication-preview) .field-rail {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  }
+
+  :where(.byline-publication-preview) .field-rail .home-story-briefing:not(.home-story-no-image) {
+    gap: 24px;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  :where(.byline-publication-preview) .field-rail .home-story-briefing h2 {
+    font-size: clamp(1.3rem, 2vw, 1.8rem);
+    letter-spacing: -0.022em;
+    line-height: 1.05;
+  }
 }
 
 :where(.byline-publication-preview) .sports-athlete-feature {
@@ -794,11 +1083,9 @@
 :where(.byline-publication-preview) .sports-athlete-team {
   color: var(--accent);
   font-family: var(--font-ui);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.07em;
+  font-size: 0.8rem;
+  font-weight: 700;
   margin: 0;
-  text-transform: uppercase;
 }
 
 :where(.byline-publication-preview) .sports-athlete-team {
@@ -832,7 +1119,7 @@
 }
 
 /* --- more from the paper ---------------------------------------------------
-   A four-up card grid, then the staff and social links as a ruled band. */
+   Four pictures and headlines, then the staff and social links on one line. */
 
 :where(.byline-publication-preview) .more-weekly-layout {
   display: grid;
@@ -858,17 +1145,9 @@
 
 :where(.byline-publication-preview) .home-story-more-lead h2,
 :where(.byline-publication-preview) .home-story-more-compact h2 {
-  font-size: 1.16rem;
-  line-height: 1.18;
-}
-
-:where(.byline-publication-preview) .home-story-more-lead .home-story-deck,
-:where(.byline-publication-preview) .home-story-more-compact .home-story-deck {
-  display: -webkit-box;
-  font-size: 0.95rem;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
+  font-size: 1.5rem;
+  letter-spacing: -0.018em;
+  line-height: 1.07;
 }
 
 :where(.byline-publication-preview) .more-utility-rail {
@@ -883,15 +1162,11 @@
 }
 
 :where(.byline-publication-preview) .more-utility-block {
-  display: grid;
-  gap: 10px;
-  align-content: start;
-  padding: 22px 28px 4px 0;
-}
-
-:where(.byline-publication-preview) .more-utility-block + .more-utility-block {
-  border-left: 1px solid var(--rule);
-  padding-left: 28px;
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding: 20px 0 0;
 }
 
 :where(.byline-publication-preview) .more-utility-block-heading {
@@ -917,12 +1192,7 @@
 }
 
 :where(.byline-publication-preview) .more-utility-block p {
-  color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 1rem;
-  line-height: 1.5;
-  margin: 0;
-  max-width: 46ch;
+  display: none;
 }
 
 :where(.byline-publication-preview) .more-action-links,
@@ -965,12 +1235,10 @@
 :where(.byline-publication-preview) .this-week-header p {
   color: var(--accent);
   font-family: var(--font-ui);
-  font-size: 0.75rem;
-  font-weight: 800;
-  letter-spacing: 0.07em;
+  font-size: 0.8rem;
+  font-weight: 700;
   line-height: 1;
   margin: 0;
-  text-transform: uppercase;
 }
 
 :where(.byline-publication-preview) .this-week-header {
@@ -1014,10 +1282,8 @@
 :where(.byline-publication-preview) .this-week-type {
   color: var(--accent);
   font-family: var(--font-ui);
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 :where(.byline-publication-preview) .this-week-item strong {
@@ -1056,7 +1322,29 @@
 :where(.byline-publication-preview) .home-newsletter-section {
   border-image: linear-gradient(var(--accent) 0 0) fill 0 / 0 / 0 100vmax;
   color: #ffffff;
-  padding-block: 48px;
+  padding-block: 64px;
+  position: relative;
+}
+
+/* The brand's scratch marks, torn across the band and cropped by its edges.
+   A story's newsletter panel carries the same ones. */
+:where(.byline-publication-preview, .byline-article-view) {
+  --ww-scratch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='20 17 197 194'%3E%3Cpath d='M113.7 19.8C113.7 19.8 112.8 21.1 112.7 21.8C112.5 22.5 108.7 23.7 108.7 23.7L105.8 27C105.8 27 105.3 29.3 102.9 30.2C100.4 31 98.4 36.4 98.4 36.4L99 37.2C99 37.2 96.6 37.6 94.7 40.9C92.7 44.1 93.4 45 93.4 45C93.4 45 93.1 48.3 91.3 50C89.4 51.7 90.2 53.7 90.2 53.7L82.9 57.1L81.6 61L79.7 63.5L79.1 67L77.1 70.1C77.1 70.1 75.3 73.5 71.9 74.2C68.5 74.9 68.8 79.4 68.8 79.4C68.8 79.4 67 77.6 65 80C63 82.3 63.6 84 63.6 84L62.2 84.8L63 92.3L56.7 97.3L54.8 97L54 99.6L45.8 108.3L45.5 112L46.6 111.7L46.7 113.1L45.1 115.6L45.1 117.7L40 122.9L40 124L39.2 124.6L36.2 126.6C36.2 126.6 33.9 131.9 33.2 137.5C32.4 143.1 28.3 144.9 28.3 144.9C28.3 144.9 26.2 145.9 26 150.9C25.8 155.9 22.4 156.5 22.4 156.5L22.4 161.7L21.2 162.2L21.9 158.8L21.9 157.5L20.9 155.7L22.4 154.7C22.4 154.7 23 153.7 23.4 149.2C23.9 144.8 27.6 141.8 27.6 141.8L28.6 138.9L29.9 137.9L30.4 131.5L30.9 131C30.9 131 35.4 118.8 39 114.5C42 110.9 41.6 106.9 41.6 106.9L41.2 101.6L39.7 103.3L41 100.1L41.1 96L40.7 95L41.9 95C41.9 95 44.4 92 47.3 92C50.2 92 49.8 86.7 49.8 86.7L49.8 85C49.8 85 50.2 87.1 51.9 86.9C51.9 86.9 53.2 85 55.8 85C58.4 85 57.1 78.7 57.1 78.7C57.1 78.7 57.6 72.7 66.1 68.3L66.9 66.1L68 65.6L68.4 63.1L69.9 61.6L69.9 59.1L68.1 59.7C68.1 59.7 69.7 55.9 75 56C75 56 78.2 50.6 81.8 50.9C81.8 50.9 83.9 46.4 86.5 45L86.6 41.5L88.2 40.1L89.7 37.3L89.6 39.5C89.6 39.5 97.5 32.8 99.8 31.6C99.8 31.6 101.2 28.8 103.8 27.6L107.4 23.6L110.6 21.3L111.7 20.2L113.7 19.8M41.8 205.8L43.6 204L44.7 199.3C44.7 199.3 43.4 196.5 47.3 195.1C47.3 195.1 44.4 190.6 52.1 186.8L52.8 184.3L53.9 183.6L53.9 180.9L52.1 180.9L54.6 177.8L54.6 175.2L55.8 176L55.8 173.8C55.8 173.8 55.8 170.5 57.2 168.6C57.2 168.6 59.5 159 63.2 159C63.2 159 64.9 157.8 65.4 156.6C65.4 156.6 68.2 152.5 68 150.5L69.3 148.8L70.4 142.4C70.4 142.4 71.2 139.6 75.1 139.1C75.1 139.1 74.1 135.8 79.8 134.2L82.4 128.8L83.2 129.6L83.2 125.6L90.2 119.4L90.2 116L93.3 117.4C93.3 117.4 94.9 114.8 97.2 114.4C99.5 114.1 98.8 102 98.8 102C98.8 102 99.3 100.2 103.6 100.9L103.6 92.2C103.6 92.2 103.6 89 112.7 88L113.4 85.6L116.2 85.6L120.8 81.6L120.8 79.4L123.8 77.9L124.7 73.6L127.8 75.6L128.5 68.6L136.2 62.7L136.2 60L136.9 54.7L140.1 53.4L136.4 52.7L141.9 50.7C141.9 50.7 146.1 44.9 151.1 43C151.1 43 153.1 38.8 153 37.1C153 37.1 156.2 31.8 159.7 31.2L160.2 32C160.2 32 161.6 22.8 169.9 22.3L171.9 20.2L171.9 18.8L173.3 17.3L169.5 18.7C169.5 18.7 158.4 23.3 157.9 28.7C157.9 28.7 155.1 30.9 152.7 30.2C150.2 29.5 147.9 32.8 147.9 32.8L145.9 33.1L145.9 34.3L143.7 34.3L144.2 35.9C144.2 35.9 140 36.8 138.2 39.9C136.4 43.1 135.1 43.6 135.1 43.6C135.1 43.6 133.1 43.7 133.1 49.4C133.1 55.2 127.2 51.8 127.2 51.8C127.2 51.8 125.1 50.2 124.5 50.1C123.8 50 126.6 52.6 126.6 52.6L123 54.1C123 54.1 119.1 60.4 116.9 61.2C116.9 61.2 115.6 63 115.9 64.3C116.1 65.5 112.2 70.8 108.3 70.7L108.2 72.4L106.7 71.9L106.7 72.9C106.7 72.9 103.4 75.9 99.9 75.7C96.4 75.5 97.1 83.2 97.1 83.2C97.1 83.2 92.8 85.4 91.4 89.2C91.4 89.2 91 93.3 87.2 94.2C83.5 95.1 80.9 99.8 80.9 99.8L81.2 107.7L77.5 115.6L77.8 116.5L71.8 125.2L72.2 128.9L68.8 133.8C68.8 133.8 63 135.1 59.8 139.7L62.1 140.9C62.1 140.9 62.9 144.6 56.3 152.1C49.8 159.6 54.2 164.1 54.2 164.1L50.6 167.1L51.1 171.2L49.2 176.9L48.4 180.3L46.6 182.2C46.6 182.2 46.5 187.5 43.9 190.3C43.9 190.3 45.8 191.8 44.6 195L43.1 200C43.1 200 41.4 202.5 41.8 205.8M133.6 52.9L131.6 50.1L133.2 50.7ZM133.6 52.9M125.7 136.7C125.8 136.7 125.8 136.7 125.8 136.8C125.8 136.7 125.7 136.7 125.7 136.7ZM125.9 136.8C125.9 136.8 125.9 136.8 125.9 136.8C125.9 136.8 125.9 136.8 125.9 136.8ZM125 136.1C125 136.2 125.1 136.2 125.2 136.2C125.1 136.2 125 136.2 125 136.1ZM124.7 135.9C124.8 135.9 124.8 136 124.9 136C124.8 136 124.8 135.9 124.7 135.9ZM124.4 135.6C124.4 135.7 124.5 135.7 124.6 135.8C124.5 135.7 124.4 135.7 124.4 135.6ZM124.3 135.6C124.3 135.6 124.3 135.6 124.4 135.6C124.3 135.6 124.3 135.6 124.3 135.6ZM124.2 135.5C124.2 135.5 124.2 135.5 124.2 135.5C124.2 135.5 124.2 135.5 124.2 135.5ZM125.4 136.4C125.4 136.5 125.5 136.5 125.6 136.6C125.5 136.5 125.4 136.5 125.4 136.4ZM198.5 46.8C198.5 46.8 197.4 50.2 195.2 50.7C193.1 51.2 193.3 52.8 193.3 52.8C193.3 52.8 190.1 52.7 187.7 58.6C185.2 64.5 176.1 62.3 176.1 62.3L173.7 66.5C173.7 66.5 157.8 71.6 160.5 77.7C160.5 77.9 160.6 78 160.7 78.2L156.1 83.9L151.1 83.9L151.1 86.4C150.7 87.3 149.6 86.8 149.6 86.8C149.6 86.8 141.1 91.5 141 96.3C141 96.3 134.8 100 136 105.3L133.4 111.7L132.2 112.1L132.1 113C132.1 113 128.6 117.8 127 123.1L125.4 123.1C125.4 123.1 120.4 126.8 119.5 126.8C118.5 126.8 115.1 135 115.1 135L115.4 140.1L110.3 144.3L109.8 150.8L105.8 157.7L105.4 155.6L105.3 157.9C105.3 157.9 102 158.3 102 162.1C102 165.9 99.5 167.6 99.5 167.6C99.5 167.6 97.7 169 99.8 171.5C101.9 173.9 98.1 176.9 98.1 176.9L96.3 177.7L92.3 183.1L93.1 184.6L92.2 184.8L90.5 188L90.8 192.3L86.2 199.6L86.8 201.4L84.9 210.5L86.2 208.9L86.2 208.3C86.2 208.3 86.5 205.3 88.2 203.6C89.9 201.8 88.8 199.8 88.8 199.8C88.8 199.8 92 195.7 91.9 193.4C91.9 193.4 93.1 188.7 97 186.4C101 184.1 99.5 178 99 177.9C98.6 177.8 99.7 176 99.7 176C99.7 176 102.8 174.6 102.3 171.5C102.3 171.5 103.9 166.5 109.3 164.1C114.7 161.8 112.4 157.8 112.4 157.8C112.4 157.8 116.1 156.2 116.3 151.5C116.3 151.5 124.9 146.2 125.4 141.5C125.9 136.8 129.8 139.9 125.9 136.8C125.9 136.8 125.9 136.8 125.9 136.8C125.9 136.8 125.9 136.8 125.9 136.8L127 131C127 131 131.4 129.9 131.5 128.1L137.1 128.1C137.1 128.1 140.9 125.6 140.7 123.8C140.7 123.8 143.6 121.8 145.7 121.9C145.7 121.9 150 115.2 146.8 114.3C146.8 114.3 147.8 110.1 153.3 107.3C153.3 107.3 156.3 104.8 156.8 101.6L158.7 101L160.3 99L161.5 99C161.5 99 161.6 95.1 160.5 94.2C159.3 93.4 160.2 90.3 160.2 90.3C160.2 90.3 164.2 87.9 163.6 83.1L163.7 83.1L165.6 83.9C165.6 83.9 164.8 83.4 164.1 82.9L173.4 77.7L176.8 77.7L177.8 74.2C177.8 74.2 184.5 73.3 184.8 67.4C184.8 67.4 189 65.4 189.6 61.7C189.6 61.7 193.6 55.6 193.6 53.7C193.6 51.9 196.3 52.9 196.3 52.9L196.9 55.2L196.9 53.2L198.3 51.8L199.3 50.5L202.2 45.9C202.2 45.9 200.4 47.8 198.5 46.8M127.4 207.8C127.4 207.8 130.8 204.7 131.7 204.6L131.7 200.5L133.5 199.6L133.5 195.1L135.2 193.2L135.2 191.3L135.8 188.6L137.3 187.8L142.9 183.2L144.3 180.3L146.1 179.7L145.4 175.8L147.3 174.7L148.3 170.5L156.1 163.1L157.2 163.1L157.2 161.3L163.8 157.8L165.7 158.4L165.7 157.8C165.7 157.8 167.2 153.1 164.8 152.7C164.8 152.7 166.8 149.9 169.9 148.2L169.9 146.1L173 146.7L181.4 140.9C181.4 140.9 182.1 137.1 179.7 136.7C179.7 136.7 179.3 135 180.3 134.3C180.3 134.3 180.4 131.1 179.3 130.3C179.3 130.3 179.6 127 181.5 126L183.7 121.8L185.6 121.2L189.4 116.8L189.4 115.4L195.6 112.8L196.2 113.9L196.2 112.2C196.2 112.2 197.9 110.5 197.4 108.3C196.9 106.1 199.4 107.2 199.4 107.2L200 104.7C200 104.7 202.3 101 204.8 101C207.2 101 205.3 101 205.3 101L206 95.3L216 86L214.4 85.3L211.7 87.7L210.4 87.7L210.4 88.7C210.4 88.7 207 94.1 203.6 94.4C200.2 94.7 201 97.9 201 97.9C201 97.9 191.4 103.9 190.8 108.7C190.8 108.7 183.2 107.4 178.3 118.8L174.5 122L174.5 126.4L172.4 126.7L173.6 130.2L163.4 135.3L162.9 138.4L159.1 140.8L158.9 146.1L155.5 149.4L155.2 153.2L152.5 155.8L152.5 158.6L149.8 162.6L148.2 162.7L148 164.5L144.6 168.7C144.6 168.7 137.6 171 139.5 177.8C139.5 177.8 134.6 183.4 135.3 187L133.8 190.5L133.5 193.4L130.6 193.2L129.4 201.4L126 207.2L127.4 207.8'/%3E%3C/svg%3E");
+}
+
+:where(.byline-publication-preview) .home-newsletter-section::before {
+  background: #000000;
+  content: "";
+  inset: 0 calc(50% - 50vw) 0 30%;
+  -webkit-mask: var(--ww-scratch) right 40% / auto 210% no-repeat;
+  mask: var(--ww-scratch) right 40% / auto 210% no-repeat;
+  opacity: 0.26;
+  pointer-events: none;
+  position: absolute;
+}
+
+:where(.byline-publication-preview) .home-newsletter-section > * {
+  position: relative;
 }
 
 :where(.byline-publication-preview) .home-newsletter-section .article-newsletter-signup {
@@ -1074,27 +1362,23 @@
   width: auto;
 }
 
-:where(.byline-publication-preview) .home-newsletter-section .article-newsletter-kicker {
-  color: rgba(255, 255, 255, 0.78);
-  font-family: var(--font-ui);
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  margin: 0 0 10px;
-  text-transform: uppercase;
+/* The headline already says what the band is. */
+:is(:where(.byline-publication-preview) .home-newsletter-section, .byline-article-view) .article-newsletter-kicker {
+  display: none;
 }
 
-:where(.byline-publication-preview) .home-newsletter-section .article-newsletter-copy h2 {
+:is(:where(.byline-publication-preview) .home-newsletter-section, .byline-article-view) .article-newsletter-copy h2 {
   color: #ffffff;
   font-family: var(--font-headline);
-  font-size: clamp(1.7rem, 2.6vw, 2.4rem);
+  font-size: clamp(2.1rem, 4.3vw, 4rem);
   font-weight: 600;
-  letter-spacing: -0.018em;
-  line-height: 1.08;
+  letter-spacing: -0.038em;
+  line-height: 0.97;
   margin: 0;
+  text-wrap: balance;
 }
 
-:where(.byline-publication-preview) .home-newsletter-section .article-newsletter-copy p:last-child {
+:is(:where(.byline-publication-preview) .home-newsletter-section, .byline-article-view) .article-newsletter-copy p:last-child {
   color: rgba(255, 255, 255, 0.86);
   font-family: var(--font-serif);
   font-size: 1.05rem;
@@ -1102,15 +1386,15 @@
   margin: 12px 0 0;
 }
 
-:where(.byline-publication-preview) .home-newsletter-section .article-newsletter-kit .formkit-form,
-:where(.byline-publication-preview) .home-newsletter-section .article-newsletter-kit .formkit-form [data-style="clean"] {
+:is(:where(.byline-publication-preview) .home-newsletter-section, .byline-article-view) .article-newsletter-kit .formkit-form,
+:is(:where(.byline-publication-preview) .home-newsletter-section, .byline-article-view) .article-newsletter-kit .formkit-form [data-style="clean"] {
   background: transparent !important;
   border: 0 !important;
   max-width: none !important;
   padding: 0 !important;
 }
 
-:where(.byline-publication-preview) .home-newsletter-section .article-newsletter-kit .formkit-input {
+:is(:where(.byline-publication-preview) .home-newsletter-section, .byline-article-view) .article-newsletter-kit .formkit-input {
   background: #ffffff !important;
   border: 0 !important;
   border-radius: 0 !important;
@@ -1120,8 +1404,8 @@
   min-height: 50px;
 }
 
-:where(.byline-publication-preview) .home-newsletter-section .article-newsletter-kit .formkit-submit {
-  background: var(--ww-ink) !important;
+:is(:where(.byline-publication-preview) .home-newsletter-section, .byline-article-view) .article-newsletter-kit .formkit-submit {
+  background: #121212 !important;
   border-radius: 0 !important;
   color: #ffffff !important;
   font-family: var(--font-ui) !important;
@@ -1129,15 +1413,15 @@
   min-height: 50px;
 }
 
-:where(.byline-publication-preview) .home-newsletter-section .article-newsletter-kit .formkit-submit > span {
+:is(:where(.byline-publication-preview) .home-newsletter-section, .byline-article-view) .article-newsletter-kit .formkit-submit > span {
   background: transparent !important;
 }
 
-:where(.byline-publication-preview) .home-newsletter-section .article-newsletter-kit .formkit-powered-by-convertkit-container {
+:is(:where(.byline-publication-preview) .home-newsletter-section, .byline-article-view) .article-newsletter-kit .formkit-powered-by-convertkit-container {
   display: none !important;
 }
 
-:where(.byline-publication-preview) .home-newsletter-section .article-newsletter-generic-link {
+:is(:where(.byline-publication-preview) .home-newsletter-section, .byline-article-view) .article-newsletter-generic-link {
   color: #ffffff;
   font-family: var(--font-ui);
   font-weight: 700;
@@ -1158,43 +1442,18 @@
 }
 
 @media (max-width: 1040px) {
-  :where(.byline-publication-preview) .top-stories-layout {
-    grid-template-columns: 1fr;
-  }
-
-  :where(.byline-publication-preview) .home-story-lead,
-  :where(.byline-publication-preview) .top-stories-single .home-story-lead {
-    gap: 22px;
+  :where(.byline-publication-preview) .top-stories-single .home-story-lead:not(.home-story-no-image) {
+    gap: 16px;
     grid-template-columns: minmax(0, 1fr);
   }
 
-  :where(.byline-publication-preview) .home-story-lead .home-story-image {
+  :where(.byline-publication-preview) .top-stories-single .home-story-lead .home-story-image {
     grid-column: 1;
-    grid-row: 1;
-  }
-
-  :where(.byline-publication-preview) .home-story-lead .home-story-body {
-    grid-column: 1;
-    grid-row: 2;
-    max-width: 760px;
   }
 
   :where(.byline-publication-preview) .right-now-list {
     column-gap: 32px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing,
-  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing:first-child,
-  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing:last-child {
-    border-left: 0;
-    border-top: 1px solid var(--rule);
-    padding: 16px 0;
-  }
-
-  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing:nth-child(-n + 2) {
-    border-top: 0;
-    padding-top: 0;
   }
 
   :where(.byline-publication-preview) .opinion-package-layout {
@@ -1219,6 +1478,25 @@
   }
 }
 
+/* One column from here down, so headlines have room to grow. */
+@media (min-width: 641px) and (max-width: 900px) {
+  :where(.byline-publication-preview) .home-story-row h2 {
+    font-size: 1.75rem;
+  }
+
+  :where(.byline-publication-preview) :is(.home-story-focus, .home-story-opinion-lead) h2 {
+    font-size: 3.25rem;
+  }
+
+  :where(.byline-publication-preview) .home-story-field .home-story-image img {
+    aspect-ratio: 3 / 2;
+  }
+
+  :where(.byline-publication-preview) .field-rail .home-story-briefing h2 {
+    font-size: 1.75rem;
+  }
+}
+
 @media (max-width: 900px) {
   :where(.byline-publication-preview) .brief-digest-layout,
   :where(.byline-publication-preview) .special-coverage-layout,
@@ -1235,17 +1513,12 @@
   }
 
   :where(.byline-publication-preview) .in-focus {
-    padding-block: 36px 40px;
+    gap: 22px;
+    padding-block: 28px 40px;
   }
 
   :where(.byline-publication-preview) .home-story-opinion-lead .home-story-image img {
     aspect-ratio: 16 / 9;
-  }
-
-  :where(.byline-publication-preview) .more-utility-block + .more-utility-block {
-    border-left: 0;
-    border-top: 1px solid var(--rule);
-    padding-left: 0;
   }
 
   :where(.byline-publication-preview) .home-newsletter-section .article-newsletter-signup {
@@ -1259,22 +1532,43 @@
   }
 
   :where(.byline-publication-preview) .home-story-lead h2 {
-    font-size: 2rem;
-    line-height: 1.06;
+    font-size: 2.65rem;
+    letter-spacing: -0.038em;
+    line-height: 0.98;
+    text-wrap: pretty;
+  }
+
+  /* The archive link stays on the section name's line instead of under the tagline. */
+  :where(.byline-publication-preview) .opinion-package-header {
+    flex-wrap: nowrap;
+  }
+
+  /* Too narrow here for a summary worth reading. */
+  :where(.byline-publication-preview) .home-story-row .home-story-deck {
+    display: none;
+  }
+
+  /* The longest section name still fits on one line. */
+  :where(.byline-publication-preview) .more-weekly-header h2 {
+    font-size: 1.8rem;
+  }
+
+  /* On a phone the lead photo runs edge to edge. */
+  :where(.byline-publication-preview) .home-story-lead .home-story-image {
+    margin-inline: calc(var(--ww-shell-inline, 16px) * -1);
+  }
+
+  :where(.byline-publication-preview) .home-story-lead .home-story-credit {
+    padding-inline: var(--ww-shell-inline, 16px);
   }
 
   :where(.byline-publication-preview) .home-story-lead .home-story-deck {
-    font-size: 1.04rem;
+    font-size: 1.1rem;
     -webkit-line-clamp: 3;
   }
 
   :where(.byline-publication-preview) .right-now-list {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing:nth-child(2) {
-    border-top: 1px solid var(--rule);
-    padding-top: 16px;
   }
 
   :where(.byline-publication-preview) .home-story-row,
@@ -1299,15 +1593,20 @@
   :where(.byline-publication-preview) .home-story-brief-lead h2,
   :where(.byline-publication-preview) .home-story-special h2,
   :where(.byline-publication-preview) .home-story-field h2 {
-    font-size: 1.6rem;
+    font-size: 2.1rem;
+  }
+
+  :where(.byline-publication-preview) .home-story-row h2,
+  :where(.byline-publication-preview) .home-story-more-compact h2 {
+    font-size: 1.3rem;
   }
 
   :where(.byline-publication-preview) .home-story-focus h2 {
-    font-size: 1.9rem;
+    font-size: 2.5rem;
   }
 
   :where(.byline-publication-preview) .home-story-opinion-lead h2 {
-    font-size: 2rem;
+    font-size: 2.5rem;
   }
 
   :where(.byline-publication-preview) .opinion-rail {
@@ -1353,10 +1652,6 @@
     display: none;
   }
 
-  :where(.byline-publication-preview) .more-utility-block {
-    padding-right: 0;
-  }
-
   :where(.byline-publication-preview) .home-newsletter-section {
     padding-block: 36px;
   }
@@ -1389,7 +1684,7 @@
 
 .byline-publication-preview.live-home-shell > section + section,
 .byline-publication-preview[data-byline-preview-surface="studio"] > *:has(section) + *:has(section) {
-  margin-top: 64px;
+  margin-top: 88px;
 }
 
 /* An editor wrapper must not become a layout box of its own: no width, no
@@ -1410,6 +1705,6 @@
 
   .byline-publication-preview.live-home-shell > section + section,
   .byline-publication-preview[data-byline-preview-surface="studio"] > *:has(section) + *:has(section) {
-    margin-top: 48px;
+    margin-top: 60px;
   }
 }

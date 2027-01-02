@@ -26,6 +26,13 @@ describe("publication navigation", () => {
     expect(getNavigation("footer").map((item) => item.url)).toContain("/the-prowler/");
   });
 
+  it("gives the header every section the footer lists, after the chosen ones", async () => {
+    const { getNavigation } = await import("@/lib/publication");
+
+    expect(getNavigation("header").map((item) => item.label)).toEqual(["News", "Sports", "Features", "Arts & Culture"]);
+    expect(getNavigation("footer").map((item) => item.label)).toContain("Opinion");
+  });
+
   it("sends saved /sports/ links to current sports coverage instead of the archive", async () => {
     const { WEEKLY_WILDCAT_PUBLICATION } = await import("@/lib/publication");
     vi.stubEnv(

@@ -28,8 +28,21 @@ export type SearchIndexItem = {
   sortDate?: string;
   /** Additional searchable tokens not already represented by display fields. */
   searchTokens?: string[];
+  /** The story's own words, each once: found by their beginnings, never by a near miss. */
+  words?: string;
+  /** One small photograph for the result. */
+  image?: { src: string; position?: string };
   /** A video story's label; absent for an article. */
   video?: { duration: string | null };
+};
+
+/** Someone with a page of their own, offered above the stories when a search names them. */
+export type SearchPerson = {
+  name: string;
+  role: string;
+  href: string;
+  image?: string;
+  storyCount: number;
 };
 
 export type SearchUrlState = {
@@ -59,14 +72,27 @@ export const DEFAULT_SEARCH_STATE: SearchUrlState = {
   topic: ""
 };
 
+/** Archive pages keep their own section, so a story section counts only stories. */
+export const ARCHIVE_SECTION = "archives";
+
 export const SEARCH_URL_KEYS = ["q", "type", "section", "author", "topic"] as const;
 
+/** Case, accents and the kind of dash never decide whether something is found. */
 export function normalizeSearch(value: string) {
-  return value.toLowerCase().trim().replace(/\s+/g, " ");
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2012-\u2015]/g, "-").toLowerCase().trim().replace(/\s+/g, " ");
 }
 
+/** Words and scores: "63-0" stays whole, so a search for it finds that game. */
+export function tokenise(value: string): string[] {
+  return normalizeSearch(value).match(/\d{1,4}-\d{1,4}(?![\d-])|[a-z0-9]+/g) ?? [];
+}
+
+const FILLER_WORDS = new Set(["a", "an", "and", "at", "by", "for", "from", "in", "is", "of", "on", "or", "the", "to", "with"]);
+
 export function getSearchTerms(value: string) {
-  return normalizeSearch(value).split(/[^a-z0-9]+/).filter(Boolean);
+  const terms = tokenise(value);
+  const meaningful = terms.filter((term) => !FILLER_WORDS.has(term));
+  return meaningful.length > 0 ? meaningful : terms;
 }
 
 export function toSearchFacetValue(value: string) {
@@ -256,14 +282,11 @@ function levenshteinDistance(left: string, right: string, maxDistance: number) {
 }
 
 function typoDistanceForTerm(term: string) {
-  if (term.length < 4) return 0;
+  // A score one digit off is a different game.
+  if (term.length < 4 || /\d/.test(term)) return 0;
   if (term.length < 7) return 1;
 
   return 2;
-}
-
-function tokenise(value: string) {
-  return normalizeSearch(value).split(/[^a-z0-9]+/).filter(Boolean);
 }
 
 function hasTypoMatch(term: string, values: string[]) {
@@ -276,6 +299,13 @@ function hasTypoMatch(term: string, values: string[]) {
   return values.some((value) =>
     tokenise(value).some((token) => levenshteinDistance(term, token, maxDistance) <= maxDistance)
   );
+}
+
+/** One or two letters, and any number or score, match the start of a word; the rest match anywhere. */
+const startsWord = (term: string) => term.length < 3 || /^\d/.test(term);
+
+function contains(text: string, term: string) {
+  return startsWord(term) ? ` ${text.replace(/[^a-z0-9-]+/g, " ")}`.includes(` ${term}`) : text.includes(term);
 }
 
 type SearchTermMatch = {
@@ -303,15 +333,16 @@ function matchSearchTerm(item: SearchIndexItem, term: string): SearchTermMatch {
     ...topics,
     ...additionalTokens
   ].join(" "));
-  const titleMatch = title.includes(term);
-  const sectionMatch = section.includes(term);
-  const authorMatch = author.includes(term);
-  const topicMatch = topics.some((topic) => normalizeSearch(topic).includes(term));
-  const broadMatch = broad.includes(term);
-  const fuzzy = !broadMatch && hasTypoMatch(term, [title, section, author, ...topics, ...additionalTokens]);
+  const titleMatch = contains(title, term);
+  const sectionMatch = contains(section, term);
+  const authorMatch = contains(author, term);
+  const topicMatch = topics.some((topic) => contains(normalizeSearch(topic), term));
+  const broadMatch = contains(broad, term);
+  const wordMatch = !broadMatch && ` ${item.words ?? ""}`.includes(` ${term}`);
+  const fuzzy = !broadMatch && !wordMatch && hasTypoMatch(term, [title, section, author, ...topics, ...additionalTokens]);
 
   return {
-    matched: broadMatch || fuzzy,
+    matched: broadMatch || wordMatch || fuzzy,
     fuzzy,
     title: titleMatch,
     titlePrefix: title.startsWith(term),
@@ -399,59 +430,49 @@ export function matchesSearchFilters(item: SearchIndexItem, state: SearchUrlStat
   return true;
 }
 
-export function limitMixedResults(results: SearchIndexItem[]) {
-  const counts: Record<SearchItemKind, number> = {
-    story: 0,
-    archive: 0,
-    team: 0,
-    season: 0,
-    game: 0
-  };
-  const caps: Record<SearchItemKind, number> = {
-    story: 12,
-    archive: 8,
-    team: 8,
-    season: 8,
-    game: 4
-  };
-  const limited: SearchIndexItem[] = [];
-
-  results.forEach((item) => {
-    const kind = getItemKind(item);
-
-    if (limited.length >= 24 || counts[kind] >= caps[kind]) {
-      return;
-    }
-
-    counts[kind] += 1;
-    limited.push(item);
-  });
-
-  return limited;
-}
-
+/** Every match, best first; with nothing typed, everything the filters allow, in the index's own order. */
 export function searchIndex(items: SearchIndexItem[], state: SearchUrlState) {
   const filteredItems = items.filter((item) => matchesSearchFilters(item, state));
   const terms = getSearchTerms(state.query);
 
   if (terms.length === 0) {
-    const browseItems = state.type === "all" ? filteredItems.filter((item) => getItemKind(item) !== "game") : filteredItems;
-
-    return browseItems.slice(0, 8);
+    return state.type === "all" ? filteredItems.filter((item) => getItemKind(item) !== "game") : filteredItems;
   }
 
-  const scoredResults = filteredItems
+  return filteredItems
     .map((item) => ({ item, score: scoreSearchResult(item, terms) }))
     .filter(({ score }) => Number.isFinite(score))
     .sort(
       (left, right) =>
+        // Record books follow the reporting, however well their titles match.
+        Number(getItemKind(left.item) === "archive") - Number(getItemKind(right.item) === "archive") ||
         right.score - left.score ||
         (right.item.sortDate ?? right.item.date).localeCompare(left.item.sortDate ?? left.item.date) ||
         left.item.title.localeCompare(right.item.title)
     )
     .map(({ item }) => item);
+}
 
-  return state.type === "all" ? limitMixedResults(scoredResults) : scoredResults.slice(0, 24);
+/** How many of these items each section holds, for the section buttons. */
+export function countSections(items: SearchIndexItem[]) {
+  const counts = new Map<string, number>();
+  for (const item of items) counts.set(getSectionKey(item), (counts.get(getSectionKey(item)) ?? 0) + 1);
+  return counts;
+}
+
+/** People whose name holds every word of the search, or nearly does. */
+export function searchPeople(people: SearchPerson[], query: string, limit = 3) {
+  const terms = getSearchTerms(query);
+  if (terms.length === 0) return [];
+  return people
+    .filter((person) => terms.every((term) => contains(normalizeSearch(person.name), term) || hasTypoMatch(term, [person.name])))
+    .slice(0, limit);
+}
+
+/** The searched words found only inside the story, so a result can say why it is listed. */
+export function termsOnlyInStory(item: SearchIndexItem, terms: string[]) {
+  const shown = normalizeSearch([item.title, item.excerpt, item.category, item.author].join(" "));
+  return terms.filter((term) => !contains(shown, term) && ` ${item.words ?? ""}`.includes(` ${term}`));
 }
 
 export type SearchHighlightPart = {
@@ -473,7 +494,11 @@ export function highlightText(value: string, terms: string[]): SearchHighlightPa
     return [{ text: value, matched: false }];
   }
 
-  const pattern = new RegExp(`(${normalizedTerms.map(escapeRegExp).join("|")})`, "gi");
+  // Mirrors contains(), and accepts any dash in a score.
+  const pattern = new RegExp(
+    `(${normalizedTerms.map((term) => `${startsWord(term) ? "(?<![a-z0-9])" : ""}${escapeRegExp(term).replace(/-/g, "[-\u2012-\u2015]")}`).join("|")})`,
+    "gi"
+  );
   const parts: SearchHighlightPart[] = [];
   let lastIndex = 0;
 

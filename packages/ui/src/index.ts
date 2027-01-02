@@ -9,6 +9,7 @@ export * from "./HomepagePackages";
 export * from "./package-dom";
 export * from "./story-view";
 export * from "./StoryCard";
+export * from "./unbroken-scores";
 export * from "./LeadPackage";
 export * from "./SportsPackage";
 export * from "./sports-view";

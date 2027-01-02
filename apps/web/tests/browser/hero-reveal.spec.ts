@@ -41,8 +41,7 @@ async function openReveal(page: Page, url: string) {
 type Rects = { header: DOMRect; hero: DOMRect; surface: DOMRect; scrollY: number; viewportHeight: number };
 const measure = (page: Page): Promise<Rects> => page.evaluate(() => {
   const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().toJSON();
-  // Article pages lay `.site-header` out with `display: contents`, so the section nav, its last row, marks the header's bottom edge.
-  return { header: { ...rect('.section-nav'), height: rect('.section-nav').bottom + window.scrollY }, hero: rect('.hero-reveal'), surface: rect('.hero-reveal-content'), scrollY: window.scrollY, viewportHeight: window.innerHeight };
+  return { header: rect('.site-header'), hero: rect('.hero-reveal'), surface: rect('.hero-reveal-content'), scrollY: window.scrollY, viewportHeight: window.innerHeight };
 });
 
 const near = (actual: number, expected: number, tolerance = 1) => expect(Math.abs(actual - expected), `${actual} vs ${expected}`).toBeLessThanOrEqual(tolerance);
@@ -74,7 +73,8 @@ async function expectRevealGeometry(page: Page) {
       }, rects.surface.top - 2);
       expect(layers.hero, `hero shows directly above the surface at ${Math.round(progress * 100)}%`).toBe(true);
     }
-    const covering = await page.evaluate((y) => Boolean(document.elementFromPoint(window.innerWidth / 2, y)?.closest('.hero-reveal-content')), Math.min(rects.surface.top + 4, rects.viewportHeight - 4));
+    // A pinned header bar paints over whatever reaches the top, so look just below it.
+    const covering = await page.evaluate((y) => Boolean(document.elementFromPoint(window.innerWidth / 2, y)?.closest('.hero-reveal-content')), Math.min(Math.max(rects.surface.top, rects.header.bottom) + 4, rects.viewportHeight - 4));
     expect(covering, `surface paints over the hero at ${Math.round(progress * 100)}%`).toBe(true);
   }
   const covered = await measure(page);

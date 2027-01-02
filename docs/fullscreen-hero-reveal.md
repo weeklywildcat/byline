@@ -102,8 +102,8 @@ below); it is the same file as the story's `NewsArticle` image, used once.
 - **Static export.** Plain HTML, CSS and one inline script, consistent with the
   `output: "export"` rule in `AGENTS.md`. Do not move the header-fit logic into a
   client framework hook.
-- **Article pages.** The docked logo bar (`.sticky-logo-bar`) covers the top 65px of
-  the viewport once the reader scrolls, so the pinned hero's top edge sits behind
+- **Article pages.** The pinned header bar (`.site-header--pinned`) covers the top 50px of
+  the viewport (43px on phones) once the reader scrolls, so the pinned hero's top edge sits behind
   it. Keep important parts of the photograph and copy out of that strip. The scroll
   cue lands the content just beneath the bar through the page's
   `scroll-padding-top`.

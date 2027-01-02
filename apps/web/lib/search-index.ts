@@ -1,4 +1,4 @@
-import type { SearchIndexItem } from "@/lib/search";
+import type { SearchIndexItem, SearchPerson } from "@/lib/search";
 
 export const SEARCH_INDEX_SCHEMA_VERSION = 1 as const;
 export const SEARCH_INDEX_URL = "/_byline/search-index.json";
@@ -6,6 +6,7 @@ export const SEARCH_INDEX_URL = "/_byline/search-index.json";
 export type SearchIndexDocument = {
   schemaVersion: typeof SEARCH_INDEX_SCHEMA_VERSION;
   items: SearchIndexItem[];
+  people: SearchPerson[];
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -45,14 +46,22 @@ function isSearchIndexItem(value: unknown): value is SearchIndexItem {
     (value.topicLabels === undefined || isStringRecord(value.topicLabels)) &&
     (value.sortDate === undefined || typeof value.sortDate === "string") &&
     (value.searchTokens === undefined || isStringArray(value.searchTokens)) &&
+    (value.words === undefined || typeof value.words === "string") &&
+    (value.image === undefined || (isRecord(value.image) && typeof value.image.src === "string" && (value.image.position === undefined || typeof value.image.position === "string"))) &&
     (value.video === undefined || (isRecord(value.video) && (value.video.duration === null || typeof value.video.duration === "string")))
   );
 }
 
-export function createSearchIndexDocument(items: SearchIndexItem[]): SearchIndexDocument {
+function isSearchPerson(value: unknown): value is SearchPerson {
+  return isRecord(value) && typeof value.name === "string" && typeof value.role === "string" && typeof value.href === "string" &&
+    typeof value.storyCount === "number" && (value.image === undefined || typeof value.image === "string");
+}
+
+export function createSearchIndexDocument(items: SearchIndexItem[], people: SearchPerson[] = []): SearchIndexDocument {
   return {
     schemaVersion: SEARCH_INDEX_SCHEMA_VERSION,
-    items
+    items,
+    people
   };
 }
 
@@ -65,8 +74,14 @@ export function parseSearchIndexDocument(value: unknown): SearchIndexDocument {
     throw new Error("Search index contains an invalid item.");
   }
 
+  const people = value.people ?? [];
+  if (!Array.isArray(people) || !people.every(isSearchPerson)) {
+    throw new Error("Search index contains an invalid person.");
+  }
+
   return {
     schemaVersion: SEARCH_INDEX_SCHEMA_VERSION,
-    items: value.items
+    items: value.items,
+    people
   };
 }

@@ -138,7 +138,7 @@ describe("a video story is a watch page", () => {
     expect(view.category).toEqual({ label: "News", href: "/category/news/" });
     expect(view.contributors.map((contributor) => contributor.name)).toEqual(["Gibson Bell"]);
     expect(view.relatedStories.map((card) => card.id)).toEqual(expect.arrayContaining([22, 23]));
-    expect(html).toContain("Related Stories");
+    expect(html).toContain("More stories");
   });
 });
 

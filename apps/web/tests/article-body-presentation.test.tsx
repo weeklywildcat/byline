@@ -31,7 +31,7 @@ describe("Photo", () => {
   it("keeps its caption a semantic caption and its sizes matched to its width", () => {
     const html = render({ ...FIXTURE_BLOCKS.photo, placement: "column", phone: "bleed" });
     expect(html).toMatch(/<figure class="byline-photo"><img [^>]+><figcaption><p class="byline-caption">/);
-    expect(sizesOf(html)).toBe("(min-width: 800px) 760px, 100vw");
+    expect(sizesOf(html)).toBe("(min-width: 760px) 720px, 100vw");
     expect(sizesOf(render({ ...FIXTURE_BLOCKS.photo, placement: "full" }))).toBe("100vw");
   });
 });

@@ -32,8 +32,8 @@ export function defineGeometry(variant: Variant) {
       const body = page.locator('.article-body');
       const measure = (selector: string) => body.locator(selector).first().boundingBox().then((box) => box!);
       const blocks = [
-        ['prose', await measure(':scope > p'), 760],
-        ['alignwide', await measure(':scope > .wp-block-image.alignwide'), 1040],
+        ['prose', await measure(':scope > p'), 720],
+        ['alignwide', await measure(':scope > .wp-block-image.alignwide'), 1140],
         ['alignfull', await measure(':scope > .wp-block-image.alignfull'), 1440]
       ] as const;
       for (const [name, box, maximum] of blocks) {
@@ -44,7 +44,7 @@ export function defineGeometry(variant: Variant) {
         expect(Math.abs((box.x - canvas.left) - (canvas.right - (box.x + box.width))), label).toBeLessThanOrEqual(2 * 2);
       }
       const after = await page.locator('.article-after').boundingBox();
-      expect(after!.width).toBeLessThanOrEqual(1040 + 0.5);
+      expect(after!.width).toBeLessThanOrEqual(1140 + 0.5);
       near(after!.x + after!.width / 2, canvas.center, 2);
 
       const geometry = await body.evaluate((body) => {

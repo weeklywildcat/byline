@@ -22,10 +22,10 @@ interface Props {
   metadata?: Metadata;
   themeColor?: string;
   noCanonical?: boolean;
-  stickyLogo?: boolean;
-  stickyNav?: boolean;
-  // Article pages omit the masthead's build date; the homepage masthead is its h1.
-  hideMastheadDate?: boolean;
+  stickyHeader?: boolean;
+  // A story page: the logo sits in the middle of the bar, and a thin line tracks how far through it the reader is.
+  story?: boolean;
+  // The homepage masthead is the page's h1.
   homepage?: boolean;
   // A story's Site navigation choice, resolved by the page before it renders the layout.
   // "story-overlay" is the Minimal navigation: menu, logo and search over the story opening.
@@ -33,10 +33,12 @@ interface Props {
   chromeLogo?: "center" | "start";
   // The Prowler's satire section and stories wear its own wordmark.
   masthead?: "publication" | "prowler";
+  // The address of the section a story was filed in; any other page is its own.
+  section?: string;
   // The Story this page is (public facts only), so Byline-managed pageviews carry its content ID, type and section.
   analyticsContent?: AnalyticsContent | null;
 }
-const { metadata = {}, themeColor, noCanonical = false, stickyLogo = false, stickyNav = false, hideMastheadDate = false, homepage = false, chrome = "standard", chromeLogo = "center", masthead = "publication", analyticsContent = null } = Astro.props;
+const { metadata = {}, themeColor, noCanonical = false, stickyHeader = false, story = false, homepage = false, chrome = "standard", chromeLogo = "center", masthead = "publication", section = Astro.url.pathname, analyticsContent = null } = Astro.props;
 const overlay = chrome === "story-overlay";
 const publication = getPublicationConfig();
 const activeTheme = getActiveTheme();
@@ -94,6 +96,8 @@ const style = Object.entries(getThemeCssVariables(activeTheme.tokens)).map(([key
     {/* Only the Minimal story navigation draws behind the status bar, so only it opts into the full screen and clears the insets itself. */}
     <meta name="viewport" content={overlay ? "width=device-width, initial-scale=1, viewport-fit=cover" : "width=device-width, initial-scale=1"} />
     {themeColor && <meta name="theme-color" content={themeColor} />}
+    {/* Hold the first frame until the header is parsed. A page that arrives slowly would otherwise paint without its logo, and the browser would drop the logo's move between pages. */}
+    <link rel="expect" href="#main-content" blocking="render" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="robots" content={robotContent} />
@@ -110,84 +114,27 @@ const style = Object.entries(getThemeCssVariables(activeTheme.tokens)).map(([key
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
-    {(stickyLogo || overlay) && <div class="read-progress" aria-hidden="true"><span data-read-progress></span></div>}
-    <SiteHeader mode={overlay ? "story-overlay" : "standard"} logoAlign={chromeLogo} sticky={overlay ? undefined : stickyLogo ? "logo" : stickyNav ? "nav" : undefined} showDate={!hideMastheadDate} homepage={homepage} masthead={masthead} />
+    {story && <div class="read-progress" aria-hidden="true"><span data-read-progress></span></div>}
+    <SiteHeader mode={overlay ? "story-overlay" : "standard"} logoAlign={chromeLogo} sticky={stickyHeader && !overlay} centered={story} homepage={homepage} masthead={masthead} section={section} />
     {overlay && <script>
       import { startStoryNavigation } from "@byline/ui/story-navigation-client";
       startStoryNavigation(document);
     </script>}
     <span id="main-content" tabindex="-1"></span>
-    {stickyNav && <script is:inline>
+    {stickyHeader && !overlay && <script is:inline>
       (function () {
-        var nav = document.querySelector(".site-header--nav > .section-nav");
-        if (!nav) return;
-        // Mark the nav while it is pinned so its shadow only shows then.
-        function update() { nav.classList.toggle("is-stuck", nav.getBoundingClientRect().top <= 0.5); }
+        var header = document.querySelector(".site-header--pinned");
+        if (!header) return;
+        // Mark the bar while it is pinned. Phones pin it at a negative top, keeping just
+        // the section links on screen, and show a shadow; browsers without scroll
+        // timelines slim the wide bar from this class too.
+        function update() {
+          var pinnedAt = parseFloat(getComputedStyle(header).top) || 0;
+          header.classList.toggle("is-stuck", window.scrollY > 0 && header.getBoundingClientRect().top <= pinnedAt + 0.5);
+        }
         window.addEventListener("scroll", update, { passive: true });
         window.addEventListener("resize", update);
         update();
-      })();
-    </script>}
-    {stickyLogo && <script is:inline>
-      (function () {
-        var bar = document.querySelector("[data-sticky-logo-bar]");
-        var link = document.querySelector(".site-header--logo > .masthead-logo");
-        var utility = document.querySelector(".site-header--logo > .site-utility");
-        var logo = link && link.querySelector("img");
-        if (!bar || !logo || !utility) return;
-
-        // Pinning itself is native position: sticky (compositor-driven, so it
-        // never lags or overshoots on momentum scrolling). This only sets the
-        // size, tied to scroll: the logo shrinks into the bar as it pins.
-        var BAR_HEIGHT = 46;   // docked bar height
-        var LOGO_HEIGHT = 26;  // docked logo height
-        var RAMP = 150;        // scroll distance over which the logo shrinks
-        var STICK_TOP = 10;    // matches the logo's sticky top in CSS
-        var start = 0;         // scroll position where the logo begins to pin
-        var logoHeight = 0;
-        var barHeight = 0;
-        var width = 0;
-
-        // Browsers with scroll-driven animations run the dock in CSS, off the
-        // main thread. Safari fires scroll events in coarse steps while a swipe
-        // is coasting, so driving this from a listener visibly jumps there.
-        var cssDriven = window.CSS && CSS.supports && CSS.supports("animation-timeline: scroll()");
-
-        function measure() {
-          var top = utility.getBoundingClientRect().bottom + window.scrollY;
-          var margin = parseFloat(getComputedStyle(link).marginTop) || 0;
-          logoHeight = logo.offsetHeight;
-          barHeight = margin + logoHeight;
-          start = top + margin - STICK_TOP;
-          // The strip covers the logo's resting box and overlaps it, so nothing shifts.
-          bar.style.height = barHeight + "px";
-          bar.style.marginBottom = -barHeight + "px";
-          if (cssDriven) {
-            var root = document.documentElement;
-            root.style.setProperty("--dock-start", Math.max(0, start) + "px");
-            root.style.setProperty("--dock-ramp", RAMP + "px");
-            root.style.setProperty("--dock-logo-scale", LOGO_HEIGHT / logoHeight);
-            root.style.setProperty("--dock-bar-scale", BAR_HEIGHT / barHeight);
-            root.classList.add("dock-css");
-          }
-        }
-
-        function update() {
-          if (cssDriven || !logoHeight) return;
-          var p = Math.max(0, Math.min(1, (window.scrollY - start) / RAMP));
-          var e = p * p * (3 - 2 * p);
-          logo.style.transform = "scale(" + (1 + e * (LOGO_HEIGHT / logoHeight - 1)) + ")";
-          bar.style.transform = "scaleY(" + (1 + e * (BAR_HEIGHT / barHeight - 1)) + ")";
-          bar.style.setProperty("--dock", e);
-        }
-
-        function refresh() { width = window.innerWidth; measure(); update(); }
-        if (!cssDriven) window.addEventListener("scroll", update, { passive: true });
-        // Mobile Safari fires resize as its toolbars collapse mid-scroll; only a
-        // width change moves the layout, so skip the forced re-measure otherwise.
-        window.addEventListener("resize", function () { if (window.innerWidth !== width) refresh(); });
-        window.addEventListener("load", refresh);
-        refresh();
       })();
     </script>}
     <slot />

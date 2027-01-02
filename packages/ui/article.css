@@ -155,7 +155,6 @@ html[data-byline-theme="weekly-wildcat"] .byline-article-view .article-header h1
 /* Weekly Wildcat: Erode headlines, Newsreader reading text. Scoped to the theme
    root, which both the public site and Studio's article preview set. */
 html[data-byline-theme="weekly-wildcat"] .byline-article-view .article-header h1 { font-family: var(--font-headline); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; text-wrap: balance; }
-html[data-byline-theme="weekly-wildcat"] .byline-article-view.article-shell-opinion .article-header h1 { font-family: "Libre Caslon Condensed", Georgia, "Times New Roman", serif; font-size: 3.2rem; font-weight: 500; letter-spacing: 0; line-height: 1.04; }
 html[data-byline-theme="weekly-wildcat"] .byline-article-view .article-excerpt { font-family: var(--font-serif); font-size: 1.1rem; line-height: 1.45; }
 html[data-byline-theme="weekly-wildcat"] .byline-article-view .story-teaser h2, html[data-byline-theme="weekly-wildcat"] .byline-article-view .about-writer-body h3, html[data-byline-theme="weekly-wildcat"] .byline-article-view .article-tip-callout h2 { font-family: var(--font-headline); font-weight: 600; letter-spacing: -0.01em; }
 @media (max-width: 640px) {
@@ -163,7 +162,6 @@ html[data-byline-theme="weekly-wildcat"] .byline-article-view .story-teaser h2, 
   .byline-article-view .featured-image-caption-row { display: grid; gap: 5px; }
   .byline-article-view .photo-credit { max-width: none; text-align: left; }
   .byline-article-view .article-header h1 { font-size: 2rem; }
-  html[data-byline-theme="weekly-wildcat"] .byline-article-view.article-shell-opinion .article-header h1 { font-size: 2.4rem; }
 
   /* On phones, contributor photos get their own row instead of consuming the
      left column and squeezing long/multi-writer bylines. */
@@ -268,4 +266,170 @@ html[data-byline-theme="weekly-wildcat"] .byline-article-view .article-series-pa
   .byline-article-view .article-primary-video { margin-inline: calc((100% - min(var(--article-wide-width), 100cqi - 40px)) / 2); }
 }
 /* The card label takes the font of the kicker it sits in, like the section name beside it. */
-.story-video-badge { color: var(--accent); text-transform: uppercase; white-space: nowrap; }
+.story-video-badge { color: var(--accent); white-space: nowrap; }
+.unbroken-score { white-space: nowrap; }
+
+/* --- Weekly Wildcat: the standard story page ---------------------------------
+   One centre line from the headline to the text: headline, deck, a single quiet
+   byline, the photograph, then the story, each a step narrower than the last.
+   Phones keep everything on the left edge. After the story: who wrote it, the
+   newsletter in a slim band, and one row of stories. */
+html[data-byline-theme="weekly-wildcat"] .byline-article-view {
+  & .article-header-standard {
+    --page-width: min(var(--article-wide-width), 100cqi);
+    border: 0;
+    margin: 0 calc((100% - var(--page-width)) / 2) clamp(28px, 4cqi, 44px);
+    padding: 0;
+  }
+  & .article-header-standard h1 {
+    font-size: clamp(2.65rem, 7.2cqi, 5.1rem);
+    letter-spacing: -.04em;
+    line-height: 1;
+    margin: 14px 0 0;
+  }
+  & .article-header-long-title h1 { font-size: clamp(2.3rem, 5.2cqi, 3.9rem); letter-spacing: -.034em; line-height: 1.04; }
+  &.article-shell-opinion .article-header-standard h1 { font-weight: 400; letter-spacing: -.045em; }
+  & .article-header-standard .article-excerpt {
+    color: var(--ink);
+    font-size: clamp(1.22rem, 2cqi, 1.4rem);
+    line-height: 1.38;
+    margin-top: clamp(16px, 2.2cqi, 24px);
+    max-width: 36em;
+    text-wrap: pretty;
+  }
+  & .article-header-standard .article-excerpt p { margin: 0; }
+  & .article-header-standard .article-meta-block { border: 0; margin-top: 22px; padding: 0; }
+  & .article-header-standard :is(.featured-image, .article-primary-video) { margin: 26px 0 0; }
+  & .featured-image img { border: 0; }
+
+  /* Labels read like the homepage's: small capitals, all one size. */
+  & :is(.article-section-label, .article-video-label, .article-series-label) { font-size: .82rem; letter-spacing: .035em; text-transform: uppercase; }
+  & .article-author-line { font-family: var(--font-headline); font-size: 1.15rem; font-weight: 600; letter-spacing: -.01em; }
+  & .article-author-line a { text-decoration-color: transparent; }
+  & .article-author-line a:is(:hover, :focus-visible) { text-decoration-color: currentColor; }
+  & .article-timing { column-gap: 12px; font-family: var(--font-ui); font-size: .72rem; gap: 3px 12px; letter-spacing: .035em; text-transform: uppercase; }
+
+  /* Story text. */
+  & .article-body :is(h2, h3, h4) { letter-spacing: -.025em; line-height: 1.06; text-wrap: balance; }
+  & .article-body > h2 { font-size: clamp(1.75rem, 3cqi, 2.3rem); margin: 1.35em 0 .5em; }
+  & .article-body > h3 { font-size: clamp(1.4rem, 2.2cqi, 1.65rem); }
+  & .article-body > :is(blockquote, .wp-block-quote) { border-left-width: 5px; color: var(--ink); font-family: var(--font-headline); font-size: 1.55rem; letter-spacing: -.015em; line-height: 1.28; padding-left: 24px; }
+  & .article-body .byline-pull-quote:not([data-presentation]) blockquote { font-size: clamp(1.8rem, 3.6cqi, 2.7rem); font-weight: 600; letter-spacing: -.03em; line-height: 1.08; }
+  & .article-body :is(.byline-pull-quote, .byline-final-score) { border-block-start-width: 3px; }
+  & .article-body .byline-final-score-team { font-size: clamp(1.5rem, 3.2cqi, 2.1rem); font-weight: 400; letter-spacing: -.02em; }
+  & .article-body .byline-final-score-value { font-size: clamp(2.8rem, 6cqi, 4.25rem); font-weight: 400; letter-spacing: -.04em; line-height: .95; }
+  & .article-body .byline-final-score-row[data-winner] :is(.byline-final-score-team, .byline-final-score-value) { font-weight: 600; }
+
+  /* After the text. */
+  & .article-tags { align-items: baseline; border: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 40px; padding: 0; }
+  & .article-tags h2 { color: var(--muted); font-size: .72rem; letter-spacing: .035em; margin: 0; text-transform: uppercase; }
+  & .article-tags div { gap: 4px 12px; }
+  & .article-tags span { border: 0; color: var(--ink); font-size: .85rem; font-weight: 600; padding: 0; text-transform: none; }
+  & .article-series-guide { border-top: 3px solid var(--ink); }
+  & .article-series-guide-header h2 { font-size: clamp(1.9rem, 3.4cqi, 2.6rem); letter-spacing: -.03em; line-height: 1; }
+
+  /* Who wrote it: a small note under the story, not a section of the page. */
+  & .about-writer { border-top: 1px solid var(--rule); margin-top: 44px; padding-top: 22px; }
+  & .about-writer .section-heading { clip-path: inset(50%); height: 1px; margin: 0; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
+  & .about-writer-layout { align-items: center; gap: 14px; }
+  & .about-writer-layout:has(.about-writer-bio) { align-items: start; }
+  & .about-writer-avatar { font-size: 1.2rem; height: 56px; width: 56px; }
+  & .about-writer-body { align-items: baseline; display: flex; flex-wrap: wrap; gap: 2px 10px; }
+  & .about-writer-body h3 { font-size: 1.2rem; letter-spacing: -.01em; line-height: 1.2; }
+  & .about-writer-role { margin: 0; }
+  & .about-writer-bio { flex: 1 0 100%; font-size: 1.05rem; margin: 2px 0 0; order: 1; }
+  & .about-writer-links { flex: 1 0 100%; margin: 0; order: 2; }
+
+  & .article-live { margin-top: clamp(44px, 6cqi, 68px); }
+  & .article-live-heading { font-size: clamp(2.1rem, 3.7cqi, 3.25rem); letter-spacing: -.032em; line-height: 1; }
+
+  & .article-after { gap: 40px; margin-top: 48px; }
+  & .article-after .section-heading { border: 0; border-top: 3px solid var(--ink); margin: 0 0 22px; padding: 14px 0 0; }
+  & .article-after .section-heading h2 { color: var(--ink); font-family: var(--font-headline); font-size: clamp(1.7rem, 2.6cqi, 2rem); font-weight: 600; letter-spacing: -.028em; line-height: 1; }
+  & .article-after .section-heading p { display: none; }
+  & .article-story-grid { gap: 28px 24px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  & .article-story-grid .story-teaser { align-content: start; border: 0; gap: 10px; margin: 0; padding: 0; }
+  & .article-story-grid .story-teaser .featured-image img { aspect-ratio: 3 / 2; height: auto; object-fit: cover; }
+  & .article-story-grid .story-teaser h2 { font-size: 1.22rem; letter-spacing: -.018em; line-height: 1.14; margin-top: 6px; }
+  & .article-story-grid .story-excerpt { display: none; }
+  & .article-story-grid .article-byline { font-size: .72rem; gap: 2px 12px; letter-spacing: .035em; text-transform: uppercase; }
+  & .article-story-grid .article-byline > * + *::before { content: none; }
+  & .article-story-grid .article-byline > span { color: var(--accent); font-weight: 700; }
+
+  /* One line, with a plain link. */
+  & .article-tip-callout { align-items: baseline; border: 0; border-top: 1px solid var(--rule); gap: 6px 20px; padding: 18px 0 0; }
+  & .article-tip-callout h2 { font-size: 1.2rem; letter-spacing: -.01em; line-height: 1.2; }
+  & .article-tip-callout svg { color: var(--accent); margin-right: 10px; vertical-align: -.16em; }
+  & .article-tip-callout p { display: none; }
+  & .article-tip-callout a { border: 0; color: var(--accent); font-size: .85rem; min-height: 0; padding: 6px 0; text-decoration: underline; text-transform: none; text-underline-offset: 4px; }
+  & .article-tip-callout a:is(:hover, :focus-visible) { background: none; color: var(--ink); }
+}
+
+@container byline-content (min-width: 680px) {
+  html[data-byline-theme="weekly-wildcat"] .byline-article-view {
+    & .article-header-standard { text-align: center; }
+    & .article-header-standard .article-kicker { justify-content: center; }
+    & .article-header-standard h1 { margin-inline: auto; max-width: 15em; }
+    & .article-header-standard .article-excerpt { margin-inline: auto; max-width: 34em; text-wrap: balance; }
+    & .article-header-standard .article-athlete-meta { justify-content: center; }
+
+    /* The byline is one line. The writers' photos are in the note that ends the story. */
+    & .article-header-standard .article-meta-block { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; margin-top: 20px; }
+    & .article-header-standard .article-avatars { display: none; }
+    & .article-header-standard .article-byline-text { align-items: baseline; display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; }
+    & .article-header-standard .article-author-line { font-size: 1.05rem; }
+    & .article-header-standard .article-timing { justify-content: center; }
+
+    /* Between the headline's width and the text's, so it leads down into the story. */
+    & .article-header-standard :is(.featured-image, .article-primary-video) { margin: 30px auto 0; max-width: 960px; }
+    & .article-header-standard figcaption { text-align: left; }
+  }
+}
+
+/* A tablet barely wider than the text: one width for everything. */
+@container byline-content (min-width: 720px) and (max-width: 759.98px) {
+  html[data-byline-theme="weekly-wildcat"] .byline-article-view {
+    & .article-header-standard { --page-width: var(--article-width); }
+    & .article-after { max-width: var(--article-width); }
+  }
+}
+
+/* Fewer stories take a picture beside the headline rather than leave the row half empty. */
+@container byline-content (min-width: 601px) {
+  html[data-byline-theme="weekly-wildcat"] .byline-article-view {
+    & .article-story-grid:not(:has(> :nth-child(4))) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    & .article-story-grid:not(:has(> :nth-child(3))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    & .article-story-grid:not(:has(> :nth-child(3))) .story-teaser:not(.story-teaser-no-image) { gap: 18px; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+
+    /* A single story sits under the text it follows. */
+    & .article-after-section:has(.story-teaser:only-child) { margin-inline: auto; max-width: var(--article-width); width: 100%; }
+    & .article-story-grid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+    & .article-story-grid > .story-teaser:only-child { align-items: center; }
+    & .article-story-grid > .story-teaser:only-child h2 { font-size: 1.6rem; letter-spacing: -.025em; line-height: 1.08; }
+  }
+}
+@container byline-content (min-width: 601px) and (max-width: 900px) {
+  html[data-byline-theme="weekly-wildcat"] .byline-article-view .article-story-grid:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  html[data-byline-theme="weekly-wildcat"] .byline-article-view {
+    /* The lead photograph runs to both edges of the screen, as on the homepage. */
+    & .article-header-standard :is(.featured-image, .article-primary-video) { margin-inline: calc(-1 * var(--byline-article-gutter)); }
+    & .article-header-standard .featured-image figcaption { padding-inline: var(--byline-bleed-inset-start) var(--byline-bleed-inset-end); }
+
+    /* One writer's photo sits beside the byline; several keep their own row. */
+    & .article-meta-block:not(:has(.article-avatars > :nth-child(2))) { align-items: center; grid-template-areas: "avatars byline share"; grid-template-columns: auto minmax(0, 1fr) auto; }
+    & .article-meta-block:not(:has(.article-avatars > :nth-child(2))) .article-byline-avatar { height: 44px; width: 44px; }
+    & .article-meta-block .article-share-actions { margin-right: -9px; }
+
+    /* A short list to scan: headline first, a small picture beside it. */
+    & .article-story-grid { gap: 0; grid-template-columns: minmax(0, 1fr); }
+    & .article-story-grid .story-teaser:not(.story-teaser-no-image) { grid-template-columns: minmax(0, 1fr) 116px; }
+    & .article-story-grid .story-teaser { gap: 16px; padding: 18px 0; }
+    & .article-story-grid .story-teaser:first-child { padding-top: 0; }
+    & .article-story-grid .story-teaser + .story-teaser { border-top: 1px solid var(--rule); }
+    & .article-story-grid .story-teaser .featured-image { order: 1; }
+    & .article-story-grid .story-teaser h2 { font-size: 1.3rem; letter-spacing: -.02em; line-height: 1.1; }
+  }
+}

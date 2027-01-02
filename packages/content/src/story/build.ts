@@ -39,13 +39,13 @@ const COVERAGE_GUIDE_LIMIT = 4;
 
 /** The geometry of every image the article uses. Both hosts project through these. */
 export const ARTICLE_IMAGE_USAGE = {
-  lead: { role: "lead", sizes: "(max-width: 900px) 100vw, 900px", priority: true, searchVisibility: "canonical" },
+  lead: { role: "lead", sizes: "(max-width: 1000px) 100vw, 960px", priority: true, searchVisibility: "canonical" },
   // The Feature, Immersive and Split openings paint the lead photograph across the viewport.
   leadFull: { role: "lead", sizes: "100vw", priority: true, searchVisibility: "canonical" },
   leadSplit: { role: "lead", sizes: "(max-width: 1023px) 100vw, 56vw", priority: true, searchVisibility: "canonical" },
   contributor: { role: "contributor", sizes: "132px", priority: false, searchVisibility: "presentation" },
-  // Compact teasers are square (globals.css .story-teaser-compact).
-  card: { role: "card", sizes: "(max-width: 900px) 100vw, 360px", priority: false, searchVisibility: "presentation", shape: "square" },
+  // The row of stories after an article: 3:2, and small beside the headline on a phone (article.css).
+  card: { role: "card", sizes: "(max-width: 640px) 116px, 360px", priority: false, searchVisibility: "presentation", shape: "standard" },
   seriesPart: { role: "series-part", sizes: "(max-width: 700px) 30vw, 180px", priority: false, searchVisibility: "presentation", shape: "standard" }
 } as const satisfies Record<string, StoryImageUsage>;
 

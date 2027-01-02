@@ -5,9 +5,12 @@ import { filterVisibleContentPosts, getPrimaryVisibleCategory, getPublicTopicTag
 import { formatDisplayDate, stripHtml } from "@/lib/format";
 import { buildPageMetadata } from "@/lib/seo";
 import { getPublicationConfig } from "@/lib/publication";
-import { toSearchFacetValue } from "@/lib/search";
-import { getPostContributors, getPostHref } from "@/lib/public-content";
-import { getStoryVideoBadge } from "@/lib/story-video";
+import { articleBodyPlainText } from "@byline/content/story";
+import { getResponsiveImageProps } from "@/lib/media";
+import { nativeStory } from "@/lib/native-snapshot";
+import { ARCHIVE_SECTION, toSearchFacetValue, tokenise, type SearchPerson } from "@/lib/search";
+import { getContributorHref, getContributorPhoto, getContributorRole, getFeaturedMedia, getPostContributors, getPostHref, isGuestContributor, type ArchiveContributor, type ArchivePost } from "@/lib/public-content";
+import { getStoryVideoBadge, getVideoStoryMetadata } from "@/lib/story-video";
 
 const publication = getPublicationConfig();
 
@@ -33,6 +36,44 @@ function getSearchExcerpt(value: string) {
   return `${trimmed.slice(0, lastSpace > 0 ? lastSpace : trimmed.length).trim()}...`;
 }
 
+/** Wide enough for a sharp result photo on a high-density screen; the index names one file, not a set. */
+const RESULT_IMAGE_WIDTH = 520;
+
+function getSearchImage(post: ArchivePost): SearchIndexItem["image"] {
+  const image = getResponsiveImageProps(getFeaturedMedia(post), { shape: "standard", imageSearchVisibility: "presentation" });
+  if (!image) {
+    const thumbnail = getVideoStoryMetadata(post)?.thumbnailUrl;
+    return thumbnail ? { src: thumbnail } : undefined;
+  }
+  const files = (image.srcSet ?? "").split(", ").map((entry) => entry.split(" ")).filter(([src, width]) => src && width);
+  const file = files.find(([, width]) => parseInt(width, 10) >= RESULT_IMAGE_WIDTH);
+  return { src: file?.[0] ?? image.src, ...(image.objectPosition ? { position: image.objectPosition } : {}) };
+}
+
+/** Every word of the story once, minus the ones its result already shows. */
+function getStoryWords(post: ArchivePost, shown: string) {
+  const native = nativeStory(post.id);
+  const text = native ? articleBodyPlainText(native.body) : stripHtml(post.content.rendered);
+  const skip = new Set(tokenise(shown));
+  return [...new Set(tokenise(text))].filter((word) => word.length > 1 && !skip.has(word)).join(" ");
+}
+
+function getSearchPeople(contributors: ArchiveContributor[], posts: ArchivePost[]): SearchPerson[] {
+  const key = (person: ArchiveContributor) => `${isGuestContributor(person) ? "guest" : "user"}:${person.id}`;
+  const counts = new Map<string, number>();
+  for (const post of posts) for (const person of getPostContributors(post)) counts.set(key(person), (counts.get(key(person)) ?? 0) + 1);
+
+  return contributors
+    .map((person) => ({ person, storyCount: counts.get(key(person)) ?? 0 }))
+    // Someone left out of the staff directory is found here only through their stories.
+    .filter(({ person, storyCount }) => storyCount > 0 || (!isGuestContributor(person) && (person.bylineProfile ?? person.weeklyWildcatProfile)?.showInDirectory === true))
+    .sort((left, right) => right.storyCount - left.storyCount || left.person.name.localeCompare(right.person.name))
+    .map(({ person, storyCount }) => {
+      const photo = getContributorPhoto(person);
+      return { name: person.name, role: getContributorRole(person), href: getContributorHref(person), storyCount, ...(photo ? { image: photo.url } : {}) };
+    });
+}
+
 export async function getSearchPageProps() {
   const snapshot = await getBuildSnapshot();
   const { posts, pages } = snapshot;
@@ -51,6 +92,7 @@ export async function getSearchPageProps() {
       : `${publication.identity.shortName} Staff`;
     const sectionLabel = category ? stripHtml(category.name) : "";
     const video = getStoryVideoBadge(post);
+    const image = getSearchImage(post);
 
     return {
       id: post.id,
@@ -68,6 +110,8 @@ export async function getSearchPageProps() {
       topicLabels: Object.fromEntries(topicEntries.map((topic) => [topic.value, topic.label])),
       date: formatDisplayDate(post.date),
       sortDate: post.date,
+      words: getStoryWords(post, `${title} ${excerpt} ${authorName}`),
+      ...(image ? { image } : {}),
       ...(video ? { video, searchTokens: ["video"] } : {})
     };
   });
@@ -76,7 +120,7 @@ export async function getSearchPageProps() {
     kind: "archive",
     title: stripHtml(page.title.rendered),
     excerpt: getSearchExcerpt(page.excerpt.rendered || page.content.rendered),
-    href: `/${page.slug}/`, category: "Sports Archive", section: "sports", sectionLabel: "Sports",
+    href: `/${page.slug}/`, category: "Sports Archive", section: ARCHIVE_SECTION, sectionLabel: "Archives",
     author: "", authorKey: "", date: "", sortDate: page.modified,
     searchTokens: [...new Set(stripHtml(page.content.rendered).split(/\s+/).filter(Boolean))]
   }));
@@ -84,6 +128,7 @@ export async function getSearchPageProps() {
 
   return {
     items,
+    people: getSearchPeople(snapshot.contributors, visiblePosts),
     publicationName: publication.identity.shortName,
     searchGapEndpoint: process.env.NEXT_PUBLIC_SEARCH_GAP_ENDPOINT
   };

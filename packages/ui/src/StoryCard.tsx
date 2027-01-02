@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import type { ImageCropShape } from "@byline/core";
 import { StoryImage } from "./StoryImage";
 import { StoryVideoBadge } from "./article-view";
+import { isLongTitle } from "./long-title";
+import { unbrokenScores } from "./unbroken-scores";
 import { storyImageAttributes, type StoryView } from "./story-view";
 
 // Extracted verbatim from apps/web/components/HomepageStory.tsx. The class names
@@ -53,7 +55,7 @@ const CREDITED_VARIANTS = new Set<StoryCardVariant>([
 // Wildcat stylesheet (.home-story-* .home-story-image img). Opinion leads are
 // 4:3 on wide screens and 16:9 on phones; the focal point covers both.
 export function storyCardImageShape(variant: StoryCardVariant): ImageCropShape {
-  if (variant === "brief-lead" || variant === "special") return "wide";
+  if (variant === "lead" || variant === "brief-lead" || variant === "special" || variant === "field") return "wide";
   if (variant === "athlete") return "portrait";
   if (variant === "opinion-lead") return "standard";
   return "card";
@@ -62,7 +64,8 @@ export function storyCardImageShape(variant: StoryCardVariant): ImageCropShape {
 // Matches the legacy HomepageStory widths so the browser picks a file that fits.
 export function storyCardImageSizes(variant: StoryCardVariant) {
   if (variant === "lead" || variant === "brief-lead" || variant === "more-lead") return "(max-width: 900px) 100vw, 62vw";
-  if (variant === "row" || variant === "briefing" || variant === "field" || variant === "grid" || variant === "more-compact") return "(max-width: 900px) 100vw, 33vw";
+  if (variant === "field") return "(max-width: 1280px) 100vw, 1280px";
+  if (variant === "row" || variant === "briefing" || variant === "grid" || variant === "more-compact") return "(max-width: 900px) 100vw, 33vw";
   return "(max-width: 900px) 100vw, 50vw";
 }
 
@@ -81,7 +84,8 @@ export function StoryCard({
   const className = [
     "home-story",
     `home-story-${variant}`,
-    hasImage ? "" : "home-story-no-image"
+    hasImage ? "" : "home-story-no-image",
+    isLongTitle(story.title) ? "home-story-long-title" : ""
   ]
     .filter(Boolean)
     .join(" ");
@@ -111,7 +115,7 @@ export function StoryCard({
         </div>
 
         <h2>
-          <a href={story.href}>{story.title}</a>
+          <a href={story.href}>{unbrokenScores(story.title)}</a>
         </h2>
 
         {showDeck && story.deck ? (

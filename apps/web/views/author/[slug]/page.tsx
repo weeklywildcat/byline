@@ -1,7 +1,7 @@
 import { ContributorBiography, ContributorProfileHeader } from "@byline/ui/contributor-profile";
 import type { Metadata } from "@/lib/metadata";
 import { notFound } from "@/lib/static-not-found";
-import { StoryTeaser } from "@/components/StoryTeaser";
+import { StoryPackage } from "@/components/StoryPackage";
 import { filterVisibleContentPosts } from "@/lib/content";
 import { stripHtml } from "@/lib/format";
 import { buildPageMetadata, getBreadcrumbSchema, getProfilePageSchema, serializeJsonLd } from "@/lib/seo";
@@ -89,25 +89,17 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbSchema) }}
       />
       <ContributorProfileHeader person={{ name: contributor.name, role: getContributorRole(contributor), photo, pronouns: profile?.pronouns, shortBio, socialLinks }} />
-      <ContributorBiography bio={bio} />
+      {/* Some writers use one text for both; print it once. */}
+      <ContributorBiography bio={bio.trim() === shortBio.trim() ? "" : bio} />
 
-      <section className="author-story-section" aria-labelledby="author-stories-heading">
-        <div className="section-heading">
-          <div>
-            <h2 id="author-stories-heading">Latest Stories</h2>
-          </div>
-        </div>
-
-        {posts.length > 0 ? (
-          <div className="author-story-list">
-            {posts.map((post) => (
-              <StoryTeaser key={post.id} post={post} variant="standard" />
-            ))}
-          </div>
-        ) : (
-          <p className="empty-state">No published stories are available for this author yet.</p>
-        )}
-      </section>
+      {posts.length > 0 ? (
+        <section className="author-story-section" aria-labelledby="author-stories-heading">
+          <h2 id="author-stories-heading">Stories</h2>
+          <StoryPackage posts={posts} showContributors={false} />
+        </section>
+      ) : (
+        <p className="author-no-stories">No published stories yet. <a href="/staff/">Meet the rest of the staff</a></p>
+      )}
     </main>
   );
 }

@@ -128,7 +128,6 @@ function inertSlots(publication: PreviewPublication, interactives: RepositoryInt
     newsletter: (
       <NewsletterSignupView
         heading={`Get ${publication.shortName} in your inbox`}
-        preferredSource={{ href: publication.publicSite, label: `Add ${publication.shortName} as a preferred source on Google` }}
       />
     ),
     primaryGame: null

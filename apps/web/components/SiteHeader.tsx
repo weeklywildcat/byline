@@ -9,25 +9,6 @@ const secondaryNavigation = getNavigation("footer").filter((item) => item.group 
 // The compact menu keeps the About links short: Diversity & Inclusion stays in the footer only.
 const menuSecondaryNavigation = secondaryNavigation.filter((item) => item.url !== "/diversity-inclusion/");
 const DONATE_URL = "/donate/";
-const headerNow = new Date();
-const headerDate = new Intl.DateTimeFormat(publication.locale, {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-  timeZone: publication.timezone
-}).format(headerNow);
-
-const dateParts = new Intl.DateTimeFormat(publication.locale, {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  timeZone: publication.timezone
-}).formatToParts(headerNow);
-
-const dateTime = `${dateParts.find((part) => part.type === "year")?.value}-${
-  dateParts.find((part) => part.type === "month")?.value
-}-${dateParts.find((part) => part.type === "day")?.value}`;
 
 type SiteHeaderProps = {
   // "standard" is the publication header. "story-overlay" is the Minimal site navigation
@@ -36,22 +17,21 @@ type SiteHeaderProps = {
   mode?: "standard" | "story-overlay";
   // Where the minimal bar's logo sits on a wide screen; the layout chooses it from the story's opening.
   logoAlign?: "center" | "start";
-  // "nav" pins the section nav (homepage); "logo" pins and shrinks the masthead
-  // logo (articles). Both lift the header's children into the body so
-  // position: sticky can last the whole page.
-  sticky?: "nav" | "logo";
-  // The masthead date is the day the site was built, not a story date. Article
-  // pages leave it out so the only date a crawler finds there is the story's.
-  showDate?: boolean;
+  // Pins the header bar while the page scrolls (homepage and stories).
+  sticky?: boolean;
+  // Puts the logo in the middle of a wide bar (stories), links on its left.
+  centered?: boolean;
   // The homepage has no headline of its own, so its masthead is the page's h1.
   // The Prowler's section page uses the same rule for its own wordmark.
   homepage?: boolean;
   // "prowler" swaps in The Prowler wordmark on the satire section and its
   // stories; the utility strip then links back to the publication's homepage.
   masthead?: "publication" | "prowler";
+  // The section this page belongs to: its own address, or the section a story was filed in.
+  section?: string;
 };
 
-export function SiteHeader({ mode = "standard", logoAlign = "center", sticky, showDate = true, homepage = false, masthead = "publication" }: SiteHeaderProps) {
+export function SiteHeader({ mode = "standard", logoAlign = "center", sticky = false, centered = false, homepage = false, masthead = "publication", section: currentSection }: SiteHeaderProps) {
   const prowler = masthead === "prowler";
   const brand = prowler
     ? { name: THE_PROWLER.name, href: THE_PROWLER.path, logoUrl: THE_PROWLER.logo.src, alt: THE_PROWLER.name }
@@ -64,38 +44,40 @@ export function SiteHeader({ mode = "standard", logoAlign = "center", sticky, sh
         homeHref={brand.href}
         logoUrl={brand.logoUrl}
         sections={headerNavigation.map(({ label, url }) => ({ label, url }))}
+        current={currentSection}
         secondary={menuSecondaryNavigation.map(({ label, url }) => ({ label, url }))}
       />
     );
   }
   const mastheadImage = <img src={brand.logoUrl} alt={brand.alt} />;
   const headerClass = [
-    "site-header",
-    sticky ? `site-header--flat site-header--${sticky}` : "",
+    "site-header site-header--bar",
+    sticky ? "site-header--pinned" : "",
+    centered ? "site-header--centered" : "",
     prowler ? "site-header--prowler" : ""
   ].filter(Boolean).join(" ");
 
+  const utility = (
+    <div className="site-utility" aria-label="Publication details">
+      {prowler
+        ? <a className="site-utility-home" href="/">{publication.identity.name}</a>
+        : null}
+      <div className="header-tools" aria-label="Site tools">
+        <a className="header-donate" href={DONATE_URL}>
+          Donate
+        </a>
+        <a className="search-button" href="/search/" aria-label="Search" title="Search (press /)">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+        </a>
+      </div>
+    </div>
+  );
+
   return (
     <header className={headerClass}>
-      <div className={showDate ? "site-utility" : "site-utility site-utility--undated"} aria-label="Publication details">
-        {prowler
-          ? <a className="site-utility-home" href="/">{publication.identity.name}</a>
-          : <span>{publication.location.display}</span>}
-        {showDate ? <time dateTime={dateTime}>{headerDate}</time> : null}
-        <div className="header-tools" aria-label="Site tools">
-          <a className="header-donate" href={DONATE_URL}>
-            Donate
-          </a>
-          <a className="search-button" href="/search/" aria-label="Search" title="Search (press /)">
-            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-          </a>
-        </div>
-      </div>
-
-      {sticky === "logo" ? <div className="sticky-logo-bar" data-sticky-logo-bar aria-hidden="true" /> : null}
       {homepage ? (
         <h1 className="masthead-logo">
           <a href={brand.href}>{mastheadImage}</a>
@@ -108,11 +90,18 @@ export function SiteHeader({ mode = "standard", logoAlign = "center", sticky, sh
 
       <nav aria-label="Sections" className="section-nav">
         {headerNavigation.map((section) => (
-          <a key={`${section.label}-${section.url}`} href={section.url}>
-            {section.label}
+          <a
+            key={`${section.label}-${section.url}`}
+            href={section.url}
+            aria-current={section.url === currentSection ? (centered ? "true" : "page") : undefined}
+            // The bar has room for one word: "Arts & Culture" shows as "Arts" and is still read in full.
+            aria-label={section.label.includes(" & ") ? section.label : undefined}
+          >
+            {section.label.split(" & ")[0]}
           </a>
         ))}
       </nav>
+      {utility}
     </header>
   );
 }

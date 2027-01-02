@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  ARCHIVE_SECTION,
   buildSearchFacets,
+  countSections,
+  getSearchTerms,
   getSearchUrl,
   highlightText,
   parseSearchUrlState,
   scoreSearchResult,
   searchIndex,
+  searchPeople,
+  termsOnlyInStory,
   type SearchIndexItem,
   type SearchUrlState
 } from "@/lib/search";
@@ -132,6 +137,49 @@ describe("public search helpers", () => {
       { value: "morgan-editor", label: "Morgan Editor" }
     ]);
     expect(searchIndex([multiByline], { ...defaultState, author: "morgan-editor" })).toHaveLength(1);
+  });
+
+  const find = (items: SearchIndexItem[], query: string) => searchIndex(items, { ...defaultState, query }).map((result) => result.id);
+
+  it("finds a score whole, whichever dash it was typed with", () => {
+    const items = [item({ id: "score", title: "Wildcats win 63–0" }), item({ id: "other", title: "Lost 3-0 in week 63" })];
+    expect(getSearchTerms("63—0")).toEqual(["63-0"]);
+    expect(find(items, "63-0")).toEqual(["score"]);
+    expect(highlightText("Wildcats win 63–0", ["63-0"]).at(-1)).toEqual({ text: "63–0", matched: true });
+  });
+
+  it("ignores accents and filler words, unless filler is all there is", () => {
+    expect(find([item({ id: "cafe", title: "The café reopens" })], "cafe")).toEqual(["cafe"]);
+    expect(find([item({ id: "band", title: "Marching band" })], "the band")).toEqual(["band"]);
+    expect(getSearchTerms("the")).toEqual(["the"]);
+  });
+
+  it("matches one or two letters only at the start of a word", () => {
+    expect(find([item({ id: "jv", title: "JV opens the season" }), item({ id: "no", title: "Cartoon art", category: "Art", sectionLabel: "Art" })], "jv")).toEqual(["jv"]);
+    expect(highlightText("Cart art", ["ar"])).toEqual([{ text: "Cart ", matched: false }, { text: "ar", matched: true }, { text: "t", matched: false }]);
+  });
+
+  it("finds words inside the story, below a title match, and says so", () => {
+    const inside = item({ id: "inside", words: "emerald gym tournament" });
+    expect(find([inside, item({ id: "title", title: "Emerald falls" })], "emerald")).toEqual(["title", "inside"]);
+    expect(find([inside], "emreald")).toEqual([]);
+    expect(termsOnlyInStory(inside, ["emerald", "story"])).toEqual(["emerald"]);
+  });
+
+  it("returns every match, with archives after stories and counted apart", () => {
+    const stories = Array.from({ length: 30 }, (_, id) => item({ id, title: `Report ${id}`, words: "football" }));
+    const archive = item({ id: "archive", kind: "archive", title: "Football Archive", section: ARCHIVE_SECTION, sectionLabel: "Archives" });
+    expect(find([archive, ...stories], "football")).toHaveLength(31);
+    expect(find([archive, ...stories], "football").at(-1)).toBe("archive");
+    expect(Object.fromEntries(countSections([archive, ...stories]))).toEqual({ news: 30, archives: 1 });
+  });
+
+  it("offers people by name, allowing a slip", () => {
+    const people = ["Alex Reporter", "Morgan Editor"].map((name) => ({ name, role: "", href: "/", storyCount: 1 }));
+    expect(searchPeople(people, "morgan").map(({ name }) => name)).toEqual(["Morgan Editor"]);
+    expect(searchPeople(people, "morgn editor").map(({ name }) => name)).toEqual(["Morgan Editor"]);
+    expect(searchPeople(people, "")).toEqual([]);
+    expect(searchPeople(people, "football")).toEqual([]);
   });
 
   it("returns safe text pieces for highlighting instead of HTML", () => {

@@ -55,7 +55,7 @@ async function openWithoutJavaScript(browser: Browser, route: string) {
 }
 
 test.describe("public Astro site", () => {
-  test("desktop homepage keeps the lead above the Latest ribbon", async ({ page }) => {
+  test("desktop homepage sets The Latest beside the lead", async ({ page }) => {
     const errors = collectBrowserErrors(page);
     const response = await page.goto("/", { waitUntil: "domcontentloaded" });
 
@@ -86,10 +86,42 @@ test.describe("public Astro site", () => {
 
     expect(lead).toBeTruthy();
     expect(latest).toBeTruthy();
-    expect(latest!.y).toBeGreaterThanOrEqual(lead!.y + lead!.height);
+    expect(Math.abs(latest!.y - lead!.y)).toBeLessThanOrEqual(1);
+    expect(latest!.x).toBeGreaterThanOrEqual(lead!.x + lead!.width);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
+    // The fixture lead has no photo. With one, the headline runs across the page
+    // and the photo shares the row below with The Latest.
+    await page.locator(".live-lead .home-story-lead").evaluate((card) => {
+      card.classList.remove("home-story-no-image");
+      const link = document.createElement("a");
+      link.className = "home-story-image";
+      link.append(document.createElement("img"));
+      card.prepend(link);
+    });
+    const headline = await page.locator(".live-lead .home-story-body").boundingBox();
+    const photo = await page.locator(".live-lead .home-story-image").boundingBox();
+    const rail = await page.locator(".top-stories-rail").boundingBox();
+    expect(headline!.width).toBeGreaterThan(photo!.width);
+    expect(photo!.y).toBeGreaterThanOrEqual(headline!.y + headline!.height);
+    expect(Math.abs(rail!.y - photo!.y)).toBeLessThanOrEqual(1);
+    expect(rail!.x).toBeGreaterThanOrEqual(photo!.x + photo!.width);
+
     await expectNoBrowserErrors(errors);
+  });
+
+  test("homepage header stays whole while the page scrolls", async ({ page }) => {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await expect(page.locator(".site-header")).toHaveClass(/is-stuck/);
+    for (const part of [".masthead-logo", ".section-nav", ".header-tools"]) {
+      await expect(page.locator(`.site-header ${part}`)).toBeInViewport({ ratio: 0.99 });
+    }
+    // It slims down once pinned, without moving the page below it.
+    await expect(async () => {
+      const bar = await page.locator(".site-header").boundingBox();
+      expect(bar!.y + bar!.height).toBeLessThanOrEqual(56);
+    }).toPass();
   });
 
   test.describe("homepage mobile", () => {
@@ -103,6 +135,11 @@ test.describe("public Astro site", () => {
       await expect(page.locator(".live-lead .home-story-lead h2 a")).toBeVisible();
       await expect(page.locator(".top-stories-rail")).toBeVisible();
       await expect(page.locator(".top-stories-left-rail")).toHaveCount(0);
+
+      // The logo, the first section link and the headline share one left edge.
+      const edges = await page.evaluate(() => [".masthead-logo img", ".section-nav a", ".home-story-lead h2"].map((selector) =>
+        Math.round(document.querySelector(selector)!.getBoundingClientRect().left)));
+      expect(new Set(edges).size, edges.join(", ")).toBe(1);
 
       const positions = await page.locator("[data-homepage-top-stories] > .live-lead, [data-homepage-top-stories] > .top-stories-rail").evaluateAll((elements) =>
         elements.map((element) => ({
@@ -159,6 +196,26 @@ test.describe("public Astro site", () => {
     }
   });
 
+  test("the menu marks the current section and fits on one row", async ({ page }) => {
+    const current = page.locator(".section-nav [aria-current]");
+    await page.goto("/category/news/", { waitUntil: "domcontentloaded" });
+    await expect(current).toHaveText("News");
+    await expect(current).toHaveAttribute("aria-current", "page");
+    await page.locator("main .story-package h2 a").first().click();
+    await expect(page).toHaveURL(/\/\d{4}\/\d{2}\/\d{2}\/news\//);
+    await expect(current).toHaveText("News");
+    await expect(current).toHaveAttribute("aria-current", "true");
+    await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Arts & Culture" })).toHaveText("Arts");
+
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(current).toHaveCount(0);
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const nav = await page.locator(".section-nav").evaluate((element) => element.scrollWidth - element.clientWidth);
+      expect(nav, `menu overflow at ${width}px`).toBeLessThanOrEqual(0);
+    }
+  });
+
   test("search updates results and preserves browser history state", async ({ page }) => {
     const errors = collectBrowserErrors(page);
     const response = await page.goto("/search/", { waitUntil: "domcontentloaded" });
@@ -173,15 +230,34 @@ test.describe("public Astro site", () => {
     await expect(page.locator(".search-result h3")).toContainText("Weekly Wildcat latest fixture story");
     await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("latest fixture");
 
-    await page.getByRole("button", { name: "Stories", exact: true }).click();
-    await expect.poll(() => new URL(page.url()).searchParams.get("type")).toBe("story");
+    const news = page.getByRole("button", { name: /^News/ });
+    await news.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("news");
+    await expect(news).toHaveAttribute("aria-pressed", "true");
     await page.goBack();
-    await expect.poll(() => new URL(page.url()).searchParams.get("type")).toBeNull();
+    await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBeNull();
     await expect(searchInput).toHaveValue("latest fixture");
     await page.goForward();
-    await expect.poll(() => new URL(page.url()).searchParams.get("type")).toBe("story");
+    await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("news");
 
+    await searchInput.press("Escape");
+    await expect(searchInput).toHaveValue("");
     await expectNoBrowserErrors(errors);
+  });
+
+  test("search recovers when nothing is found or the index does not load", async ({ page }) => {
+    await page.goto("/search/?q=zzqx&section=news", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: "Nothing found for “zzqx”." })).toBeVisible();
+    await expect(page.locator(".search-result").first()).toBeVisible();
+    await page.getByRole("button", { name: "Search everything" }).click();
+    await expect.poll(() => new URL(page.url()).search).toBe("?q=zzqx");
+
+    await page.route("**/_byline/search-index.json", (route) => route.abort());
+    await page.goto("/search/?q=latest+fixture", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("alert")).toContainText("Search isn’t loading right now.");
+    await page.unroute("**/_byline/search-index.json");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.locator(".search-result")).toHaveCount(1);
   });
 
   test("sports records are normal static Pages, including with JavaScript disabled", async ({ page, browser }) => {
@@ -211,5 +287,11 @@ test.describe("public Astro site", () => {
 
     expect(response?.status()).toBe(404);
     await expect(page.locator("h1")).toHaveText("Page not found");
+    await expect(page.locator(".not-found .story-teaser")).toHaveCount(3);
+
+    await page.getByRole("searchbox").fill("latest fixture");
+    await page.getByRole("searchbox").press("Enter");
+    await expect(page).toHaveURL(/\/search\/\?q=latest\+fixture$/);
+    await expect(page.locator(".search-result h3")).toContainText("latest fixture story");
   });
 });

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import type { PublicArticleBody } from "@byline/article-body";
 import { ArticleLiveBadge, ArticleLiveCoverage, type ArticleLiveView } from "./article-live";
+import { isLongTitleHtml } from "./long-title";
+import { unbrokenScores, unbrokenScoresHtml } from "./unbroken-scores";
 import { StructuredArticleBody, type ArticleRenderHost } from "./article-body/render";
 
 import type {
@@ -144,7 +146,7 @@ function StoryCard({ story }: { story: ArticleStoryCardView }): ReactNode {
           {story.category ? <span>{story.category}</span> : null}
           {story.dateLabel ? <time dateTime={story.date ?? undefined}>{story.dateLabel}</time> : null}
         </div>
-        <h2><a href={story.href}>{story.title}</a></h2>
+        <h2><a href={story.href}>{unbrokenScores(story.title)}</a></h2>
         {story.excerptHtml ? <div className="story-excerpt" dangerouslySetInnerHTML={{ __html: story.excerptHtml }} /> : null}
       </div>
     </article>
@@ -204,7 +206,7 @@ export function ArticleSeriesLabel({ presentation, className }: ArticlePieceProp
 
 /** The article's only `<h1>`. */
 export function ArticleHeadline({ presentation, className }: ArticlePieceProps): ReactNode {
-  return <h1 className={className} dangerouslySetInnerHTML={{ __html: presentation.titleHtml }} />;
+  return <h1 className={className} dangerouslySetInnerHTML={{ __html: unbrokenScoresHtml(presentation.titleHtml) }} />;
 }
 
 /** The deck (excerpt), when the story has one. */
@@ -241,8 +243,8 @@ export function ArticleMeta({ presentation, shareActions, className }: ArticlePi
             : <span>{presentation.fallbackByline}</span>}
         </p>
         <div className="article-timing">
-          <time dateTime={presentation.publishedAt}>Published {presentation.publishedLabel}</time>
-          {presentation.modifiedAt && presentation.modifiedLabel ? <time dateTime={presentation.modifiedAt}>Updated {presentation.modifiedLabel}</time> : null}
+          <time dateTime={presentation.publishedAt}><span>Published</span> {presentation.publishedLabel}</time>
+          {presentation.modifiedAt && presentation.modifiedLabel ? <time dateTime={presentation.modifiedAt}><span>Updated</span> {presentation.modifiedLabel}</time> : null}
           <span>{presentation.readingTime}</span>
         </div>
       </div>
@@ -331,7 +333,9 @@ export function ArticleCorrections({ presentation }: { presentation: ArticlePres
 }
 
 export function ArticleTopics({ presentation }: { presentation: ArticlePresentation }): ReactNode {
-  if (presentation.topics.length === 0) return null;
+  // A lone topic that repeats the section label above the headline says nothing new.
+  const [first, ...rest] = presentation.topics;
+  if (!first || (rest.length === 0 && first.name === presentation.category?.label)) return null;
   return (
     <footer className="article-tags" aria-label="Story topics">
       <h2>Topics</h2>
@@ -454,7 +458,7 @@ export function ArticleSeriesGuide({ presentation }: { presentation: ArticlePres
 /**
  * Everything that follows the body inside `<article>`: how it was reported,
  * corrections, the series guide, the poll, topics, the update notice, reader
- * feedback and the newsletter signup.
+ * feedback, who wrote it and the newsletter signup.
  */
 export function ArticleStoryFooter({ presentation, slots = {} }: { presentation: ArticlePresentation; slots?: ArticleViewSlots }): ReactNode {
   return (
@@ -465,6 +469,7 @@ export function ArticleStoryFooter({ presentation, slots = {} }: { presentation:
       <ArticleTopics presentation={presentation} />
       <ArticleUpdateNotice presentation={presentation} />
       {slots.feedback}
+      <ArticleAuthors presentation={presentation} />
       {slots.newsletter}
     </>
   );
@@ -554,23 +559,39 @@ export function ArticleMoreByAuthor({ presentation }: { presentation: ArticlePre
   );
 }
 
+const MORE_STORIES = 4;
+
+/** One row to read next: related stories, then the writers' own until it is full. */
+export function ArticleMoreStories({ presentation }: { presentation: ArticlePresentation }): ReactNode {
+  if (presentation.relatedStories.length === 0) return <ArticleMoreByAuthor presentation={presentation} />;
+  const related = new Set(presentation.relatedStories.map((story) => story.id));
+  const stories = [...presentation.relatedStories, ...presentation.moreByAuthorStories.filter((story) => !related.has(story.id))].slice(0, MORE_STORIES);
+  return (
+    <section className="article-after-section" aria-labelledby="more-stories-heading">
+      <div className="section-heading"><div><h2 id="more-stories-heading">More stories</h2></div></div>
+      <div className="article-story-grid">{stories.map((story) => <StoryCard key={story.id} story={story} />)}</div>
+    </section>
+  );
+}
+
 /** "Have something we should cover?" */
 export function ArticleTipCallout({ presentation }: { presentation: ArticlePresentation }): ReactNode {
   return (
     <aside className="article-tip-callout" aria-labelledby="article-tip-callout-heading">
-      <div><h2 id="article-tip-callout-heading">Have something we should cover?</h2><p>Send a tip, correction, photo opportunity, or story idea to the {presentation.publication.shortName} newsroom.</p></div>
+      <div><h2 id="article-tip-callout-heading">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-8 8H4l2.2-3.4A8 8 0 1 1 21 12Z" /><path d="M9.5 12h7M13 8.5v7" /></svg>
+        Have something we should cover?
+      </h2><p>Send a tip, correction, photo opportunity, or story idea to the {presentation.publication.shortName} newsroom.</p></div>
       <a href={presentation.publication.contactHref}>Contact the newsroom</a>
     </aside>
   );
 }
 
-/** Writers, related stories, more by the author and the newsroom tip. Render inside an `ArticleShell`. */
+/** More stories to read and the newsroom tip. Render inside an `ArticleShell`. */
 export function ArticleStandardEnding({ presentation }: { presentation: ArticlePresentation }): ReactNode {
   return (
     <div className="article-after">
-      <ArticleAuthors presentation={presentation} />
-      <ArticleRelatedStories presentation={presentation} />
-      <ArticleMoreByAuthor presentation={presentation} />
+      <ArticleMoreStories presentation={presentation} />
       <ArticleTipCallout presentation={presentation} />
     </div>
   );
@@ -579,11 +600,12 @@ export function ArticleStandardEnding({ presentation }: { presentation: ArticleP
 export function ArticleView({ presentation, slots = {}, className = "" }: ArticleViewProps): ReactNode {
   // A video story is a watch page: its player takes the lead image's place, above the body.
   const video = Boolean(presentation.video);
+  const longTitle = isLongTitleHtml(presentation.titleHtml);
   return (
     <ArticleShell className={className}>
       {slots.metadata}
       <article className="article-story" data-story-format={video ? "video" : undefined}>
-        <header className="article-header">
+        <header className={joinClassNames("article-header", "article-header-standard", longTitle && "article-header-long-title")}>
           <div className="article-kicker">
             <ArticleVideoLabel presentation={presentation} />
             <ArticleCategory presentation={presentation} />

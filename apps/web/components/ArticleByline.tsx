@@ -22,9 +22,11 @@ type ArticleBylineProps = {
   date: string;
   /** A video story leads the line with a small "Video" label. */
   video?: boolean;
+  /** Off on a writer's own page, where every story would repeat their name. */
+  showContributors?: boolean;
 };
 
-export function ArticleByline({ author, contributors, category, date, video = false }: ArticleBylineProps) {
+export function ArticleByline({ author, contributors, category, date, video = false, showContributors = true }: ArticleBylineProps) {
   const visibleCategory = category && !isHiddenCategory(category) ? category : null;
   const bylineContributors = contributors?.length ? contributors : author ? [author] : [];
 
@@ -36,7 +38,7 @@ export function ArticleByline({ author, contributors, category, date, video = fa
           {decodeHtml(visibleCategory.name)}
         </a>
       ) : null}
-      {bylineContributors.length > 0 ? (
+      {!showContributors ? null : bylineContributors.length > 0 ? (
         <span className="article-byline-contributors">
           {bylineContributors.map((contributor, index) => (
             <span key={`${isGuestContributor(contributor) ? "guest" : "user"}-${contributor.id}-${contributor.slug}`}>

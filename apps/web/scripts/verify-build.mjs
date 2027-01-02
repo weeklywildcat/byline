@@ -109,6 +109,12 @@ for (const [index, item] of searchIndex.items.entries()) {
   }
 }
 
+for (const person of searchIndex.people ?? []) {
+  if (!expectedRoutes.includes(person.href)) {
+    throw new Error(`Search index verification failed: ${person.name} links to ${person.href}, which is not in the route manifest.`);
+  }
+}
+
 const removed = expectedFileRoutes.filter((route) => !actualRoutes.includes(route));
 const unexpected = actualRoutes.filter((route) => !expectedFileRoutes.includes(route));
 if (removed.length || unexpected.length) {

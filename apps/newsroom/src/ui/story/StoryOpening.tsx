@@ -46,7 +46,7 @@ const ALIGNMENT_OPTIONS = withDescriptions<ImmersiveAlignment>(IMMERSIVE_ALIGNME
 });
 
 const WIDTH_OPTIONS = withDescriptions<FeatureImageWidth>(FEATURE_IMAGE_WIDTH_OPTIONS, {
-  wide: "The photograph is wider than the text, with a margin either side.",
+  wide: "The photograph is wider than the text, with the byline beside it.",
   full: "The photograph runs edge to edge."
 });
 
@@ -65,8 +65,8 @@ const photo = (x: number, y: number, w: number, h: number, opacity = 0.55) => <r
 const line = (x: number, y: number, w: number, h = 1.6) => <rect x={x} y={y} width={w} height={h} rx=".8" opacity=".85" />;
 
 const OPENING_PREVIEWS: Record<StoryPresentationChoice, ReactNode> = {
-  standard: <Frame>{line(10, 3, 24, 2.4)}{line(10, 8, 18)}{photo(10, 13, 24, 13)}</Frame>,
-  feature: <Frame>{line(10, 3, 24, 2.4)}{line(10, 8, 18)}{photo(2, 13, 40, 15)}</Frame>,
+  standard: <Frame>{line(10, 3, 24, 2.4)}{line(14, 8, 16)}{photo(8, 13, 28, 15)}</Frame>,
+  feature: <Frame>{line(3, 3, 30, 3)}{line(3, 10, 6)}{line(3, 13, 4)}{photo(12, 10, 29, 18)}</Frame>,
   immersive: <Frame>{photo(0, 0, 44, 30, 0.6)}<rect x="4" y="18" width="20" height="2.4" rx="1" fill="var(--background, #fff)" />{<rect x="4" y="23" width="14" height="1.6" rx=".8" fill="var(--background, #fff)" opacity=".85" />}</Frame>,
   split: <Frame>{line(3, 17, 15, 2.4)}{line(3, 22, 12)}{photo(22, 0, 22, 30)}</Frame>
 };
@@ -82,8 +82,8 @@ const ALIGNMENT_PREVIEWS: Record<ImmersiveAlignment, ReactNode> = {
 };
 
 const WIDTH_PREVIEWS: Record<FeatureImageWidth, ReactNode> = {
-  wide: <Frame>{line(10, 3, 24, 2.4)}{photo(4, 10, 36, 16)}</Frame>,
-  full: <Frame>{line(10, 3, 24, 2.4)}{photo(0, 10, 44, 16)}</Frame>
+  wide: <Frame>{line(3, 3, 30, 3)}{line(3, 10, 6)}{photo(12, 10, 29, 18)}</Frame>,
+  full: <Frame>{line(3, 3, 30, 3)}{photo(0, 12, 44, 18)}</Frame>
 };
 
 const SIDE_PREVIEWS: Record<SplitImageSide, ReactNode> = {

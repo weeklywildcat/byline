@@ -69,8 +69,8 @@ export const STORY_PRESENTATION_OPTIONS = options<StoryPresentationChoice>([
 
 /** What each opening is for, in a few words (the picker shows it under the name). */
 export const STORY_PRESENTATION_SUMMARIES: Record<StoryPresentationChoice, string> = {
-  standard: "Headline, then the photo at article width. For most daily stories.",
-  feature: "Headline on the page, then a large photograph. For profiles and narrative features.",
+  standard: "Calm and centered: headline, photo, then the text. For most daily stories.",
+  feature: "A big headline on the left edge with a large photograph. For profiles and narrative features.",
   immersive: "The photograph fills the first screen with the headline over it.",
   split: "Headline on one side, photograph on the other. For profiles and visual features."
 };
