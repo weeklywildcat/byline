@@ -286,16 +286,22 @@ test.describe('control legibility over photographs', () => {
 });
 
 test.describe('Standard', () => {
-  const edges = (page: Page) => page.evaluate(() => ['.article-header h1', '.article-header .article-meta-block', '.article-body'].map((selector) => {
-    const range = document.createRange(); range.selectNodeContents(document.querySelector(selector)!);
-    const words = range.getBoundingClientRect(); const frame = document.querySelector(selector)!.getBoundingClientRect();
-    return { left: words.left, center: (frame.left + frame.right) / 2 };
-  }));
+  // What the reader sees, not the boxes around it: a block can be centred while its text is not.
+  const textCentre = (page: Page, selector: string) => page.locator(selector).evaluate((element) => {
+    const range = document.createRange(); range.selectNodeContents(element);
+    const rects = [...range.getClientRects()].filter((rect) => rect.width > 1);
+    return (Math.min(...rects.map((rect) => rect.left)) + Math.max(...rects.map((rect) => rect.right))) / 2;
+  });
 
   test('desktop: headline, byline and text share the page centre', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, stories.ordinary);
-    for (const { center } of await edges(page)) near(center, (await layoutBounds(page)).width / 2);
+    await expect(page.locator('.article-header .article-share-actions button').first()).toBeVisible();
+    const centre = (await layoutBounds(page)).width / 2;
+    near(await textCentre(page, '.article-header h1'), centre);
+    near(await textCentre(page, '.article-header .article-meta-block'), centre);
+    const body = await box(page, '.article-body');
+    near(body.x + body.width / 2, centre);
     const logo = await box(page, '.masthead-logo');
     near(logo.x + logo.width / 2, (await layoutBounds(page)).width / 2);
     await expect(page.locator('.about-writer')).toBeVisible();

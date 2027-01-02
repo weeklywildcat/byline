@@ -118,8 +118,10 @@ test.describe("public Astro site", () => {
       await expect(page.locator(`.site-header ${part}`)).toBeInViewport({ ratio: 0.99 });
     }
     // It slims down once pinned, without moving the page below it.
-    const bar = await page.locator(".site-header").boundingBox();
-    expect(bar!.y + bar!.height).toBeLessThanOrEqual(56);
+    await expect(async () => {
+      const bar = await page.locator(".site-header").boundingBox();
+      expect(bar!.y + bar!.height).toBeLessThanOrEqual(56);
+    }).toPass();
   });
 
   test.describe("homepage mobile", () => {

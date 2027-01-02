@@ -18,7 +18,7 @@ describe("Photo Gallery layouts", () => {
   it("leads a Featured gallery with its first photograph", () => {
     const html = render(only({ ...FIXTURE_BLOCKS.gallery, layout: "featured" }));
     expect(html).toContain('<div class="byline-gallery is-featured" data-layout="featured">');
-    expect(html.match(/sizes="([^"]+)"/g)).toEqual(['sizes="(min-width: 1180px) 1140px, 100vw"', 'sizes="(min-width: 1080px) 520px, 100vw"']);
+    expect(html.match(/sizes="([^"]+)"/g)).toEqual(['sizes="(min-width: 1180px) 1140px, 100vw"', 'sizes="(min-width: 1180px) 561px, (min-width: 1080px) 48vw, 100vw"']);
   });
 });
 

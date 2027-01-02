@@ -234,6 +234,9 @@ export function BodyParagraphs({ body }: { body: readonly ParagraphNode[] }): Re
 }
 
 
+/** One of two pictures side by side in a wide block. */
+const HALF_WIDE_SIZES = "(min-width: 1180px) 561px, (min-width: 1080px) 48vw, 100vw";
+
 type BlockRenderer<T extends ArticleBlockType> = (props: { block: ArticleBlockOf<T>; media: MediaTable; context: BlockContext }) => ReactNode;
 
 /**
@@ -255,7 +258,7 @@ export const ARTICLE_BLOCK_RENDERERS: { [K in ArticleBlockType]: BlockRenderer<K
     const items = block.items.map((item) => ({ item, asset: lookup(media, item.media) })).filter((entry): entry is { item: typeof entry.item; asset: ArticleMediaAsset } => entry.asset !== null);
     if (!items.length) return null;
     const layout = block.layout ?? "grid";
-    const sizes = (index: number) => (layout === "essay" || (layout === "featured" && index === 0) ? "(min-width: 1180px) 1140px, 100vw" : "(min-width: 1080px) 520px, 100vw");
+    const sizes = (index: number) => (layout === "essay" || (layout === "featured" && index === 0) ? "(min-width: 1180px) 1140px, 100vw" : HALF_WIDE_SIZES);
     return (
       <ArticleBlockFrame type="gallery" placement={articleBlockPlacement(block)} phoneBleed={articleBlockPhoneBleed({ type: "gallery", layout })}>
         <GalleryLayout count={items.length} fit={block.fit} layout={layout}>
@@ -534,8 +537,8 @@ export const ARTICLE_BLOCK_RENDERERS: { [K in ArticleBlockType]: BlockRenderer<K
         <BeforeAfterFigure
           fit={block.fit}
           aspect={aspect}
-          before={<BodyImage host={context.host} asset={before} alt={altFor(before)} sizes="(min-width: 1080px) 520px, 100vw" />}
-          after={<BodyImage host={context.host} asset={after} alt={altFor(after)} sizes="(min-width: 1080px) 520px, 100vw" />}
+          before={<BodyImage host={context.host} asset={before} alt={altFor(before)} sizes={HALF_WIDE_SIZES} />}
+          after={<BodyImage host={context.host} asset={after} alt={altFor(after)} sizes={HALF_WIDE_SIZES} />}
           beforeLabel={block.beforeLabel}
           afterLabel={block.afterLabel}
           caption={block.caption ? <CaptionText text={block.caption} /> : undefined}

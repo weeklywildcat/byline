@@ -263,6 +263,20 @@ main.story-opening .story-opening-excerpt.article-excerpt {
     margin-left: -10px;
   }
 
+  /* Several writers wrap inside the margin; the overlap is on the right so each row starts at the edge. */
+  .story-opening.story-opening-feature-wide .story-opening-head .article-avatars {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .story-opening.story-opening-feature-wide .story-opening-head .article-byline-avatar + .article-byline-avatar {
+    margin-left: 0;
+  }
+
+  .story-opening.story-opening-feature-wide .story-opening-head .article-byline-avatar:not(:last-child) {
+    margin-right: -14px;
+  }
+
   .story-opening-feature-wide .story-opening-head .article-byline-avatar {
     height: 56px;
     width: 56px;
