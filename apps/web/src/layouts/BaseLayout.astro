@@ -23,9 +23,8 @@ interface Props {
   themeColor?: string;
   noCanonical?: boolean;
   stickyLogo?: boolean;
-  stickyNav?: boolean;
+  stickyHeader?: boolean;
   // Article pages omit the masthead's build date; the homepage masthead is its h1.
-  hideMastheadDate?: boolean;
   homepage?: boolean;
   // A story's Site navigation choice, resolved by the page before it renders the layout.
   // "story-overlay" is the Minimal navigation: menu, logo and search over the story opening.
@@ -36,7 +35,7 @@ interface Props {
   // The Story this page is (public facts only), so Byline-managed pageviews carry its content ID, type and section.
   analyticsContent?: AnalyticsContent | null;
 }
-const { metadata = {}, themeColor, noCanonical = false, stickyLogo = false, stickyNav = false, hideMastheadDate = false, homepage = false, chrome = "standard", chromeLogo = "center", masthead = "publication", analyticsContent = null } = Astro.props;
+const { metadata = {}, themeColor, noCanonical = false, stickyLogo = false, stickyHeader = false, homepage = false, chrome = "standard", chromeLogo = "center", masthead = "publication", analyticsContent = null } = Astro.props;
 const overlay = chrome === "story-overlay";
 const publication = getPublicationConfig();
 const activeTheme = getActiveTheme();
@@ -111,18 +110,23 @@ const style = Object.entries(getThemeCssVariables(activeTheme.tokens)).map(([key
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
     {(stickyLogo || overlay) && <div class="read-progress" aria-hidden="true"><span data-read-progress></span></div>}
-    <SiteHeader mode={overlay ? "story-overlay" : "standard"} logoAlign={chromeLogo} sticky={overlay ? undefined : stickyLogo ? "logo" : stickyNav ? "nav" : undefined} showDate={!hideMastheadDate} homepage={homepage} masthead={masthead} />
+    <SiteHeader mode={overlay ? "story-overlay" : "standard"} logoAlign={chromeLogo} sticky={overlay ? undefined : stickyLogo ? "logo" : stickyHeader ? "bar" : undefined} homepage={homepage} masthead={masthead} />
     {overlay && <script>
       import { startStoryNavigation } from "@byline/ui/story-navigation-client";
       startStoryNavigation(document);
     </script>}
     <span id="main-content" tabindex="-1"></span>
-    {stickyNav && <script is:inline>
+    {stickyHeader && <script is:inline>
       (function () {
-        var nav = document.querySelector(".site-header--nav > .section-nav");
-        if (!nav) return;
-        // Mark the nav while it is pinned so its shadow only shows then.
-        function update() { nav.classList.toggle("is-stuck", nav.getBoundingClientRect().top <= 0.5); }
+        var header = document.querySelector(".site-header--pinned");
+        if (!header) return;
+        // Mark the bar while it is pinned. Phones pin it at a negative top, keeping just
+        // the section links on screen, and show a shadow; browsers without scroll
+        // timelines slim the wide bar from this class too.
+        function update() {
+          var pinnedAt = parseFloat(getComputedStyle(header).top) || 0;
+          header.classList.toggle("is-stuck", window.scrollY > 0 && header.getBoundingClientRect().top <= pinnedAt + 0.5);
+        }
         window.addEventListener("scroll", update, { passive: true });
         window.addEventListener("resize", update);
         update();

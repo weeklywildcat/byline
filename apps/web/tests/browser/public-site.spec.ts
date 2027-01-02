@@ -90,7 +90,36 @@ test.describe("public Astro site", () => {
     expect(latest!.x).toBeGreaterThanOrEqual(lead!.x + lead!.width);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
+    // The fixture lead has no photo. With one, the headline runs across the page
+    // and the photo shares the row below with The Latest.
+    await page.locator(".live-lead .home-story-lead").evaluate((card) => {
+      card.classList.remove("home-story-no-image");
+      const link = document.createElement("a");
+      link.className = "home-story-image";
+      link.append(document.createElement("img"));
+      card.prepend(link);
+    });
+    const headline = await page.locator(".live-lead .home-story-body").boundingBox();
+    const photo = await page.locator(".live-lead .home-story-image").boundingBox();
+    const rail = await page.locator(".top-stories-rail").boundingBox();
+    expect(headline!.width).toBeGreaterThan(photo!.width);
+    expect(photo!.y).toBeGreaterThanOrEqual(headline!.y + headline!.height);
+    expect(Math.abs(rail!.y - photo!.y)).toBeLessThanOrEqual(1);
+    expect(rail!.x).toBeGreaterThanOrEqual(photo!.x + photo!.width);
+
     await expectNoBrowserErrors(errors);
+  });
+
+  test("homepage header stays whole while the page scrolls", async ({ page }) => {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await expect(page.locator(".site-header")).toHaveClass(/is-stuck/);
+    for (const part of [".masthead-logo", ".section-nav", ".header-tools"]) {
+      await expect(page.locator(`.site-header ${part}`)).toBeInViewport({ ratio: 0.99 });
+    }
+    // It slims down once pinned, without moving the page below it.
+    const bar = await page.locator(".site-header").boundingBox();
+    expect(bar!.y + bar!.height).toBeLessThanOrEqual(56);
   });
 
   test.describe("homepage mobile", () => {
@@ -104,6 +133,11 @@ test.describe("public Astro site", () => {
       await expect(page.locator(".live-lead .home-story-lead h2 a")).toBeVisible();
       await expect(page.locator(".top-stories-rail")).toBeVisible();
       await expect(page.locator(".top-stories-left-rail")).toHaveCount(0);
+
+      // The logo, the first section link and the headline share one left edge.
+      const edges = await page.evaluate(() => [".masthead-logo img", ".section-nav a", ".home-story-lead h2"].map((selector) =>
+        Math.round(document.querySelector(selector)!.getBoundingClientRect().left)));
+      expect(new Set(edges).size, edges.join(", ")).toBe(1);
 
       const positions = await page.locator("[data-homepage-top-stories] > .live-lead, [data-homepage-top-stories] > .top-stories-rail").evaluateAll((elements) =>
         elements.map((element) => ({

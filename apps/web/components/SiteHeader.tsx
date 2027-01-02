@@ -9,25 +9,6 @@ const secondaryNavigation = getNavigation("footer").filter((item) => item.group 
 // The compact menu keeps the About links short: Diversity & Inclusion stays in the footer only.
 const menuSecondaryNavigation = secondaryNavigation.filter((item) => item.url !== "/diversity-inclusion/");
 const DONATE_URL = "/donate/";
-const headerNow = new Date();
-const headerDate = new Intl.DateTimeFormat(publication.locale, {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-  timeZone: publication.timezone
-}).format(headerNow);
-
-const dateParts = new Intl.DateTimeFormat(publication.locale, {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  timeZone: publication.timezone
-}).formatToParts(headerNow);
-
-const dateTime = `${dateParts.find((part) => part.type === "year")?.value}-${
-  dateParts.find((part) => part.type === "month")?.value
-}-${dateParts.find((part) => part.type === "day")?.value}`;
 
 type SiteHeaderProps = {
   // "standard" is the publication header. "story-overlay" is the Minimal site navigation
@@ -36,13 +17,10 @@ type SiteHeaderProps = {
   mode?: "standard" | "story-overlay";
   // Where the minimal bar's logo sits on a wide screen; the layout chooses it from the story's opening.
   logoAlign?: "center" | "start";
-  // "nav" pins the section nav (homepage); "logo" pins and shrinks the masthead
-  // logo (articles). Both lift the header's children into the body so
-  // position: sticky can last the whole page.
-  sticky?: "nav" | "logo";
-  // The masthead date is the day the site was built, not a story date. Article
-  // pages leave it out so the only date a crawler finds there is the story's.
-  showDate?: boolean;
+  // "bar" pins the whole header bar (homepage); "logo" pins and shrinks the
+  // centered masthead logo (articles), lifting the header's children into the
+  // body so position: sticky can last the whole page.
+  sticky?: "bar" | "logo";
   // The homepage has no headline of its own, so its masthead is the page's h1.
   // The Prowler's section page uses the same rule for its own wordmark.
   homepage?: boolean;
@@ -51,7 +29,7 @@ type SiteHeaderProps = {
   masthead?: "publication" | "prowler";
 };
 
-export function SiteHeader({ mode = "standard", logoAlign = "center", sticky, showDate = true, homepage = false, masthead = "publication" }: SiteHeaderProps) {
+export function SiteHeader({ mode = "standard", logoAlign = "center", sticky, homepage = false, masthead = "publication" }: SiteHeaderProps) {
   const prowler = masthead === "prowler";
   const brand = prowler
     ? { name: THE_PROWLER.name, href: THE_PROWLER.path, logoUrl: THE_PROWLER.logo.src, alt: THE_PROWLER.name }
@@ -71,30 +49,34 @@ export function SiteHeader({ mode = "standard", logoAlign = "center", sticky, sh
   const mastheadImage = <img src={brand.logoUrl} alt={brand.alt} />;
   const headerClass = [
     "site-header",
-    sticky ? `site-header--flat site-header--${sticky}` : "",
+    sticky === "logo" ? "site-header--flat site-header--logo" : "site-header--bar",
+    sticky === "bar" ? "site-header--pinned" : "",
     prowler ? "site-header--prowler" : ""
   ].filter(Boolean).join(" ");
 
+  const utility = (
+    <div className="site-utility" aria-label="Publication details">
+      {prowler
+        ? <a className="site-utility-home" href="/">{publication.identity.name}</a>
+        : sticky === "logo" ? <span>{publication.location.display}</span> : null}
+      <div className="header-tools" aria-label="Site tools">
+        <a className="header-donate" href={DONATE_URL}>
+          Donate
+        </a>
+        <a className="search-button" href="/search/" aria-label="Search" title="Search (press /)">
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+        </a>
+      </div>
+    </div>
+  );
+
   return (
     <header className={headerClass}>
-      <div className={showDate ? "site-utility" : "site-utility site-utility--undated"} aria-label="Publication details">
-        {prowler
-          ? <a className="site-utility-home" href="/">{publication.identity.name}</a>
-          : <span>{publication.location.display}</span>}
-        {showDate ? <time dateTime={dateTime}>{headerDate}</time> : null}
-        <div className="header-tools" aria-label="Site tools">
-          <a className="header-donate" href={DONATE_URL}>
-            Donate
-          </a>
-          <a className="search-button" href="/search/" aria-label="Search" title="Search (press /)">
-            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-          </a>
-        </div>
-      </div>
-
+      {/* Articles open with the tools on their own line; the bar ends with them. */}
+      {sticky === "logo" ? utility : null}
       {sticky === "logo" ? <div className="sticky-logo-bar" data-sticky-logo-bar aria-hidden="true" /> : null}
       {homepage ? (
         <h1 className="masthead-logo">
@@ -113,6 +95,7 @@ export function SiteHeader({ mode = "standard", logoAlign = "center", sticky, sh
           </a>
         ))}
       </nav>
+      {sticky === "logo" ? null : utility}
     </header>
   );
 }

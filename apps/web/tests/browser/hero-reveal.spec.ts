@@ -41,8 +41,10 @@ async function openReveal(page: Page, url: string) {
 type Rects = { header: DOMRect; hero: DOMRect; surface: DOMRect; scrollY: number; viewportHeight: number };
 const measure = (page: Page): Promise<Rects> => page.evaluate(() => {
   const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().toJSON();
-  // Article pages lay `.site-header` out with `display: contents`, so the section nav, its last row, marks the header's bottom edge.
-  return { header: { ...rect('.section-nav'), height: rect('.section-nav').bottom + window.scrollY }, hero: rect('.hero-reveal'), surface: rect('.hero-reveal-content'), scrollY: window.scrollY, viewportHeight: window.innerHeight };
+  // Article pages lay `.site-header` out with `display: contents`, so the section nav, its last row, marks the
+  // header's bottom edge. Everywhere else the header is one bar with a box of its own.
+  const bar = document.querySelector('.site-header--bar') ? '.site-header--bar' : '.section-nav';
+  return { header: { ...rect(bar), height: rect(bar).bottom + window.scrollY }, hero: rect('.hero-reveal'), surface: rect('.hero-reveal-content'), scrollY: window.scrollY, viewportHeight: window.innerHeight };
 });
 
 const near = (actual: number, expected: number, tolerance = 1) => expect(Math.abs(actual - expected), `${actual} vs ${expected}`).toBeLessThanOrEqual(tolerance);
