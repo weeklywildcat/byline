@@ -1,4 +1,5 @@
 ---
+import { isOffDeadlineSection } from "@byline/content";
 import { routeCacheKey } from "@/lib/route-cache";
 import BaseLayout from "@/src/layouts/BaseLayout.astro";
 import Page, { getMetadata } from "@/views/category/[slug]/page";
@@ -11,7 +12,7 @@ export async function getStaticPaths() {
   return snapshot.categories.filter((category) => !isHiddenCategory(category)).map((category) => ({ params: { slug: category.slug }, cacheKey: routeCacheKey(snapshot, "category", category.id) }));
 }
 const params = { slug: Astro.params.slug! };
-if (params.slug === BEHIND_THE_SCENES.slug) return Astro.redirect(BEHIND_THE_SCENES.path, 301);
+if (isOffDeadlineSection(params.slug)) return Astro.redirect(BEHIND_THE_SCENES.path, 301);
 if (params.slug === THE_PROWLER.slug) return Astro.redirect(THE_PROWLER.path, 301);
 const metadata = await getMetadata({ params: Promise.resolve(params) });
 ---

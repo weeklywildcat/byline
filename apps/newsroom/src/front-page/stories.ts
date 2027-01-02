@@ -1,6 +1,6 @@
 import { cleanDeckText, type StoryView } from "@byline/ui";
 import type { HomepageStoryInput } from "@byline/ui/homepage";
-import { publicStoryPath } from "@byline/content";
+import { isOffDeadlineSection, publicStoryPath } from "@byline/content";
 import { formatEditorialDate } from "@byline/content/story";
 import type { BylinePublicationConfig } from "@byline/core";
 import type { Payload, PayloadRequest } from "payload";
@@ -13,15 +13,14 @@ import { readLivePlans } from "../public/snapshot/live";
  *
  * Parity with the static build (apps/web/lib/native-archive-views.ts and
  * content.ts `isPublicHomepagePost`): the same pool (an active publication
- * section, Sports only when the sports feature is on, never Behind the
- * Scenes), the same order (newest first), no sticky stories, special coverage
+ * section, Sports only when the sports feature is on, never Off
+ * Deadline), the same order (newest first), no sticky stories, special coverage
  * and athlete spotlight from the same topic slugs. Selection is the shared
  * resolver's alone. Images are the private Library previews (as Live Preview
  * uses), never publication renditions; layout and selection are identical.
  */
 const SPECIAL = "special-coverage";
 const ATHLETE = new Set(["athlete-of-the-week", "athlete-of-the-month"]);
-const BEHIND_THE_SCENES = "behind-the-scenes";
 
 export type FrontPageStory = { input: HomepageStoryInput; headline: string; section: string; sectionSlug: string; publishedAt: string; thumbnail: string | null };
 
@@ -37,7 +36,7 @@ export async function publishedHomepageStories(payload: Payload, publication: By
     .sort((a, b) => Date.parse(b.publishedAt ?? "") - Date.parse(a.publishedAt ?? "") || b.id - a.id)
     .flatMap((row): FrontPageStory[] => {
       const section = row.section && typeof row.section === "object" ? row.section : null;
-      if (!section || section.slug === BEHIND_THE_SCENES || !sections.has(section.slug)) return [];
+      if (!section || isOffDeadlineSection(section.slug) || !sections.has(section.slug)) return [];
       const href = publicStoryPath({ slug: row.slug, sectionSlug: section.slug, publishedAt: row.publishedAt, timeZone: publication.timezone });
       if (!href) return [];
       const topics = (row.topics ?? []).flatMap((topic) => (topic && typeof topic === "object" ? [topic] : []));

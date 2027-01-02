@@ -1,6 +1,6 @@
 import { nativeStory } from "./native-snapshot";
 import { stripHtml } from "@/lib/format";
-import { BEHIND_THE_SCENES } from "@/lib/behind-the-scenes";
+import { isOffDeadlineSection } from "@byline/content";
 import { THE_PROWLER } from "@/lib/the-prowler";
 import { FOCUS_SECTION_SLUGS, PUBLIC_SECTION_SLUGS } from "@/lib/sections";
 import {
@@ -47,7 +47,7 @@ export function getPrimaryVisibleCategory(post: ArchivePost) {
   const categories = getPostCategories(post);
   // Satire always shows as satire, even when a story also sits in a news section.
   return categories.find((category) => category.slug === THE_PROWLER.slug)
-    ?? categories.find((category) => category.slug === BEHIND_THE_SCENES.slug)
+    ?? categories.find((category) => isOffDeadlineSection(category.slug))
     ?? categories.find((category) => !isHiddenCategory(category)) ?? null;
 }
 
@@ -128,7 +128,7 @@ export function isPublicHomepagePost(post: ArchivePost) {
 }
 
 export function isBehindTheScenesPost(post: ArchivePost) {
-  return getPostCategories(post).some((category) => category.slug === BEHIND_THE_SCENES.slug);
+  return getPostCategories(post).some((category) => isOffDeadlineSection(category.slug));
 }
 
 export function isProwlerPost(post: ArchivePost) {

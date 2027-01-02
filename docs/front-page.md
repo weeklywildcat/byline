@@ -96,7 +96,7 @@ passes the placements to the same resolver; there is no runtime request.
   Mobile renders at 390px (a connected `ToggleGroup`). Images are private
   Library previews, as in Live Preview; selection and layout are identical.
   The pool mirrors the build's homepage pool (an active section, Sports only
-  with the sports feature, never Behind the Scenes); keep the two in step.
+  with the sports feature, never Off Deadline); keep the two in step.
 - Editor-only overlays label each slot "LEAD · PINNED" or "LEAD · AUTO";
   choosing one selects it (same-origin postMessage).
 - The Story pool is an async `Command` over lightweight published summaries
