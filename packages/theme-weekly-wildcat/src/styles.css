@@ -63,7 +63,7 @@
 }
 
 /* --- section headers ------------------------------------------------------
-   Every package opens the same way: an ink rule, the section name in maroon
+   Every package opens the same way: an ink rule, the section name in black
    Erode, and an optional archive link on the right. */
 
 :where(.byline-publication-preview) .section-header-row,
@@ -85,7 +85,7 @@
 :where(.byline-publication-preview) .section-header-row h2,
 :where(.byline-publication-preview) .more-weekly-header h2,
 :where(.byline-publication-preview) .opinion-package-header h2 {
-  color: var(--accent);
+  color: var(--ink);
   font-family: var(--font-headline);
   font-size: clamp(2.1rem, 3.7vw, 3.25rem);
   font-weight: 600;
@@ -656,8 +656,16 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* A tag, not a heading: it names the section without reading as the story's own
+   headline. */
 :where(.byline-publication-preview) .in-focus .live-package-label {
+  background: var(--accent);
   color: var(--ww-on-ink);
+  font-size: 1.35rem;
+  font-style: italic;
+  justify-self: start;
+  letter-spacing: -0.01em;
+  padding: 7px 14px 8px 12px;
 }
 
 :where(.byline-publication-preview) .home-story-focus {
@@ -668,23 +676,32 @@
 }
 
 @media (min-width: 901px) {
-  /* The label shares the text column with the headline below it. */
-  :where(.byline-publication-preview) .in-focus:not(:has(.home-story-no-image)) .live-package-label {
-    /* Only as tall as its text, so it never covers the headline link below. */
-    align-self: start;
-    grid-area: 1 / 1;
-    margin-left: calc((100% - 56px) / 2 + 56px);
-    margin-top: 44px;
-    z-index: 1;
+  /* The label and the story's text are centred beside the photo as one group, so
+     the card's own box steps aside and its parts join the section's grid. */
+  :where(.byline-publication-preview) .in-focus:not(:has(.home-story-no-image)) {
+    column-gap: 56px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(48px, 1fr) auto auto minmax(48px, 1fr);
   }
 
   :where(.byline-publication-preview) .in-focus:not(:has(.home-story-no-image)) .home-story-focus {
-    grid-area: 1 / 1;
+    display: contents;
   }
 
-  /* Room for the label above, however many lines the headline runs to. */
-  :where(.byline-publication-preview) .in-focus .home-story-focus:not(.home-story-no-image) .home-story-body {
-    padding-block: 128px 48px;
+  :where(.byline-publication-preview) .in-focus:not(:has(.home-story-no-image)) .home-story-image {
+    grid-column: 1;
+    grid-row: 1 / -1;
+  }
+
+  :where(.byline-publication-preview) .in-focus:not(:has(.home-story-no-image)) .live-package-label {
+    grid-column: 2;
+    grid-row: 2;
+    margin-bottom: 26px;
+  }
+
+  :where(.byline-publication-preview) .in-focus:not(:has(.home-story-no-image)) .home-story-body {
+    grid-column: 2;
+    grid-row: 3;
   }
 
   :where(.byline-publication-preview) .in-focus .home-story-image {
@@ -963,8 +980,23 @@
 }
 
 @media (min-width: 641px) {
-  :where(.byline-publication-preview) .home-story-field .home-story-image img {
+  /* The card is at least 2:1 and grows when its text needs more room, so large
+     type never climbs out of the photo. */
+  :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) {
+    align-content: end;
     aspect-ratio: 2 / 1;
+  }
+
+  :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) .home-story-image {
+    inset: 0;
+    position: absolute;
+  }
+
+  :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) .home-story-image :is(a, img) {
+    aspect-ratio: auto;
+    display: block;
+    height: 100%;
+    width: 100%;
   }
 
   :where(.byline-publication-preview) .home-story-field .home-story-deck {
@@ -980,11 +1012,11 @@
   :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) .home-story-body {
     background: linear-gradient(transparent, rgba(0, 0, 0, 0.58) 32%, rgba(0, 0, 0, 0.84));
     color: #ffffff;
-    inset: auto 0 0;
-    padding: clamp(96px, 8.5vw, 120px) clamp(20px, 3.2vw, 44px) clamp(28px, 3.2vw, 44px);
+    /* The bottom also holds the photo credit, whatever the type size. */
+    padding: clamp(96px, 8.5vw, 120px) clamp(20px, 3.2vw, 44px) max(2.6rem, 3.2vw);
     /* The photo underneath stays one big link. */
     pointer-events: none;
-    position: absolute;
+    position: relative;
   }
 
   :where(.byline-publication-preview) .home-story-field:not(.home-story-no-image) .home-story-body a {
@@ -1373,7 +1405,7 @@
 }
 
 :is(:where(.byline-publication-preview) .home-newsletter-section, .byline-article-view) .article-newsletter-kit .formkit-submit {
-  background: var(--ww-ink) !important;
+  background: #121212 !important;
   border-radius: 0 !important;
   color: #ffffff !important;
   font-family: var(--font-ui) !important;
@@ -1482,7 +1514,7 @@
 
   :where(.byline-publication-preview) .in-focus {
     gap: 22px;
-    padding-block: 32px 40px;
+    padding-block: 28px 40px;
   }
 
   :where(.byline-publication-preview) .home-story-opinion-lead .home-story-image img {

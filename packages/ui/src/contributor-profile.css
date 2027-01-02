@@ -80,7 +80,7 @@
 }
 
 .author-about h2 {
-  color: var(--accent);
+  color: var(--ink);
   font-family: var(--font-body);
   font-size: 1.35rem;
   font-weight: 800;

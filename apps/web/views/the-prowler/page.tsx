@@ -1,4 +1,4 @@
-import { StoryTeaser } from "@/components/StoryTeaser";
+import { StoryPackage } from "@/components/StoryPackage";
 import { getProwlerPosts } from "@/lib/content";
 import { THE_PROWLER } from "@/lib/the-prowler";
 import { buildPageMetadata, getBreadcrumbSchema, serializeJsonLd } from "@/lib/seo";
@@ -28,9 +28,7 @@ export default async function TheProwlerPage() {
     <main className="section-page-shell prowler-page-shell">
       <script id="prowler-breadcrumb-json-ld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }} />
       {posts.length > 0 ? (
-        <div className="category-more-grid">
-          {posts.map((post) => <StoryTeaser key={post.id} post={post} variant="standard" showCategory={false} />)}
-        </div>
+        <StoryPackage posts={posts} showCategory={false} priority />
       ) : (
         <p className="empty-state">The Prowler is sharpening its claws. Satire will appear here as we publish it.</p>
       )}

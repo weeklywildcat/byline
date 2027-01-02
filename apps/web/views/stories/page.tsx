@@ -1,6 +1,6 @@
 import type { Metadata } from "@/lib/metadata";
 import { SectionHeader } from "@/components/SectionHeader";
-import { StoryTeaser } from "@/components/StoryTeaser";
+import { StoryPackage } from "@/components/StoryPackage";
 import { filterGeneralEditorialPosts } from "@/lib/content";
 import { buildPageMetadata, getBreadcrumbSchema, serializeJsonLd } from "@/lib/seo";
 import { getPublicationConfig } from "@/lib/publication";
@@ -18,15 +18,13 @@ export const metadata: Metadata = {
 
 export default async function StoriesPage() {
   const posts = filterGeneralEditorialPosts(await getAllPosts());
-  const [leadPost, ...remainingPosts] = posts;
-  const hasStoryList = remainingPosts.length > 0;
   const breadcrumbSchema = getBreadcrumbSchema([
     { name: "Home", path: "/" },
     { name: "All Stories", path: "/stories/" }
   ]);
 
   return (
-    <main className="section-page-shell">
+    <main className="section-page-shell stories-page-shell">
       <script
         id="stories-breadcrumb-json-ld"
         type="application/ld+json"
@@ -38,17 +36,8 @@ export default async function StoriesPage() {
         level={1}
       />
 
-      {leadPost ? (
-        <div className={hasStoryList ? "category-story-layout" : "category-story-layout category-story-layout-single"}>
-          <StoryTeaser post={leadPost} variant="lead" priority />
-          {hasStoryList ? (
-            <div className="category-story-list">
-              {remainingPosts.map((post) => (
-                <StoryTeaser key={post.id} post={post} variant="compact" />
-              ))}
-            </div>
-          ) : null}
-        </div>
+      {posts.length > 0 ? (
+        <StoryPackage posts={posts} priority />
       ) : (
         <p className="empty-state">No published stories are available yet.</p>
       )}

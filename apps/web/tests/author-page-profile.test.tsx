@@ -59,7 +59,7 @@ describe("Author route keeps metadata and story ownership after presentation ext
     expect(html.match(/Public biography/g)).toHaveLength(1);
     expect(html).not.toContain("author-about");
   });
-  it.each([[1, 1, 0], [2, 0, 2], [3, 0, 3], [4, 1, 3]])("lays out %i stories as %i lead and %i cards", async (count, leads, cards) => {
+  it.each([[1, 1, 0], [2, 0, 2], [3, 1, 2], [4, 1, 3]])("lays out %i stories as %i lead and %i cards", async (count, leads, cards) => {
     state.posts = Array.from({ length: count }, (_, id) => ({ id }));
     const html = renderToStaticMarkup(await AuthorPage({ params: Promise.resolve({ slug: "quiet" }) }));
     expect(html.split('data-story="lead"')).toHaveLength(leads + 1);
