@@ -2,12 +2,9 @@ import { getNativeSnapshot, nativeStoryIndex } from "@/lib/native-snapshot";
 import { nativeImage } from "@/lib/native-article";
 import { ContributorDirectoryCard } from "@byline/ui/contributor-profile";
 import { filterVisibleContentPosts } from "@/lib/content";
-import { stripHtml } from "@/lib/format";
-import { getPublicationConfig } from "@/lib/publication";
 import {
   getAllPosts,
   getAllPublicContributors,
-  getContributorDescription,
   getContributorHref,
   getContributorPhoto,
   getContributorRole,
@@ -33,20 +30,17 @@ async function getAuthorCards() {
   return authorPosts.sort((a, b) => b.posts.length - a.posts.length || a.contributor.name.localeCompare(b.contributor.name));
 }
 
-function AuthorCard({ contributor, storyCount, showDescription }: { contributor: ArchiveContributor; storyCount: number; showDescription: boolean }) {
+function AuthorCard({ contributor, storyCount }: { contributor: ArchiveContributor; storyCount: number }) {
   const photo = getContributorPhoto(contributor);
-  const description = stripHtml(getContributorDescription(contributor)) || `${getPublicationConfig().identity.shortName} contributor`;
-  return <ContributorDirectoryCard person={{ name: contributor.name, role: getContributorRole(contributor), photo: photo ? { ...photo, url: photo.url } : null }} href={getContributorHref(contributor)} description={showDescription ? description : undefined} storyCount={storyCount} />;
+  return <ContributorDirectoryCard person={{ name: contributor.name, role: getContributorRole(contributor), photo: photo ? { ...photo, url: photo.url } : null }} href={getContributorHref(contributor)} storyCount={storyCount} />;
 }
 
 type AuthorDirectoryProps = {
   className?: string;
-  // The bio, or a generic fallback when there is none. The author's own page
-  // carries the full bio, so the directory can leave it out.
-  showDescriptions?: boolean;
 };
 
-export async function AuthorDirectory({ className, showDescriptions = true }: AuthorDirectoryProps) {
+/** Portraits, roles and names. The bio is on each person's own page. */
+export async function AuthorDirectory({ className }: AuthorDirectoryProps) {
   const native = getNativeSnapshot();
   if (native) {
     const { byContributor } = nativeStoryIndex()!;
@@ -56,11 +50,10 @@ export async function AuthorDirectory({ className, showDescriptions = true }: Au
     return (
       <div className={className ? `author-card-grid ${className}` : "author-card-grid"}>
         {people.map(({ person, storyCount }) => {
-          const image = person.portrait ? nativeImage(person.portrait, { role: "contributor", shape: "square", sizes: "96px", priority: false, searchVisibility: "presentation" }) : null;
+          const image = person.portrait ? nativeImage(person.portrait, { role: "contributor", shape: "square", sizes: "152px", priority: false, searchVisibility: "presentation" }) : null;
           const photo = image ? { ...image, url: image.src } : null;
-          const description = showDescriptions ? person.bio || person.shortBio || `${native.publication.identity.shortName} contributor` : undefined;
           return <ContributorDirectoryCard key={person.id} person={{ name: person.name, role: person.newsroomRole, photo }}
-            href={person.hasProfilePage ? `/author/${person.slug}/` : null} description={description} storyCount={storyCount} />;
+            href={person.hasProfilePage ? `/author/${person.slug}/` : null} storyCount={storyCount} />;
         })}
       </div>
     );
@@ -70,7 +63,7 @@ export async function AuthorDirectory({ className, showDescriptions = true }: Au
   return (
     <div className={className ? `author-card-grid ${className}` : "author-card-grid"}>
       {authorCards.map(({ contributor, posts }) => (
-        <AuthorCard key={`${isGuestContributor(contributor) ? "guest" : "user"}-${contributor.id}-${contributor.slug}`} contributor={contributor} storyCount={posts.length} showDescription={showDescriptions} />
+        <AuthorCard key={`${isGuestContributor(contributor) ? "guest" : "user"}-${contributor.id}-${contributor.slug}`} contributor={contributor} storyCount={posts.length} />
       ))}
     </div>
   );

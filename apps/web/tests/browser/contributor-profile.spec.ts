@@ -16,7 +16,7 @@ for (const width of [1920, 1440, 1366, 1180, 820, 390])
     await expect(card.locator(".author-avatar-fallback")).toHaveText("W");
     expect(
       Math.round((await card.locator(".author-avatar").boundingBox())!.width),
-    ).toBe(width <= 640 ? 58 : 72);
+    ).toBe(width <= 640 ? 72 : 152);
     expect(
       await page.evaluate(
         () =>
@@ -31,12 +31,20 @@ for (const width of [1920, 1440, 1366, 1180, 820, 390])
     await expect(page.locator(".author-bio")).toHaveText(
       "Student journalists serving the Ninety Six community.",
     );
+    if (width > 640) {
+      // The portrait sits in the margin; the name and the bio share one edge.
+      const edge = async (selector: string) => Math.round((await page.locator(selector).boundingBox())!.x);
+      expect(await edge(".author-bio")).toBe(await edge(".author-profile h1"));
+    }
+    // A writer's own page doesn't repeat their name on every story.
+    await expect(page.locator(".author-story-section .story-teaser").first()).toBeVisible();
+    await expect(page.locator(".author-story-section .article-byline-contributors")).toHaveCount(0);
     expect(
       Math.round(
         (await page.locator(".author-profile .author-avatar").boundingBox())!
           .width,
       ),
-    ).toBe(width <= 640 ? 104 : 132);
+    ).toBe(width <= 640 ? 104 : width <= 900 ? 132 : 180);
     await expect(page.locator('meta[property="og:type"]')).toHaveAttribute(
       "content",
       "profile",

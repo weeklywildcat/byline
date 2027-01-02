@@ -74,9 +74,9 @@ export function ContributorDirectoryCard({
 }) {
   const body = (
     <>
-      <ContributorAvatar person={person} size={96} />
+      <ContributorAvatar person={person} size={152} />
       <div className="author-card-body">
-        <span className="author-card-role">{person.role}</span>
+        {person.role ? <span className="author-card-role">{person.role}</span> : null}
         <h2>{person.name}</h2>
         {description ? <p>{description}</p> : null}
         {storyCount > 0 ? (
@@ -110,10 +110,8 @@ export function ContributorProfileHeader({
   return (
     <header className="author-profile">
       <ContributorAvatar person={person} />
-      <div>
-        <div className="author-profile-meta">
-          <p className="profile-kicker">{person.role}</p>
-        </div>
+      <div className="author-profile-copy">
+        {person.role ? <p className="profile-kicker">{person.role}</p> : null}
         <h1>{person.name}</h1>
         {person.pronouns ? (
           <p className="author-pronouns">{person.pronouns}</p>

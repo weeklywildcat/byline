@@ -3172,11 +3172,6 @@ html[data-byline-theme="weekly-wildcat"] .byline-article-view .article-newslette
   padding-top: 18px;
 }
 
-.author-page-shell,
-.authors-page-shell {
-  max-width: 980px;
-}
-
 .profile-kicker {
   color: var(--accent);
   font-family: var(--font-ui);
@@ -3186,20 +3181,165 @@ html[data-byline-theme="weekly-wildcat"] .byline-article-view .article-newslette
   text-transform: uppercase;
 }
 
-/* One rule per boundary on author pages: the site header separates the
-   profile, and the story rule separates the list. */
-.author-page-shell .author-story-section .section-heading {
-  border-bottom: 0;
-}
-
 .authors-page-shell > .section-heading {
-  border-top: 0;
-  border-bottom: 0;
+  border: 0;
+  margin-bottom: 36px;
+  padding: 12px 0 0;
 }
 
-.author-story-list {
+html[data-byline-theme="weekly-wildcat"] .authors-page-shell > .section-heading h1 {
+  font-size: clamp(2.75rem, 7.4vw, 5.25rem);
+  line-height: 0.98;
+}
+
+.authors-page-shell > .section-heading p {
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+  margin-top: 14px;
+}
+
+/* A writer's stories: the same rule and maroon heading as More stories, the
+   newest story beside its photo, then cards. */
+.author-story-section {
+  border-top: 3px solid var(--ink);
+  margin-top: 48px;
+  padding-top: 18px;
+}
+
+.author-story-section > h2 {
+  color: var(--accent);
+  font-family: var(--font-headline, var(--font-display));
+  font-size: clamp(1.6rem, 2.6vw, 1.9rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  margin: 0 0 20px;
+}
+
+.author-story-section :is(.photo-credit, figcaption) {
+  display: none;
+}
+
+.author-story-section .story-teaser {
+  align-content: start;
+  border-top: 0;
+  padding: 0;
+}
+
+html[data-byline-theme="weekly-wildcat"] .author-story-section .article-byline {
+  font-size: 0.74rem;
+  font-weight: 700;
+  gap: 4px 12px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.author-story-section .article-byline > * + *::before {
+  content: none;
+}
+
+.author-story-section .story-teaser-lead h2 {
+  font-size: clamp(2rem, 3.6vw, 2.9rem);
+}
+
+.author-story-section .story-teaser-lead .story-excerpt {
+  font-size: 1.15rem;
+  line-height: 1.45;
+}
+
+.author-story-grid {
   display: grid;
-  gap: 0;
+  gap: 40px 30px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.author-story-grid-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.author-story-section .story-teaser-lead + .author-story-grid {
+  margin-top: 44px;
+}
+
+.author-story-grid .story-teaser {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.author-story-grid .featured-image img {
+  aspect-ratio: 3 / 2;
+}
+
+.author-story-grid .story-teaser h2 {
+  font-size: 1.35rem;
+  line-height: 1.16;
+}
+
+.author-story-grid-pair .story-teaser h2 {
+  font-size: 1.7rem;
+}
+
+.author-story-grid .story-excerpt {
+  display: none;
+}
+
+.author-no-stories {
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  margin: 48px 0 0;
+  padding-top: 20px;
+}
+
+.author-no-stories a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (min-width: 901px) {
+  .author-story-section .story-teaser-lead:not(.story-teaser-no-image) {
+    align-items: center;
+    gap: 36px;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .author-story-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Phones: the lead keeps its photo, the rest become a list of small photos. */
+@media (max-width: 640px) {
+  .author-story-section {
+    margin-top: 36px;
+  }
+
+  .author-story-grid {
+    gap: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .author-story-section .story-teaser-lead + .author-story-grid {
+    margin-top: 22px;
+  }
+
+  .author-story-grid .story-teaser {
+    border-top: 1px solid var(--rule);
+    gap: 16px;
+    padding: 16px 0;
+  }
+
+  .author-story-grid .story-teaser:not(.story-teaser-no-image) {
+    grid-template-columns: 116px minmax(0, 1fr);
+  }
+
+  .author-story-grid .story-teaser h2 {
+    font-size: 1.15rem;
+    margin-top: 5px;
+  }
 }
 
 .media-kit-page {

@@ -64,6 +64,9 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
   }
 
   const posts = filterVisibleContentPosts(await getPostsByContributor(contributor));
+  // Two or three stories fill a row on their own; otherwise the newest one leads.
+  const leadPost = posts.length === 2 || posts.length === 3 ? null : posts[0] ?? null;
+  const cardPosts = leadPost ? posts.slice(1) : posts;
   const profile = !isGuestContributor(contributor) ? contributor.bylineProfile ?? contributor.weeklyWildcatProfile : null;
   const photo = getContributorPhoto(contributor);
   const socialLinks = getContributorSocialLinks(contributor);
@@ -89,25 +92,26 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbSchema) }}
       />
       <ContributorProfileHeader person={{ name: contributor.name, role: getContributorRole(contributor), photo, pronouns: profile?.pronouns, shortBio, socialLinks }} />
-      <ContributorBiography bio={bio} />
+      {/* Some writers use one text for both; print it once. */}
+      <ContributorBiography bio={bio.trim() === shortBio.trim() ? "" : bio} />
 
-      <section className="author-story-section" aria-labelledby="author-stories-heading">
-        <div className="section-heading">
-          <div>
-            <h2 id="author-stories-heading">Latest Stories</h2>
-          </div>
-        </div>
-
-        {posts.length > 0 ? (
-          <div className="author-story-list">
-            {posts.map((post) => (
-              <StoryTeaser key={post.id} post={post} variant="standard" />
-            ))}
-          </div>
-        ) : (
-          <p className="empty-state">No published stories are available for this author yet.</p>
-        )}
-      </section>
+      {posts.length > 0 ? (
+        <section className="author-story-section" aria-labelledby="author-stories-heading">
+          <h2 id="author-stories-heading">Stories</h2>
+          {leadPost ? (
+            <StoryTeaser post={leadPost} variant="lead" showContributors={false} imageSizes="(min-width: 1180px) 680px, (min-width: 900px) 60vw, 100vw" />
+          ) : null}
+          {cardPosts.length > 0 ? (
+            <div className={`author-story-grid${cardPosts.length === 2 && !leadPost ? " author-story-grid-pair" : ""}`}>
+              {cardPosts.map((post) => (
+                <StoryTeaser key={post.id} post={post} variant="standard" showContributors={false} imageSizes={cardPosts.length === 2 && !leadPost ? "(min-width: 1180px) 554px, (min-width: 641px) 48vw, 100vw" : "(min-width: 1180px) 360px, (min-width: 901px) 31vw, (min-width: 641px) 48vw, 116px"} />
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : (
+        <p className="author-no-stories">No published stories yet. <a href="/staff/">Meet the rest of the staff</a></p>
+      )}
     </main>
   );
 }

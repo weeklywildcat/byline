@@ -33,7 +33,7 @@ export default async function StaffPage() {
         </div>
       </header>
 
-      <AuthorDirectory showDescriptions={false} />
+      <AuthorDirectory />
     </main>
   );
 }
