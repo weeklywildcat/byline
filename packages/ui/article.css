@@ -313,12 +313,6 @@ html[data-byline-theme="weekly-wildcat"] .byline-article-view {
   & .article-body :is(h2, h3, h4) { letter-spacing: -.025em; line-height: 1.06; text-wrap: balance; }
   & .article-body > h2 { font-size: clamp(1.75rem, 3cqi, 2.3rem); margin: 1.35em 0 .5em; }
   & .article-body > h3 { font-size: clamp(1.4rem, 2.2cqi, 1.65rem); }
-  & .article-body > :is(blockquote, .wp-block-quote) { border-left-width: 5px; color: var(--ink); font-family: var(--font-headline); font-size: 1.55rem; letter-spacing: -.015em; line-height: 1.28; padding-left: 24px; }
-  & .article-body .byline-pull-quote:not([data-presentation]) blockquote { font-size: clamp(1.8rem, 3.6cqi, 2.7rem); font-weight: 600; letter-spacing: -.03em; line-height: 1.08; }
-  & .article-body :is(.byline-pull-quote, .byline-final-score) { border-block-start-width: 3px; }
-  & .article-body .byline-final-score-team { font-size: clamp(1.5rem, 3.2cqi, 2.1rem); font-weight: 400; letter-spacing: -.02em; }
-  & .article-body .byline-final-score-value { font-size: clamp(2.8rem, 6cqi, 4.25rem); font-weight: 400; letter-spacing: -.04em; line-height: .95; }
-  & .article-body .byline-final-score-row[data-winner] :is(.byline-final-score-team, .byline-final-score-value) { font-weight: 600; }
 
   /* After the text. */
   & .article-tags { align-items: baseline; border: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 40px; padding: 0; }

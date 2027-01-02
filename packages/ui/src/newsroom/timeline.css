@@ -1,6 +1,5 @@
 /*
- * Timeline: a chronology on a hairline axis. Supporting context, so it keeps the
- * family rule on top and no box. In a wide column each event's date label sits
+ * Timeline: a chronology on one axis, the only line it needs. In a wide column each event's date label sits
  * left of the axis, its headline and reporting right of it; in a narrow column
  * the label stacks above the headline beside the axis. The accent marks one
  * event at most: the latest.
@@ -9,18 +8,17 @@
  */
 :is(.byline-article-view .article-body, .editor-styles-wrapper .is-root-container, .byline-page-content) {
   & ol.byline-timeline {
-    --timeline-label: 7.5rem;
-    --timeline-gap: 2.25rem;
-    --timeline-dot: 9px;
+    --timeline-label: 6.5rem;
+    --timeline-gap: 3.75rem;
+    --timeline-dot: 13px;
     --timeline-axis: calc(var(--timeline-label) + var(--timeline-gap) / 2);
     /* Where the marker sits: the middle of the first line of the headline. */
     --timeline-mark: .78rem;
-    border-block-start: var(--story-rule-strong);
-    font-size: 1rem;
+    font-size: 1.05rem;
     line-height: 1.55;
     list-style: none;
-    margin-block: var(--story-space);
-    padding: 22px 0 0;
+    margin-block: var(--story-moment-space);
+    padding: 0;
   }
   & ol.byline-timeline > .byline-timeline-item {
     align-items: baseline;
@@ -32,23 +30,24 @@
     padding: 0 0 2em;
     position: relative;
   }
-  /* The axis is one hairline: each event carries its stretch of it, from its marker down to the next. */
+  /* The axis is one band: each event carries its stretch of it, from its marker down to the next. */
   & ol.byline-timeline > .byline-timeline-item::before {
-    background: var(--rule-strong, #aab2bb);
+    background: var(--story-axis);
     bottom: 0;
     content: "";
-    left: var(--timeline-axis);
+    left: calc(var(--timeline-axis) - 1.5px);
     position: absolute;
     top: 0;
-    width: 1px;
+    width: 3px;
   }
   & ol.byline-timeline > .byline-timeline-item:first-child::before { top: var(--timeline-mark); }
   & ol.byline-timeline > .byline-timeline-item:last-child { padding-bottom: 0; }
   & ol.byline-timeline > .byline-timeline-item:last-child::before { bottom: auto; height: var(--timeline-mark); }
   & ol.byline-timeline > .byline-timeline-item::after {
-    background: var(--page, #fff);
-    border: 1.5px solid var(--ink, #121212);
+    background: var(--ink, #121212);
+    border: 0 solid var(--ink, #121212);
     border-radius: 50%;
+    box-shadow: 0 0 0 4px var(--page, #fff);
     box-sizing: border-box;
     content: "";
     height: var(--timeline-dot);
@@ -57,10 +56,8 @@
     top: calc(var(--timeline-mark) - var(--timeline-dot) / 2);
     width: var(--timeline-dot);
   }
-  /* A new year or period: a hairline across the whole row. */
+  /* A new year or period: more room before it. */
   & ol.byline-timeline > .byline-timeline-item.is-new-period {
-    border-block-start: var(--story-rule);
-    margin-top: -.25em;
     padding-top: 1.6em;
   }
   & ol.byline-timeline > .byline-timeline-item.is-new-period:last-child::before { height: calc(1.6em + var(--timeline-mark)); }
@@ -77,7 +74,7 @@
   & .byline-timeline-title {
     color: var(--ink, #121212);
     font-family: var(--story-headline);
-    font-size: 1.3rem;
+    font-size: 1.4rem;
     font-weight: 600;
     grid-column: 2;
     grid-row: 1;
@@ -97,7 +94,8 @@
   /* The latest event is the one the reader should find first. */
   & ol.byline-timeline > .byline-timeline-item.is-current::after {
     background: var(--story-accent);
-    border-color: var(--story-accent);
+    outline: 3px solid var(--story-accent);
+    outline-offset: 3px;
   }
   & .byline-timeline-item.is-current .byline-timeline-label { color: var(--story-accent); }
 }
@@ -106,7 +104,7 @@
 @container byline-content (max-width: 599px) {
   :is(.byline-article-view .article-body, .editor-styles-wrapper .is-root-container, .byline-page-content) {
     & ol.byline-timeline { --timeline-axis: calc(var(--timeline-dot) / 2); }
-    & ol.byline-timeline > .byline-timeline-item { display: block; padding-left: 1.6rem; }
+    & ol.byline-timeline > .byline-timeline-item { display: block; padding-left: 2rem; }
     & ol.byline-timeline > .byline-timeline-item:has(.byline-timeline-label) { --timeline-mark: .43rem; }
     & .byline-timeline-label { margin-bottom: .25em; }
     & .byline-timeline-body { margin-top: .4em; }
@@ -116,7 +114,7 @@
 @media (forced-colors: active) {
   :is(.byline-article-view .article-body, .editor-styles-wrapper .is-root-container, .byline-page-content) {
     & ol.byline-timeline > .byline-timeline-item::before { background: CanvasText; forced-color-adjust: none; }
-    & ol.byline-timeline > .byline-timeline-item::after { background: Canvas; border-color: CanvasText; forced-color-adjust: none; }
+    & ol.byline-timeline > .byline-timeline-item::after { background: Canvas; border: 2px solid CanvasText; forced-color-adjust: none; }
     & ol.byline-timeline > .byline-timeline-item.is-current::after { background: Highlight; border-color: Highlight; }
   }
 }

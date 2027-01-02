@@ -37,13 +37,21 @@
 .byline-article-view .article-body h2 { font-size: 1.75rem; }
 .byline-article-view .article-body h3 { font-size: 1.42rem; }
 .byline-article-view .article-body blockquote, .byline-article-view .article-body .wp-block-quote { border-left: 4px solid var(--accent); color: #33302c; font-size: 1.28rem; line-height: 1.45; padding-left: 18px; }
-.byline-article-view .article-body .wp-block-pullquote { border-bottom: 1px solid var(--rule); border-top: 1px solid var(--rule); font-size: 1.45rem; line-height: 1.35; margin: 2em 0; padding: 20px 0; text-align: left; }
-.byline-article-view .article-body .wp-block-pullquote blockquote { border-left: 0; margin-bottom: 0; padding-left: 0; }
 .byline-article-view .article-body .wp-block-image img, .byline-article-view .article-body figure img { border: 0; }
 .byline-article-view .article-body .wp-block-embed__wrapper { width: 100%; }
 .byline-article-view .article-body iframe, .byline-article-view .article-body video { max-width: 100%; }
 :is(html[data-byline-theme="weekly-wildcat"], [data-byline-theme="weekly-wildcat"]) .byline-article-view .article-body { font-family: var(--font-serif); }
 :is(html[data-byline-theme="weekly-wildcat"], [data-byline-theme="weekly-wildcat"]) .byline-article-view .article-body h2, :is(html[data-byline-theme="weekly-wildcat"], [data-byline-theme="weekly-wildcat"]) .byline-article-view .article-body h3, :is(html[data-byline-theme="weekly-wildcat"], [data-byline-theme="weekly-wildcat"]) .byline-article-view .article-body h4 { font-family: var(--font-headline); font-weight: 600; letter-spacing: -0.012em; }
+/* Someone else's words at length (a statement, a letter), set in from both sides. */
+.byline-article-view .article-body > :is(blockquote, .wp-block-quote):not([class*="is-style-byline"]) {
+  border: 0;
+  color: var(--ink);
+  font-size: 1em;
+  line-height: 1.55;
+  margin: 1.6em clamp(1.25rem, 6cqi, 3.25rem);
+  padding: 0;
+}
+.byline-article-view .article-body > :is(blockquote, .wp-block-quote) > :last-child { margin-bottom: 0; }
 @media (max-width: 640px) {
   .byline-article-view .article-body { font-size: 1.18rem; }
 }

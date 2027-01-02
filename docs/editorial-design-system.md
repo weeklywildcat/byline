@@ -1,7 +1,7 @@
 # Editorial design system for story tools
 
 One recognizable language for everything a story can show: serif reporting,
-sans-serif labels, ink and hairlines, one accent. A dramatic photograph and a
+sans-serif labels, ink and white space, one accent. A dramatic photograph and a
 contextual note differ in **weight**, never in **dialect**. The rules below are
 implemented once, in `packages/ui/src/newsroom/figure.css` (tokens, captions,
 credits, labels) and the per-feature partials beside it, and they apply
@@ -14,22 +14,22 @@ see [article-editor.md](article-editor.md).
 
 | Weight | What it is | How it looks |
 | --- | --- | --- |
-| **Prose** | Paragraphs, headings, lists | 760px measure, Newsreader body, Erode headings |
-| **Supporting context** | Key facts, margin notes, Context boxes, tables, timelines, footnotes, related coverage | A hairline rule on top and a small-caps label. No box, no background, no shadow. Body text one step smaller (1rem). Sits in the prose measure, or beside it at wide widths. |
-| **Major visual moment** | Wide and full-bleed photographs, galleries, Feature Media, annotated images, comparisons, charts and maps, interactives, Chapters | Breaks out to 1040px (`alignwide`) or the full canvas (`alignfull`), with `--story-moment-space` (2.25-3.5rem) above and below. No frame or border around photographs. |
+| **Prose** | Paragraphs, headings, lists | 720px measure, Newsreader body, Erode headings |
+| **Supporting context** | Key facts, margin notes, Context boxes, tables, timelines, footnotes, related coverage | An Erode heading or a small accent label, one mark of its own (below), and space around it. No box, no background, no rule on top. Body text one step smaller (1.05rem). Sits in the prose measure, or beside it at wide widths. |
+| **Major visual moment** | Wide and full-bleed photographs, galleries, Feature Media, annotated images, comparisons, charts and maps, interactives, Chapters | Breaks out to 1140px (`alignwide`) or the full canvas (`alignfull`), with `--story-moment-space` (2.25-3.5rem) above and below. No frame or border around photographs. |
 
-Widths stay 760 / 1040 / 1440. The measure lives in
+Widths stay 720 / 1140 / 1440. The measure lives in
 `packages/ui/article-body.css`, shared by the public page and the Payload
 editor canvas, with the provider-neutral block classes (`.byline-photo`,
 `.byline-gallery`, `.byline-context`, ...) styled beside the legacy
 `.wp-block-*` selectors. A feature earns `alignwide` when seeing it large
 changes what the reader understands (a photograph, a comparison, a map); it
-stays at 760 when it is reading (a timeline, a table of facts).
+stays at 720 when it is reading (a timeline, a table of facts).
 
 ## Figure language
 
 - **Caption** says what is shown: Newsreader, 0.9rem, muted, left-aligned under the
-  left edge of the media (under a full-bleed figure it joins the 760px reading column).
+  left edge of the media (under a full-bleed figure it joins the 720px reading column).
 - **Credit** says who made it: Mona Sans (`--font-ui`), 0.78rem, soft muted, on its
   own line (`<p class="photo-credit">Photo: Name</p>`). The credit is **never saved
   in block markup**: the renderer resolves it from Media when the article
@@ -39,16 +39,16 @@ stays at 760 when it is reading (a timeline, a table of facts).
   line in the caption voice, notes below it, then a credit.
 - **Label** (`.byline-kicker`): Mona Sans, 0.72rem, 700, 0.08em tracking, uppercase.
   Used for dates, numbering and the name of a context box. At most one label per
-  element; the accent colour is for the one thing the reader should find first
-  (the active marker, the current timeline entry), never decoration.
+  element. The accent colour belongs to labels, links, marks and figures, never to
+  a block's heading.
 - **Alt text** describes the photograph; the caption never doubles as alt text.
 
 ## The semantic blocks
 
 The Payload newsroom's tools follow the same three weights. Prose-weight
 reading material: Key Numbers, Comparison, Related Coverage, Expandable, Data
-Table, Audio, Editor's Note (rule + accent label, never a coloured alert box),
-Margin Note (a hairline, floated into the margin at wide container widths, in
+Table, Audio, Editor's Note (accent label and italics, never a coloured alert box),
+Margin Note (small type, floated into the margin at wide container widths, in
 order when narrow) and footnotes (superscript links, one ordered list at the
 end). Major visual moments: Feature Media (Split, Breakout, Spotlight,
 Sticky), Video, Chart / Map, Annotated Image, Before / After and Chapter
@@ -60,10 +60,32 @@ small set of presets, never CSS knobs: see
 existing partials; Chart / Map, Annotated Image and Before / After
 reuse `visualization.css`, `annotated-image.css` and `before-after.css`.
 
+## One mark each
+
+A block is recognised by its type, not by a container. Filled panels read as an
+app; a rule over everything reads as a form. So each block has one mark of its own:
+
+| Block | Its mark |
+| --- | --- |
+| Pull Quote | Large Erode italic; an accent quotation mark when someone is named |
+| Reported Quote | The same quotation mark, smaller, hanging in the indent |
+| Key Facts, Context | A large side heading beside the text (above it when narrow); facts take square accent markers |
+| Key Numbers | Very large accent figures, which never break across lines |
+| Final Score | A scoreline: two sides across the column, the winner's score in the accent |
+| Event | The day of the month, set large, beside the details |
+| Document | A drawn page beside the title, as a paper reproduces a document |
+| Timeline | One axis with solid markers; the latest is ringed in the accent |
+| Expandable | A plus that becomes a minus, and an Erode summary |
+| Related Coverage | The photograph leading each headline |
+
+A hairline is used only where it keeps two things apart: table rows, the two
+sides of a Comparison or a Final Score, and chart gridlines.
+
 ## Tokens (defined in `figure.css`, available to every partial)
 
 `--story-sans`, `--story-serif`, `--story-headline`, `--story-rule`,
-`--story-rule-strong`, `--story-muted`, `--story-soft`, `--story-accent`,
+`--story-rule-strong`, `--story-muted`, `--story-soft`, `--story-accent`, `--story-second` (the second data colour),
+`--story-tint` (a player or a file still loading), `--story-axis` (axes and gridlines),
 `--story-space` (1.6em, inline material), `--story-moment-space`,
 `--story-media-gap` (10px, media to caption), `--story-motion` (160ms ease-out,
 zeroed under `prefers-reduced-motion`). Use these instead of new literals.
@@ -74,8 +96,8 @@ zeroed under `prefers-reduced-motion`). Use these instead of new literals.
 - No borders around photographs. A hairline is allowed around a white-background
   static graphic (a chart export), where it defines the edge.
 - No gradients except the scrim that keeps overlaid headline text legible.
-- No cards: separate with space and a hairline, not a bordered, tinted box.
-- Colour: ink, muted ink, hairline, and the accent. Nothing else.
+- No cards: separate with space and type, not a bordered or tinted box, and not a rule on top.
+- Colour: ink, muted ink, hairline, and the accent. Charts add one grey. Nothing else.
 
 ## Motion
 

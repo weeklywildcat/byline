@@ -120,12 +120,25 @@ function DotChart({ data }: { data: NativeChartData }): ReactNode {
 
 const DASHES = ["", "6 4", "2 3", "10 3 2 3"];
 
+/** Where each line's own label sits: at its last point, moved only as far as it takes to keep clear of its neighbours. */
+function endLabelPositions(lasts: Array<{ id: string; at: number }>, gap = 9): Map<string, number> {
+  const placed = [...lasts].sort((a, b) => a.at - b.at);
+  placed.forEach((label, index) => { if (index) label.at = Math.max(label.at, placed[index - 1]!.at + gap); });
+  // Pushed past the foot of the chart: move the stack back up.
+  for (let index = placed.length - 1, limit = 100; index >= 0; index -= 1, limit -= gap) placed[index]!.at = Math.min(placed[index]!.at, limit);
+  return new Map(placed.map((label) => [label.id, label.at]));
+}
+
 function LineChart({ data }: { data: NativeChartData }): ReactNode {
   const model = chartModel(data);
   const tickStep = model.ticks[1]! - model.ticks[0]!;
   const count = model.categories.length;
   const x = (index: number) => (count > 1 ? (index / (count - 1)) * 100 : 50);
   const y = (value: number) => 100 - chartPercent(model, value);
+  const endLabels = endLabelPositions(model.series.flatMap((series) => {
+    const last = series.values.filter((value) => value !== null).at(-1);
+    return last === undefined || last === null ? [] : [{ id: series.id, at: y(last) }];
+  }));
   // Label a handful of categories along the axis: the first, the last and evenly between.
   const step = Math.max(1, Math.ceil(count / 6));
   return (
@@ -157,11 +170,9 @@ function LineChart({ data }: { data: NativeChartData }): ReactNode {
           {model.series.map((series, index) => series.values.map((value, i) => (value === null ? null : (
             <span key={`${series.id}-${i}`} className="byline-chart-point" data-series={index} style={cssVars({ "--x": `${x(i)}%`, "--y": `${y(value)}%` })} aria-hidden="true" />
           ))))}
-          {model.series.length > 1 ? model.series.map((series, index) => {
-            const last = series.values.map((value, i) => [value, i] as const).filter(([value]) => value !== null).at(-1);
-            if (!last) return null;
-            return <span key={series.id} className="byline-chart-end-label" data-series={index} style={cssVars({ "--y": `${y(last[0]!)}%` })} aria-hidden="true">{series.label}</span>;
-          }) : null}
+          {model.series.length > 1 ? model.series.map((series, index) => (endLabels.has(series.id)
+            ? <span key={series.id} className="byline-chart-end-label" data-series={index} style={cssVars({ "--y": `${endLabels.get(series.id)}%` })} aria-hidden="true">{series.label}</span>
+            : null)) : null}
         </div>
         <ol className="byline-chart-x" aria-hidden="true">
           {model.categories.map((category, index) => (index % step === 0 || index === count - 1 ? (
@@ -252,6 +263,7 @@ export function formatEventWhen(event: Pick<PublicEventReference, "startAt" | "e
 
 export function EventView({ headingId, event, title, timeZone, locale }: { headingId: string; event: PublicEventReference; title?: ReactNode; timeZone?: string; locale?: string }): ReactNode {
   const canceled = event.eventStatus === "canceled";
+  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale ?? "en-US", { ...options, timeZone: timeZone ?? "UTC" }).format(new Date(event.startAt));
   return (
     <aside className="byline-event" data-status={event.eventStatus} aria-labelledby={headingId}>
       <p className="byline-kicker">{canceled ? "Canceled" : event.eventType ? `Event · ${event.eventType}` : "Event"}</p>
@@ -260,6 +272,8 @@ export function EventView({ headingId, event, title, timeZone, locale }: { headi
       {event.location ? <p className="byline-event-where">{event.location}</p> : null}
       {event.description ? <p className="byline-event-description">{event.description}</p> : null}
       {event.externalUrl ? <p className="byline-event-link"><a href={event.externalUrl} rel="noopener">Event details on {webUrlHost(event.externalUrl)}</a></p> : null}
+      {/* Drawn beside the details; the date itself is already in words above. */}
+      <p className="byline-event-leaf" aria-hidden="true"><span>{part({ month: "short" })}</span><span>{part({ day: "numeric" })}</span></p>
     </aside>
   );
 }
@@ -289,7 +303,7 @@ export function SocialPostFigure({ provider, postId, url, caption, facadeNote, c
 }
 
 // ---------------------------------------------------------------------------
-// Final Score: two ruled rows, the winner in a stronger weight only.
+// Final Score: a scoreline, the winner in the accent.
 // ---------------------------------------------------------------------------
 
 export function FinalScoreView({ block, teamA, teamB, scoreA, scoreB, details, note }: {

@@ -40,7 +40,7 @@ A choice exists only where it applies (`featureMediaChoices`, `chapterChoices`):
 | Spotlight | A big photo with a few words over its lower edge on a scrim; the caption stays under the photo | Photo, caption, then the words on the page: words never sit on a portrait crop |
 | Sticky | Photo stays in view (CSS `position: sticky`, below the site header) while a longer passage beside it scrolls | No sticking: an ordinary photo-then-passage sequence |
 | Photo Chapter | The heading over the photograph at Short, Half or Full screen height (`svh`, so a phone's browser bars never make it jump) | Edge to edge, portrait-friendly; the heading low and clear of the photo credit |
-| Text Chapter | A double rule, a kicker and a large heading aligned with the reading column; or a dark band | The same, in the column; a dark band reaches the edges |
+| Text Chapter | An accent kicker and a large heading aligned with the reading column; or a dark band | The same, in the column; a dark band reaches the edges |
 | Split Chapter | Photograph and heading side by side | Photograph, credit, then the heading |
 | Pull Quote, Breakout / Full | Larger type with more room; Breakout reaches past the column, Full spans the article and is centred | In the column, with room, at a readable size (type is clamped) |
 | Photo Essay / Featured | As before; Featured's lead has more room after it | Essay photographs and the Featured lead bleed; captions inset. An even grid keeps two tiles per row, whole photographs one per row |

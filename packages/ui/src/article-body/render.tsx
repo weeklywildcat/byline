@@ -615,7 +615,7 @@ export const ARTICLE_BLOCK_RENDERERS: { [K in ArticleBlockType]: BlockRenderer<K
             return (
               <li key={item.id} className="byline-related-item">
                 <a href={story.href}>
-                  {thumb ? <span className="byline-related-thumb"><BodyImage host={context.host} asset={{ ...thumb, src: thumb.previewSrc ?? thumb.src }} alt="" sizes="96px" /></span> : null}
+                  {thumb ? <span className="byline-related-thumb"><BodyImage host={context.host} asset={{ ...thumb, src: thumb.previewSrc ?? thumb.src }} alt="" sizes="(min-width: 640px) 176px, 27vw" /></span> : null}
                   <span className="byline-related-text">
                     <span className="byline-related-meta">
                       {story.section ? <span>{story.section}</span> : null}

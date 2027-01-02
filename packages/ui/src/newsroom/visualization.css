@@ -1,6 +1,6 @@
 /*
  * Chart / Map: a major visual moment (docs/editorial-design-system.md). A
- * hairline rule, a headline and dek, the graphic or interactive embed at wide
+ * headline and dek, the graphic or interactive embed at wide
  * width, then source, notes and credit in the figure language (figure.css).
  *
  * An interactive embed owns a slot sized from `data-height` (the same four
@@ -15,9 +15,7 @@
 .byline-visualization[data-height="map"] { --viz-height: 560px; }
 
 :is(.byline-article-view .article-body, .editor-styles-wrapper .is-root-container) .byline-visualization {
-  border-block-start: var(--story-rule);
   margin-block: var(--story-moment-space);
-  padding-block-start: 18px;
 }
 /* Headline and dek. The headline is a figure title, not a story section, so it
    is an h3 (an h2 would list every chart beside the story's own sections);
