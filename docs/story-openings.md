@@ -8,8 +8,8 @@ a `SettingsSurface`: a Popover with a mouse, a bottom Sheet on touch or a narrow
 
 | Opening | For | What it is |
 | --- | --- | --- |
-| Standard | Most daily stories | Headline, deck, byline, lead photo at article width. Unchanged. |
-| Feature | Profiles, enterprise, narrative | Headline package on the page; a substantially larger photograph below it (**Wide** or **Full**); caption and credit inset. Phone: photograph edge to edge, headline inset. |
+| Standard | Most daily stories | Headline, deck and a one-line byline on a centre line, then the lead photo, wider than the text. Phone: on the left edge, photo edge to edge. |
+| Feature | Profiles, enterprise, narrative | A large headline on the left edge. **Wide**: the byline in the margin, with the deck, photograph and text on one edge beside it. **Full**: the photograph runs across the window below. Phone: photograph edge to edge, headline inset. |
 | Immersive | A story with one great photograph | The photograph fills the first screen (`svh`) with the headline over it (**Bottom left** or **Center**), with no darkening over the photograph (only a short light veil behind a bottom-left headline) and no scroll cue. The article rises over the pinned photograph. |
 | Split | Profiles and visual features | Desktop: photograph on the left or right (slightly more than half), headline package on the other side. Below 1024px: stacked, headline package then an edge-to-edge photograph. The DOM order is always the headline package first. |
 

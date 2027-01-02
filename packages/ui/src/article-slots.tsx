@@ -43,10 +43,9 @@ export type NewsletterSignupViewProps = {
   embedRef?: Ref<HTMLDivElement>;
   /** Shown instead of the embed when the publication has none. */
   fallbackLink?: { href: string; label: string } | null;
-  preferredSource: { href: string; label: string };
 };
 
-export function NewsletterSignupView({ headingId = "article-newsletter-heading", heading, showLabel = true, embedRef, fallbackLink, preferredSource }: NewsletterSignupViewProps): ReactNode {
+export function NewsletterSignupView({ headingId = "article-newsletter-heading", heading, showLabel = true, embedRef, fallbackLink }: NewsletterSignupViewProps): ReactNode {
   return (
     <aside className="article-newsletter-signup" aria-labelledby={headingId}>
       <div className="article-newsletter-copy">
@@ -57,9 +56,6 @@ export function NewsletterSignupView({ headingId = "article-newsletter-heading",
 
       {fallbackLink ? <a className="article-newsletter-generic-link" href={fallbackLink.href}>{fallbackLink.label}</a> : <div className="article-newsletter-kit" ref={embedRef} />}
 
-      <p className="article-newsletter-preferred">
-        <a href={preferredSource.href} target="_blank" rel="noopener">{preferredSource.label}</a>
-      </p>
     </aside>
   );
 }

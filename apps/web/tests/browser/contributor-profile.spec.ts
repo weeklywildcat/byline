@@ -71,14 +71,11 @@ for (const width of [1440, 390])
     await page.goto("/2026/08/20/news/weekly-wildcat-fixture-story/");
     const byline = page.locator(".article-byline-avatar").first();
     const author = page.locator(".about-writer-avatar").first();
-    await expect(byline).toBeVisible();
     await expect(author).toBeVisible();
-    expect(Math.round((await byline.boundingBox())!.width)).toBe(
-      width <= 640 ? 40 : 48,
-    );
-    expect(Math.round((await author.boundingBox())!.width)).toBe(
-      width <= 640 ? 64 : 76,
-    );
+    // Wide screens print the byline as one line; the writer's photo is in the note that ends the story.
+    if (width <= 640) expect(Math.round((await byline.boundingBox())!.width)).toBe(48);
+    else await expect(byline).toBeHidden();
+    expect(Math.round((await author.boundingBox())!.width)).toBe(56);
     await expect(page.locator(".about-writer")).toContainText(
       "Weekly Wildcat Staff",
     );

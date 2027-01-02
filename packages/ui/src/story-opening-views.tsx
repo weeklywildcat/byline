@@ -16,6 +16,7 @@ import {
   ArticleStoryFooter,
   type ArticleViewProps
 } from "./article-view";
+import { isLongTitleHtml } from "./long-title";
 
 /**
  * The Feature and Split story openings: "how should this story begin?".
@@ -90,16 +91,18 @@ function OpeningContinuation({ presentation, slots }: Pick<ArticleViewProps, "pr
 }
 
 /**
- * Feature: headline, deck and byline stay on the page background; the lead
- * photograph runs wide or full-bleed below them, with its caption and credit
- * inset and readable. For profiles, enterprise and narrative features.
+ * Feature: a large headline on the page's left edge. Wide puts the byline in
+ * the margin and runs the deck, photograph and text down one edge beside it;
+ * Full runs the photograph across the window below the headline package. For
+ * profiles, enterprise and narrative features.
  */
 export function FeatureArticleView({ presentation, slots = {}, className }: ArticleViewProps): ReactNode {
   const image = presentation.image;
   const width = presentation.featureWidth === "full" ? "full" : "wide";
+  const longTitle = isLongTitleHtml(presentation.titleHtml);
   return (
     <main
-      className={joinClassNames("story-opening", "story-opening-feature", `story-opening-feature-${width}`, className)}
+      className={joinClassNames("story-opening", "story-opening-feature", `story-opening-feature-${width}`, longTitle && "story-opening-long-title", className)}
       data-opening="feature"
       data-site-navigation={resolveSiteNavigation(presentation)}
     >

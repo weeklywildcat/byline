@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import { NewsletterSignupView } from "@byline/ui";
-import { getPreferredSourceUrl } from "@/lib/preferred-source";
 import { getPublicationConfig } from "@/lib/publication";
 
 const kitScriptSrc = "https://weekly-wildcat.kit.com/d1eb6ce2f7/index.js";
@@ -65,7 +64,6 @@ export function NewsletterSignupForm({
       showLabel={showLabel}
       embedRef={embedRef}
       fallbackLink={usesLegacyKitForm ? null : { href: publication.urls.contact, label: "Ask about newsletter subscriptions" }}
-      preferredSource={{ href: getPreferredSourceUrl(publication.urls.publicSite), label: `Add ${publication.identity.shortName} as a preferred source on Google` }}
     />
   );
 }

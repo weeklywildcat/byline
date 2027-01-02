@@ -285,18 +285,66 @@ test.describe('control legibility over photographs', () => {
   });
 });
 
+test.describe('Standard', () => {
+  const edges = (page: Page) => page.evaluate(() => ['.article-header h1', '.article-header .article-meta-block', '.article-body'].map((selector) => {
+    const range = document.createRange(); range.selectNodeContents(document.querySelector(selector)!);
+    const words = range.getBoundingClientRect(); const frame = document.querySelector(selector)!.getBoundingClientRect();
+    return { left: words.left, center: (frame.left + frame.right) / 2 };
+  }));
+
+  test('desktop: headline, byline and text share the page centre', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, stories.ordinary);
+    for (const { center } of await edges(page)) near(center, (await layoutBounds(page)).width / 2);
+    const logo = await box(page, '.masthead-logo');
+    near(logo.x + logo.width / 2, (await layoutBounds(page)).width / 2);
+    await expect(page.locator('.about-writer')).toBeVisible();
+  });
+
+  test('phone: the logo, headline and text share a left edge', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, stories.ordinary);
+    const logo = await box(page, '.masthead-logo');
+    near((await box(page, '.article-header h1')).x, logo.x, 0.5);
+    near((await box(page, '.article-body')).x, logo.x, 0.5);
+  });
+});
+
+test('the logo moves between the homepage and a story instead of jumping', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => addEventListener('pagereveal', (event) => {
+    const transition = (event as unknown as { viewTransition: { ready: Promise<void> } | null }).viewTransition;
+    void transition?.ready.then(() => {
+      const names = document.getAnimations().map((animation) => (animation.effect as KeyframeEffect).pseudoElement);
+      document.documentElement.dataset.moved = String(names.includes('::view-transition-group(site-logo)'));
+    });
+  }));
+  await open(page, '/');
+  await page.evaluate((url) => { const link = document.createElement('a'); link.href = url; document.body.append(link); link.click(); }, stories.ordinary);
+  await page.waitForURL(`**${stories.ordinary}`);
+  await expect(page.locator('html')).toHaveAttribute('data-moved', 'true');
+  // The first frame waits for the header, or a slow page would skip the move.
+  await expect(page.locator('link[rel=expect][blocking=render]')).toHaveAttribute('href', '#main-content');
+});
+
 test.describe('Feature', () => {
-  test('desktop: headline package on the page, a wider photograph below it, caption inset', async ({ page }) => {
+  test('desktop: the headline crosses the page, and the deck, photograph and text share an edge beside the byline', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, stories.featureWide);
-    const head = await box(page, '.story-opening-head');
+    const headline = await box(page, '.story-opening-headline');
+    const deck = await box(page, '.story-opening-excerpt');
+    const byline = await box(page, '.story-opening-head .article-meta-block');
+    const body = await box(page, '.article-body');
+    const links = await box(page, '.section-nav a');
     const media = await box(page, '.story-opening-media');
     const caption = await box(page, '.story-opening-caption .featured-image-caption-row');
-    // The photograph is substantially larger than a 760px Standard lead, below the headline, with margin either side.
-    expect(media.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
-    expect(media.width).toBeGreaterThan(1000);
-    expect(media.width).toBeLessThan(1440);
-    expect(media.x).toBeGreaterThan(20);
+    near(headline.x, links.x);
+    near(byline.x, headline.x);
+    near(media.x, deck.x);
+    near(media.x, body.x);
+    expect(byline.x + byline.width).toBeLessThan(media.x);
+    expect(media.y).toBeGreaterThanOrEqual(headline.y + headline.height - 1);
+    expect(media.width).toBeGreaterThan(body.width + 200);
     // The caption stays in the text measure, not across the photograph.
     expect(caption.width).toBeLessThan(media.width);
     expect(caption.y).toBeGreaterThanOrEqual(media.y + media.height - 1);
@@ -395,7 +443,7 @@ test.describe('Immersive', () => {
     await expect(page.locator('.site-utility')).toHaveCount(1);
     await expect(page.locator('[data-story-nav]')).toHaveCount(0);
     const hero = await box(page, '.hero-reveal');
-    const nav = await box(page, '.section-nav');
-    near(hero.y, nav.y + nav.height);
+    const header = await box(page, '.site-header');
+    near(hero.y, header.y + header.height);
   });
 });

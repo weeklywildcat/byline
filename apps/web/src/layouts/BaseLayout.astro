@@ -23,8 +23,8 @@ interface Props {
   themeColor?: string;
   noCanonical?: boolean;
   stickyHeader?: boolean;
-  // A story page tracks how far through it the reader is.
-  readProgress?: boolean;
+  // A story page: the logo sits in the middle of the bar, and a thin line tracks how far through it the reader is.
+  story?: boolean;
   // The homepage masthead is the page's h1.
   homepage?: boolean;
   // A story's Site navigation choice, resolved by the page before it renders the layout.
@@ -36,7 +36,7 @@ interface Props {
   // The Story this page is (public facts only), so Byline-managed pageviews carry its content ID, type and section.
   analyticsContent?: AnalyticsContent | null;
 }
-const { metadata = {}, themeColor, noCanonical = false, stickyHeader = false, readProgress = false, homepage = false, chrome = "standard", chromeLogo = "center", masthead = "publication", analyticsContent = null } = Astro.props;
+const { metadata = {}, themeColor, noCanonical = false, stickyHeader = false, story = false, homepage = false, chrome = "standard", chromeLogo = "center", masthead = "publication", analyticsContent = null } = Astro.props;
 const overlay = chrome === "story-overlay";
 const publication = getPublicationConfig();
 const activeTheme = getActiveTheme();
@@ -94,6 +94,8 @@ const style = Object.entries(getThemeCssVariables(activeTheme.tokens)).map(([key
     {/* Only the Minimal story navigation draws behind the status bar, so only it opts into the full screen and clears the insets itself. */}
     <meta name="viewport" content={overlay ? "width=device-width, initial-scale=1, viewport-fit=cover" : "width=device-width, initial-scale=1"} />
     {themeColor && <meta name="theme-color" content={themeColor} />}
+    {/* Hold the first frame until the header is parsed. A page that arrives slowly would otherwise paint without its logo, and the browser would drop the logo's move between pages. */}
+    <link rel="expect" href="#main-content" blocking="render" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="robots" content={robotContent} />
@@ -110,8 +112,8 @@ const style = Object.entries(getThemeCssVariables(activeTheme.tokens)).map(([key
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
-    {readProgress && <div class="read-progress" aria-hidden="true"><span data-read-progress></span></div>}
-    <SiteHeader mode={overlay ? "story-overlay" : "standard"} logoAlign={chromeLogo} sticky={stickyHeader && !overlay} homepage={homepage} masthead={masthead} />
+    {story && <div class="read-progress" aria-hidden="true"><span data-read-progress></span></div>}
+    <SiteHeader mode={overlay ? "story-overlay" : "standard"} logoAlign={chromeLogo} sticky={stickyHeader && !overlay} centered={story} homepage={homepage} masthead={masthead} />
     {overlay && <script>
       import { startStoryNavigation } from "@byline/ui/story-navigation-client";
       startStoryNavigation(document);

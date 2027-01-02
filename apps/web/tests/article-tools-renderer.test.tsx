@@ -13,12 +13,12 @@ describe("Photo Gallery layouts", () => {
     const html = render(only({ ...FIXTURE_BLOCKS.gallery, layout: "essay", fit: "crop" }));
     expect(html).toContain('<div class="byline-gallery is-essay" data-layout="essay">');
     expect(html).not.toContain("is-cropped");
-    expect(html.match(/sizes="\(min-width: 1080px\) 1040px, 100vw"/g)).toHaveLength(2);
+    expect(html.match(/sizes="\(min-width: 1180px\) 1140px, 100vw"/g)).toHaveLength(2);
   });
   it("leads a Featured gallery with its first photograph", () => {
     const html = render(only({ ...FIXTURE_BLOCKS.gallery, layout: "featured" }));
     expect(html).toContain('<div class="byline-gallery is-featured" data-layout="featured">');
-    expect(html.match(/sizes="([^"]+)"/g)).toEqual(['sizes="(min-width: 1080px) 1040px, 100vw"', 'sizes="(min-width: 1080px) 520px, 100vw"']);
+    expect(html.match(/sizes="([^"]+)"/g)).toEqual(['sizes="(min-width: 1180px) 1140px, 100vw"', 'sizes="(min-width: 1080px) 520px, 100vw"']);
   });
 });
 

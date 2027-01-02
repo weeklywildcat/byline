@@ -99,12 +99,6 @@ The staff directory lives at `/staff/`; its former URL `/authors/` is a 301 in t
 `_redirects` file (an edge redirect in the route manifest). Individual profiles stay at
 `/author/<slug>/`.
 
-## Preferred sources
-
-The newsletter block links to Google's no-JavaScript preferred-source deeplink
-(`lib/preferred-source.ts`). Google lists the link as optional; see
-<https://developers.google.com/search/docs/appearance/preferred-sources>.
-
 ## Article image variants
 
 `NewsArticle.image` lists the original and one image in each of Google's 16:9, 4:3

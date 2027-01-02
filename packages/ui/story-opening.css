@@ -53,7 +53,7 @@
   text-wrap: balance;
 }
 
-.story-opening .story-opening-excerpt {
+main.story-opening .story-opening-excerpt.article-excerpt {
   color: var(--ink);
   font-family: var(--font-serif);
   font-size: clamp(1.2rem, 2.1vw, 1.5rem);
@@ -160,15 +160,21 @@
 }
 
 @media (min-width: 1024px) {
-  /* Wide: a deliberate margin on both sides and a wider frame than the text column. */
+  /* Wide, until there is room for a margin: the photograph is as wide as the headline. */
   .story-opening-feature-wide .story-opening-figure {
     margin-inline: auto;
-    max-width: min(1320px, calc(100% - 64px));
+    max-width: min(var(--article-wide-width, 1140px), calc(100% - 40px));
   }
 
   .story-opening-feature-wide .story-opening-media {
     aspect-ratio: 3 / 2;
     max-height: 84svh;
+  }
+
+  .story-opening-feature-wide .story-opening-caption {
+    margin-inline: 0;
+    max-width: var(--article-width, 720px);
+    padding-inline: 0;
   }
 
   /* Full: the photograph spans the viewport. */
@@ -180,6 +186,86 @@
   .story-opening-feature .story-opening-head-shell.article-shell {
     padding-bottom: 40px;
     padding-top: calc(var(--opening-top) + 56px);
+  }
+}
+
+.story-opening-feature.story-opening-long-title .story-opening-headline {
+  font-size: clamp(2.3rem, 5.2vw, 4.5rem);
+  letter-spacing: -0.034em;
+  line-height: 1.03;
+}
+
+/* Wide, with room for a margin: the headline crosses the page, the byline sits in
+   the margin, and the deck, photograph and story text share one left edge. The
+   source order is unchanged; the wrappers only stop making boxes. */
+@media (min-width: 1120px) {
+  .story-opening-feature-wide .story-opening-zone {
+    column-gap: 32px;
+    display: grid;
+    grid-template-columns: calc((100% - var(--article-width, 720px)) / 2 - 32px) minmax(0, 1fr);
+    margin-inline: auto;
+    max-width: var(--article-wide-width, 1140px);
+    padding-top: calc(var(--opening-top) + 40px);
+    width: calc(100% - 40px);
+  }
+
+  .story-opening-feature-wide .story-opening-head-shell,
+  .story-opening-feature-wide .story-opening-head {
+    display: contents;
+  }
+
+  .story-opening-feature-wide .story-opening-head > *,
+  .story-opening-feature-wide .story-opening-figure {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  .story-opening-feature-wide .story-opening-head > :is(.story-opening-kicker, .story-opening-headline) {
+    grid-column: 1 / -1;
+  }
+
+  .story-opening-feature-wide .story-opening-headline {
+    margin-bottom: 0;
+  }
+
+  .story-opening-feature-wide .story-opening-excerpt.article-excerpt {
+    margin-top: 26px;
+  }
+
+  .story-opening-feature-wide .story-opening-figure {
+    margin: 26px 0 0;
+    max-width: none;
+  }
+
+  .story-opening.story-opening-feature-wide .story-opening-head > .article-meta-block {
+    align-content: start;
+    align-self: start;
+    border: 0;
+    display: grid;
+    gap: 12px;
+    grid-column: 1;
+    grid-row: 3 / span 3;
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 30px;
+    padding: 0;
+  }
+
+  .story-opening.story-opening-feature-wide .story-opening-head .article-timing {
+    display: grid;
+    gap: 6px;
+  }
+
+  .story-opening.story-opening-feature-wide .story-opening-head .article-timing time > span {
+    display: block;
+  }
+
+  .story-opening.story-opening-feature-wide .story-opening-head .article-share-actions {
+    margin-left: -10px;
+  }
+
+  .story-opening-feature-wide .story-opening-head .article-byline-avatar {
+    height: 56px;
+    width: 56px;
   }
 }
 

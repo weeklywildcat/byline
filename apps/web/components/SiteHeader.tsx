@@ -19,6 +19,8 @@ type SiteHeaderProps = {
   logoAlign?: "center" | "start";
   // Pins the header bar while the page scrolls (homepage and stories).
   sticky?: boolean;
+  // Puts the logo in the middle of a wide bar (stories), links on its left.
+  centered?: boolean;
   // The homepage has no headline of its own, so its masthead is the page's h1.
   // The Prowler's section page uses the same rule for its own wordmark.
   homepage?: boolean;
@@ -27,7 +29,7 @@ type SiteHeaderProps = {
   masthead?: "publication" | "prowler";
 };
 
-export function SiteHeader({ mode = "standard", logoAlign = "center", sticky = false, homepage = false, masthead = "publication" }: SiteHeaderProps) {
+export function SiteHeader({ mode = "standard", logoAlign = "center", sticky = false, centered = false, homepage = false, masthead = "publication" }: SiteHeaderProps) {
   const prowler = masthead === "prowler";
   const brand = prowler
     ? { name: THE_PROWLER.name, href: THE_PROWLER.path, logoUrl: THE_PROWLER.logo.src, alt: THE_PROWLER.name }
@@ -48,6 +50,7 @@ export function SiteHeader({ mode = "standard", logoAlign = "center", sticky = f
   const headerClass = [
     "site-header site-header--bar",
     sticky ? "site-header--pinned" : "",
+    centered ? "site-header--centered" : "",
     prowler ? "site-header--prowler" : ""
   ].filter(Boolean).join(" ");
 

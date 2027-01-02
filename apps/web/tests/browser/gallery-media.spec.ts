@@ -174,9 +174,9 @@ test.describe("Photo Gallery media delivery", () => {
       }), chosenCandidateWidth.toString());
       // The image keeps its photographic proportions (3:2), not a placeholder box.
       expect(measured.cssWidth).toBeGreaterThan(320);
-      expect(measured.cssWidth).toBeLessThan(345);
+      expect(measured.cssWidth).toBeLessThan(380);
       expect(measured.cssWidth / measured.cssHeight).toBeCloseTo(1.5, 1);
-      // A ~335 CSS-pixel cell gets at least one device pixel per pixel drawn: 768w on 1x and 2x...
+      // A ~370 CSS-pixel cell gets at least one device pixel per pixel drawn: 768w on 1x and 2x...
       expect(measured.candidate).toBeGreaterThanOrEqual(measured.cssWidth * minimumRatio);
       // ...and a thumbnail never costs the 2400px original.
       expect(measured.candidate).toBeLessThan(2400);

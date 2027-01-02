@@ -136,9 +136,9 @@ add `styles.css`, and add the import and the `id: Component` entry to the regist
 | `ArticleFeaturedImage` | The lead image as a captioned figure. |
 | `ArticleImageCaption` | Only the caption and "Photo: credit", for layouts that paint the image another way. |
 | `ArticleBody` | The the newsroom body (with the legacy primary-game card ahead of it) or the empty state. |
-| `ArticleStoryFooter` | How we reported this, corrections, the series guide, poll, topics, update notice, feedback and newsletter, in the standard order. |
+| `ArticleStoryFooter` | How we reported this, corrections, the series guide, poll, topics, update notice, feedback, about the writers (`ArticleAuthors`) and newsletter, in the standard order. |
 | `ArticleReportingNote`, `ArticleCorrections`, `ArticleSeriesGuide`, `ArticleTopics`, `ArticleUpdateNotice` | The individual pieces of the footer. |
-| `ArticleStandardEnding` | About the writers, related stories, more by the author and the newsroom tip. Or compose `ArticleAuthors`, `ArticleRelatedStories`, `ArticleMoreByAuthor`, `ArticleTipCallout`. |
+| `ArticleStandardEnding` | One row of more stories (related, then the writers' own) and the newsroom tip. Or compose `ArticleMoreStories`, `ArticleRelatedStories`, `ArticleMoreByAuthor`, `ArticleTipCallout`. |
 | `HeroReveal`, `HeroRevealContent` | The fullscreen reveal (see [fullscreen-hero-reveal.md](fullscreen-hero-reveal.md)). |
 | `ImmersiveArticleView` | The whole Immersive article. An override that only wants a different look can start from its source. |
 

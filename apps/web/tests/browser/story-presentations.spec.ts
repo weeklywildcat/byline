@@ -67,7 +67,7 @@ test.describe("WordPress-rendered story presentations on Astro", () => {
       expect(data.wide.x).toBeGreaterThanOrEqual(0);
       expect(data.wide.right).toBeLessThanOrEqual(data.viewportWidth);
       expect(Math.abs((data.wide.x + data.wide.right) / 2 - data.canvasCenter)).toBeLessThan(2);
-      expect(data.wide.width).toBeCloseTo(Math.min(1040, data.canvasWidth), 0);
+      expect(data.wide.width).toBeCloseTo(Math.min(1140, data.canvasWidth), 0);
       if (width <= 700) expect(data.portraitText.y).toBeGreaterThanOrEqual(data.portraitMedia.y + data.portraitMedia.height);
       expect(data.portrait.height / data.portrait.width).toBeCloseTo(1.5, 1);
       expect(data.portrait.height).toBeLessThanOrEqual(620);

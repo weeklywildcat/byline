@@ -44,8 +44,8 @@ export function hasArticleUpdatedDate(post: ArchivePost) {
   return hasMeaningfulUpdate(post.date, post.modified);
 }
 
-// Compact teasers are square (globals.css .story-teaser-compact).
-const COMPACT_CARD_IMAGE = { shape: "square", sizes: "(max-width: 900px) 100vw, 360px" } as const;
+// The row of stories after an article: 3:2, and small beside the headline on a phone (article.css).
+const COMPACT_CARD_IMAGE = { shape: "standard", sizes: "(max-width: 640px) 116px, 360px" } as const;
 
 export function articleStoryCard(post: ArchivePost, imageOptions: { shape: ImageCropShape; sizes: string } = COMPACT_CARD_IMAGE): ArticleStoryCardView {
   const native = nativeStory(post.id);
