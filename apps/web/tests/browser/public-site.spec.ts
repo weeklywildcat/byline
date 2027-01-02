@@ -55,7 +55,7 @@ async function openWithoutJavaScript(browser: Browser, route: string) {
 }
 
 test.describe("public Astro site", () => {
-  test("desktop homepage keeps the lead above the Latest ribbon", async ({ page }) => {
+  test("desktop homepage sets The Latest beside the lead", async ({ page }) => {
     const errors = collectBrowserErrors(page);
     const response = await page.goto("/", { waitUntil: "domcontentloaded" });
 
@@ -86,7 +86,8 @@ test.describe("public Astro site", () => {
 
     expect(lead).toBeTruthy();
     expect(latest).toBeTruthy();
-    expect(latest!.y).toBeGreaterThanOrEqual(lead!.y + lead!.height);
+    expect(Math.abs(latest!.y - lead!.y)).toBeLessThanOrEqual(1);
+    expect(latest!.x).toBeGreaterThanOrEqual(lead!.x + lead!.width);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
     await expectNoBrowserErrors(errors);

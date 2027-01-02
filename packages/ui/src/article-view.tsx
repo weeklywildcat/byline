@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { PublicArticleBody } from "@byline/article-body";
 import { ArticleLiveBadge, ArticleLiveCoverage, type ArticleLiveView } from "./article-live";
+import { unbrokenScores, unbrokenScoresHtml } from "./unbroken-scores";
 import { StructuredArticleBody, type ArticleRenderHost } from "./article-body/render";
 
 import type {
@@ -144,7 +145,7 @@ function StoryCard({ story }: { story: ArticleStoryCardView }): ReactNode {
           {story.category ? <span>{story.category}</span> : null}
           {story.dateLabel ? <time dateTime={story.date ?? undefined}>{story.dateLabel}</time> : null}
         </div>
-        <h2><a href={story.href}>{story.title}</a></h2>
+        <h2><a href={story.href}>{unbrokenScores(story.title)}</a></h2>
         {story.excerptHtml ? <div className="story-excerpt" dangerouslySetInnerHTML={{ __html: story.excerptHtml }} /> : null}
       </div>
     </article>
@@ -204,7 +205,7 @@ export function ArticleSeriesLabel({ presentation, className }: ArticlePieceProp
 
 /** The article's only `<h1>`. */
 export function ArticleHeadline({ presentation, className }: ArticlePieceProps): ReactNode {
-  return <h1 className={className} dangerouslySetInnerHTML={{ __html: presentation.titleHtml }} />;
+  return <h1 className={className} dangerouslySetInnerHTML={{ __html: unbrokenScoresHtml(presentation.titleHtml) }} />;
 }
 
 /** The deck (excerpt), when the story has one. */

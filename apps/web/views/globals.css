@@ -5096,6 +5096,11 @@ h1.masthead-logo {
 }
 
 /* The homepage closes on its full-bleed newsletter band; the footer meets it. */
+body:has(> .live-home-shell) {
+  /* The front page runs a little wider than an article; header and footer follow. */
+  --max-width: 1280px;
+}
+
 body:has(.live-home-shell > .home-newsletter-section:last-child) .site-footer {
   margin-top: 0;
 }
@@ -5637,11 +5642,6 @@ body:has(.live-home-shell > .home-newsletter-section:last-child) .site-footer::b
     font-size: 1.45rem;
   }
 
-  .live-home-shell > section > h2 {
-    font-size: 0.8rem;
-    margin-bottom: 13px;
-  }
-
   .right-now {
     margin-top: 0;
   }
@@ -5867,6 +5867,24 @@ html[data-byline-theme="weekly-wildcat"] :is(.section-page-shell h1, .author-pro
   letter-spacing: -0.022em;
 }
 
+/* The front page's type on section and story pages: section names in maroon
+   Erode, labels in sentence-case Libre Franklin. */
+html[data-byline-theme="weekly-wildcat"] :is(.section-heading h2, .category-more > h2) {
+  color: var(--accent);
+  font-family: var(--font-headline);
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  text-transform: none;
+}
+
+html[data-byline-theme="weekly-wildcat"] :is(.article-byline, .article-newsletter-kicker, .section-heading-link) {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: none;
+}
+
 /* Photo credits: Libre Franklin under every image, matching the article pages. */
 .featured-image figcaption,
 .article-body figcaption {
@@ -5901,7 +5919,7 @@ html[data-byline-theme="weekly-wildcat"] :is(.section-page-shell h1, .author-pro
 }
 
 /* About page. Typography-led, in the same ink rules, Erode headlines, Newsreader
-   text and Mona Sans labels as the rest of the publication. Maroon is the only
+   text and Libre Franklin labels as the rest of the publication. Maroon is the only
    accent; there are no shadows, gradients or rounded corners. */
 .about-page {
   margin: 0 auto;

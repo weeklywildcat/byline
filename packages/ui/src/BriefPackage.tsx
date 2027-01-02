@@ -41,6 +41,7 @@ export function BriefPackage({ package: resolved }: BriefPackageProps) {
                 story={story}
                 variant="row"
                 showAuthor={resolved.presentation.showAuthor}
+                showDeck={resolved.presentation.showDeck}
                 fallbackAuthorName={resolved.fallbackAuthorName}
               />
             ))}

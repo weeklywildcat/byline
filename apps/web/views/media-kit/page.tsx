@@ -94,13 +94,13 @@ const weeklyWildcatFontAssets = [
   },
   {
     name: "Erode",
-    role: "Headlines",
+    role: "Headlines, section names and front page decks",
     sample: "Ninety Six Shuts Out Thornwell, 63-0",
     className: "media-kit-font-sample-headline"
   },
   {
     name: "Newsreader",
-    role: "Decks, story text and photo credits",
+    role: "Story text and story page decks",
     sample: "Weekly Wildcat covers school stories with clarity and energy.",
     className: "media-kit-font-sample-serif"
   },

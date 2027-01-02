@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { ImageCropShape } from "@byline/core";
 import { StoryImage } from "./StoryImage";
 import { StoryVideoBadge } from "./article-view";
+import { unbrokenScores } from "./unbroken-scores";
 import { storyImageAttributes, type StoryView } from "./story-view";
 
 // Extracted verbatim from apps/web/components/HomepageStory.tsx. The class names
@@ -53,7 +54,7 @@ const CREDITED_VARIANTS = new Set<StoryCardVariant>([
 // Wildcat stylesheet (.home-story-* .home-story-image img). Opinion leads are
 // 4:3 on wide screens and 16:9 on phones; the focal point covers both.
 export function storyCardImageShape(variant: StoryCardVariant): ImageCropShape {
-  if (variant === "brief-lead" || variant === "special") return "wide";
+  if (variant === "lead" || variant === "brief-lead" || variant === "special") return "wide";
   if (variant === "athlete") return "portrait";
   if (variant === "opinion-lead") return "standard";
   return "card";
@@ -111,7 +112,7 @@ export function StoryCard({
         </div>
 
         <h2>
-          <a href={story.href}>{story.title}</a>
+          <a href={story.href}>{unbrokenScores(story.title)}</a>
         </h2>
 
         {showDeck && story.deck ? (

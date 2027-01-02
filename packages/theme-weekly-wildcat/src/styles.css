@@ -5,9 +5,10 @@
  * selectors inside the explicit publication surface so WordPress/Puck chrome
  * cannot inherit publication typography, links, media, or layout.
  *
- * The 2026 system: Erode headlines (--font-headline), Newsreader decks and body
- * copy (--font-serif), Libre Franklin labels and UI (--font-ui), on white. Maroon is
- * the accent everywhere.
+ * The system: Erode for everything with a voice (section names, headlines,
+ * decks), Libre Franklin for labels and UI (--font-ui), Newsreader for reading
+ * text (--font-serif), on white. Size and space set the hierarchy, not extra
+ * weight, and labels stay in sentence case. Maroon is the accent everywhere.
  */
 
 :where(.byline-publication-preview) {
@@ -59,20 +60,20 @@
 }
 
 /* --- section headers ------------------------------------------------------
-   Every package opens the same way: a hairline in ink, the section name in
-   Libre Franklin, and an optional archive link on the right. */
+   Every package opens the same way: an ink rule, the section name in maroon
+   Erode, and an optional archive link on the right. */
 
 :where(.byline-publication-preview) .section-header-row,
 :where(.byline-publication-preview) .more-weekly-header,
 :where(.byline-publication-preview) .opinion-package-header {
   align-items: baseline;
-  border-top: 1px solid var(--rule-strong);
+  border-top: 2px solid var(--rule-strong);
   display: flex;
   flex-wrap: wrap;
   gap: 6px 16px;
   justify-content: space-between;
-  margin: 0 0 22px;
-  padding-top: 10px;
+  margin: 0 0 24px;
+  padding-top: 12px;
 }
 
 :where(.byline-publication-preview) .live-package-label,
@@ -81,31 +82,42 @@
 :where(.byline-publication-preview) .section-header-row h2,
 :where(.byline-publication-preview) .more-weekly-header h2,
 :where(.byline-publication-preview) .opinion-package-header h2 {
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: 0.9rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  line-height: 1;
+  color: var(--accent);
+  font-family: var(--font-headline);
+  font-size: clamp(1.6rem, 2.2vw, 2rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
   margin: 0;
-  text-transform: uppercase;
 }
 
-:where(.byline-publication-preview) .the-brief > h2,
+:where(.byline-publication-preview) .the-brief > h2 {
+  border-top: 2px solid var(--rule-strong);
+  margin-bottom: 24px;
+  padding-top: 12px;
+}
+
+/* The Latest sits level with the top of the lead photo. */
 :where(.byline-publication-preview) .top-stories-rail > h2 {
-  border-top: 1px solid var(--rule-strong);
-  margin-bottom: 22px;
-  padding-top: 10px;
+  border-top: 2px solid var(--rule-strong);
+  font-size: 1.6rem;
+  padding: 10px 0 14px;
 }
 
 :where(.byline-publication-preview) .section-header-row a,
 :where(.byline-publication-preview) .more-weekly-header a,
 :where(.byline-publication-preview) .opinion-package-header > a {
-  color: var(--muted);
+  color: var(--ink);
   font-family: var(--font-ui);
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 0.85rem;
+  font-weight: 700;
   white-space: nowrap;
+}
+
+:where(.byline-publication-preview) .section-header-row a:hover,
+:where(.byline-publication-preview) .more-weekly-header a:hover,
+:where(.byline-publication-preview) .opinion-package-header > a:hover {
+  color: var(--accent);
 }
 
 :where(.byline-publication-preview) .more-weekly-header > span {
@@ -144,6 +156,21 @@
   width: 100%;
 }
 
+/* A video story says so on its photo, where the eye lands first. */
+:where(.byline-publication-preview) .home-story:has(.home-story-video) .home-story-image {
+  position: relative;
+}
+
+:where(.byline-publication-preview) .home-story:has(.home-story-video) .home-story-image::after {
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fff'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / 62% no-repeat;
+  content: "";
+  height: 32px;
+  left: 0;
+  position: absolute;
+  top: 0;
+  width: 32px;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   :where(.byline-publication-preview) .home-story:hover .home-story-image img {
     transform: scale(1.025);
@@ -160,8 +187,8 @@
   display: flex;
   flex-wrap: wrap;
   font-family: var(--font-ui);
-  font-size: 0.75rem;
-  font-weight: 500;
+  font-size: 0.8rem;
+  font-weight: 400;
   gap: 4px 10px;
   line-height: 1.2;
 }
@@ -169,25 +196,22 @@
 :where(.byline-publication-preview) .home-story-live {
   color: var(--accent);
   font-family: var(--font-ui);
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: 0.8rem;
+  font-weight: 700;
   line-height: 1.2;
-  text-transform: uppercase;
 }
 
 :where(.byline-publication-preview) .home-story-category {
   color: var(--accent);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 :where(.byline-publication-preview) .home-story-video {
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.07em;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 :where(.byline-publication-preview) .home-story-category:hover {
@@ -205,15 +229,23 @@
   text-wrap: balance;
 }
 
+:where(.byline-publication-preview) .unbroken-score {
+  white-space: nowrap;
+}
+
 :where(.byline-publication-preview) .home-story h2 a:hover {
-  color: var(--accent);
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.14em;
 }
 
 :where(.byline-publication-preview) .home-story-deck {
   color: var(--muted);
-  font-family: var(--font-serif);
+  font-family: var(--font-headline);
   font-size: 1rem;
-  line-height: 1.5;
+  line-height: 1.45;
   margin: 8px 0 0;
   text-wrap: pretty;
 }
@@ -255,13 +287,39 @@
 }
 
 /* --- top stories -----------------------------------------------------------
-   The lead is a split: words on the left, the photo large on the right. The
-   Latest runs underneath as a text-only ribbon, divided by hairlines. */
+   A front page: the lead photo at full size with its headline underneath, and
+   The Latest as a ruled column beside it, filling the same height. */
 
 :where(.byline-publication-preview) .top-stories-layout {
   display: grid;
-  gap: 36px;
+  gap: 40px;
   grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1041px) {
+  :where(.byline-publication-preview) .top-stories-layout:has(> .top-stories-rail) {
+    gap: 56px;
+    grid-template-columns: minmax(0, 69fr) minmax(0, 31fr);
+  }
+
+  :where(.byline-publication-preview) .top-stories-layout > .top-stories-rail {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  :where(.byline-publication-preview) .top-stories-layout > .top-stories-rail::before {
+    background: var(--rule);
+    content: "";
+    inset: 0 auto 0 -28px;
+    position: absolute;
+    width: 1px;
+  }
+
+  :where(.byline-publication-preview) .top-stories-layout .right-now-list {
+    align-content: space-between;
+    flex: 1;
+  }
 }
 
 :where(.byline-publication-preview) .live-lead {
@@ -269,24 +327,13 @@
 }
 
 :where(.byline-publication-preview) .home-story-lead {
-  align-items: center;
   display: grid;
-  gap: var(--ww-gap) 40px;
-  grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+  gap: 16px;
 }
 
-:where(.byline-publication-preview) .home-story-lead .home-story-image {
-  grid-column: 2;
-  grid-row: 1;
-}
-
-:where(.byline-publication-preview) .home-story-lead .home-story-body {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-:where(.byline-publication-preview) .home-story-lead.home-story-no-image {
-  grid-template-columns: minmax(0, 1fr);
+:where(.byline-publication-preview) .home-story-lead .home-story-image img {
+  aspect-ratio: 16 / 9;
+  height: auto;
 }
 
 :where(.byline-publication-preview) .home-story-lead.home-story-no-image .home-story-body {
@@ -294,30 +341,58 @@
 }
 
 :where(.byline-publication-preview) .home-story-lead h2 {
-  font-size: clamp(2.1rem, 4vw, 3.7rem);
-  letter-spacing: -0.024em;
-  line-height: 1.03;
-  margin-top: 14px;
+  font-size: clamp(2.5rem, 4.7vw, 4.25rem);
+  letter-spacing: -0.032em;
+  line-height: 0.98;
+  margin-top: 12px;
   text-wrap: balance;
 }
 
 :where(.byline-publication-preview) .home-story-lead .home-story-deck {
   display: -webkit-box;
-  font-size: 1.2rem;
-  line-height: 1.5;
-  margin-top: 18px;
+  font-size: 1.3rem;
+  line-height: 1.38;
+  margin-top: 16px;
+  max-width: 38em;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
   overflow: hidden;
 }
 
-:where(.byline-publication-preview) .home-story-lead .home-story-read-link {
-  display: inline-block;
-  margin-top: 20px;
+/* The credit shares a line with the section and date instead of taking its own. */
+@media (min-width: 641px) {
+  :where(.byline-publication-preview) .home-story-lead:not(.home-story-no-image) {
+    gap: 0;
+  }
+
+  :where(.byline-publication-preview) .home-story-lead .home-story-credit {
+    margin-left: auto;
+    max-width: 55%;
+    padding-top: 12px;
+    text-align: right;
+  }
+
+  :where(.byline-publication-preview) .home-story-lead:not(.home-story-no-image) .home-story-meta {
+    margin-top: -1.05rem;
+    max-width: 45%;
+  }
 }
 
-:where(.byline-publication-preview) .top-stories-single .home-story-lead {
+/* The photo and the headline are both links already. */
+:where(.byline-publication-preview) .home-story-lead .home-story-read-link {
+  display: none;
+}
+
+/* A lead with nothing beside it splits: words on the left, photo on the right. */
+:where(.byline-publication-preview) .top-stories-single .home-story-lead:not(.home-story-no-image) {
+  align-items: center;
+  gap: var(--ww-gap) 40px;
   grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+}
+
+:where(.byline-publication-preview) .top-stories-single .home-story-lead .home-story-image {
+  grid-column: 2;
+  grid-row: 1;
 }
 
 :where(.byline-publication-preview) .top-stories-rail {
@@ -327,31 +402,37 @@
 :where(.byline-publication-preview) .right-now-list {
   display: grid;
   gap: 0;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 :where(.byline-publication-preview) .top-stories-rail .home-story-briefing {
-  border-left: 1px solid var(--rule);
-  display: block;
-  padding: 0 20px;
+  border-top: 1px solid var(--rule);
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  padding: 16px 0;
 }
 
-:where(.byline-publication-preview) .top-stories-rail .home-story-briefing:first-child {
-  border-left: 0;
-  padding-left: 0;
+:where(.byline-publication-preview) .top-stories-rail .home-story-briefing.home-story-no-image {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 :where(.byline-publication-preview) .top-stories-rail .home-story-briefing:last-child {
-  padding-right: 0;
+  padding-bottom: 0;
 }
 
 :where(.byline-publication-preview) .top-stories-rail .home-story-image {
-  display: none;
+  grid-column: 2;
+  grid-row: 1;
+}
+
+:where(.byline-publication-preview) .top-stories-rail .home-story-body {
+  grid-column: 1;
+  grid-row: 1;
 }
 
 :where(.byline-publication-preview) .top-stories-rail .home-story-briefing h2 {
-  font-size: 1.08rem;
-  line-height: 1.2;
+  font-size: 1.2rem;
+  line-height: 1.14;
+  text-wrap: pretty;
 }
 
 :where(.byline-publication-preview) .top-stories-rail .home-story-author {
@@ -360,13 +441,33 @@
   margin-top: 8px;
 }
 
+/* On a small laptop the column is narrow: smaller type and thumbnails keep it level with the lead. */
+@media (min-width: 1041px) and (max-width: 1239px) {
+  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing {
+    gap: 12px;
+    padding: 12px 0;
+  }
+
+  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing:not(.home-story-no-image) {
+    grid-template-columns: minmax(0, 1fr) 84px;
+  }
+
+  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing h2 {
+    font-size: 1.05rem;
+  }
+
+  :where(.byline-publication-preview) .top-stories-rail .home-story-author {
+    display: none;
+  }
+}
+
 /* --- the brief -------------------------------------------------------------
    Lead story on the left, a ruled list with thumbnails on the right. */
 
 :where(.byline-publication-preview) .brief-digest-layout {
   display: grid;
   gap: 40px;
-  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
 :where(.byline-publication-preview) .brief-digest-layout-single {
@@ -385,9 +486,9 @@
 }
 
 :where(.byline-publication-preview) .home-story-brief-lead h2 {
-  font-size: clamp(1.6rem, 2.2vw, 2.1rem);
-  letter-spacing: -0.018em;
-  line-height: 1.08;
+  font-size: clamp(1.7rem, 2.7vw, 2.5rem);
+  letter-spacing: -0.02em;
+  line-height: 1.04;
   margin-top: 10px;
 }
 
@@ -396,7 +497,7 @@
 }
 
 :where(.byline-publication-preview) .brief-support-list {
-  align-content: start;
+  align-content: space-between;
   display: grid;
 }
 
@@ -404,14 +505,18 @@
   align-items: start;
   border-top: 1px solid var(--rule);
   display: grid;
-  gap: 18px;
-  grid-template-columns: minmax(0, 1fr) 132px;
-  padding: 18px 0;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) 210px;
+  padding: 20px 0;
 }
 
 :where(.byline-publication-preview) .home-story-row:first-child {
   border-top: 0;
   padding-top: 0;
+}
+
+:where(.byline-publication-preview) .home-story-row:last-child {
+  padding-bottom: 0;
 }
 
 :where(.byline-publication-preview) .home-story-row .home-story-image {
@@ -429,12 +534,23 @@
 }
 
 :where(.byline-publication-preview) .home-story-row h2 {
-  font-size: 1.14rem;
-  line-height: 1.2;
+  font-size: 1.4rem;
+  line-height: 1.12;
 }
 
 :where(.byline-publication-preview) .home-story-row .home-story-deck {
   display: none;
+  font-size: 0.98rem;
+  line-height: 1.42;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+@media (min-width: 1041px) {
+  :where(.byline-publication-preview) .home-story-row .home-story-deck {
+    display: -webkit-box;
+  }
 }
 
 :where(.byline-publication-preview) .home-story-row .home-story-author {
@@ -462,27 +578,73 @@
 }
 
 /* --- in focus --------------------------------------------------------------
-   The one immersive moment: a full-bleed ink band. The filled border image
-   paints the band edge to edge as ink overflow, so the page never widens. */
+   The one immersive moment: a full-bleed ink band whose photo runs off the left
+   edge of the window. The filled border image paints the band edge to edge as
+   ink overflow, so the page never widens. */
 
 :where(.byline-publication-preview) .in-focus {
   border-image: linear-gradient(var(--ww-ink) 0 0) fill 0 / 0 / 0 100vmax;
   color: var(--ww-on-ink);
-  padding-block: 44px 52px;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 :where(.byline-publication-preview) .in-focus .live-package-label {
-  border-top: 1px solid var(--ww-on-ink-rule);
   color: var(--ww-on-ink);
-  margin-bottom: 26px;
-  padding-top: 10px;
 }
 
 :where(.byline-publication-preview) .home-story-focus {
   align-items: center;
   display: grid;
-  gap: var(--ww-gap) 44px;
+  gap: var(--ww-gap) 56px;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+
+@media (min-width: 901px) {
+  /* The label shares the text column with the headline below it. */
+  :where(.byline-publication-preview) .in-focus:not(:has(.home-story-no-image)) .live-package-label {
+    /* Only as tall as its text, so it never covers the headline link below. */
+    align-self: start;
+    grid-area: 1 / 1;
+    margin-left: calc((100% - 56px) * 7 / 12 + 56px);
+    margin-top: 44px;
+    z-index: 1;
+  }
+
+  :where(.byline-publication-preview) .in-focus:not(:has(.home-story-no-image)) .home-story-focus {
+    grid-area: 1 / 1;
+  }
+
+  /* Room for the label above, however many lines the headline runs to. */
+  :where(.byline-publication-preview) .in-focus .home-story-focus:not(.home-story-no-image) .home-story-body {
+    padding-block: 96px 44px;
+  }
+
+  :where(.byline-publication-preview) .in-focus .home-story-image {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    margin-left: calc(50cqw - 50vw);
+    position: relative;
+    min-height: min(44vw, 680px);
+  }
+
+  :where(.byline-publication-preview) .in-focus .home-story-image img {
+    aspect-ratio: auto;
+    flex: 1;
+    min-height: 0;
+  }
+
+  :where(.byline-publication-preview) .in-focus .home-story-focus .home-story-credit {
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.6));
+    color: #ffffff;
+    bottom: 0;
+    left: 0;
+    padding: 28px 20px 10px max(20px, calc(50vw - 50cqw));
+    position: absolute;
+    right: 0;
+  }
 }
 
 :where(.byline-publication-preview) .home-story-focus.home-story-no-image {
@@ -508,9 +670,9 @@
 
 :where(.byline-publication-preview) .home-story-focus h2 {
   color: var(--ww-on-ink);
-  font-size: clamp(2rem, 3.4vw, 3.3rem);
-  letter-spacing: -0.022em;
-  line-height: 1.04;
+  font-size: clamp(2.1rem, 3.9vw, 3.75rem);
+  letter-spacing: -0.024em;
+  line-height: 1.01;
   margin-top: 12px;
 }
 
@@ -586,24 +748,15 @@
 }
 
 /* --- opinion ---------------------------------------------------------------
-   Voices, not reports: italic Erode, the byline promoted, maroon section name. */
-
-:where(.byline-publication-preview) .opinion-package-header {
-  border-top-color: var(--accent);
-  border-top-width: 3px;
-}
-
-:where(.byline-publication-preview) .opinion-package-header h2 {
-  color: var(--accent);
-}
+   Voices, not reports: a light Erode against the semibold news, with the byline
+   promoted above the headline. */
 
 :where(.byline-publication-preview) .opinion-package-header p {
   color: var(--muted);
-  font-family: var(--font-serif);
-  font-size: 1rem;
-  font-style: italic;
+  font-family: var(--font-headline);
+  font-size: 1.05rem;
   line-height: 1.4;
-  margin: 8px 0 0;
+  margin: 6px 0 0;
 }
 
 :where(.byline-publication-preview) .opinion-package-layout {
@@ -639,15 +792,14 @@
 
 :where(.byline-publication-preview) .home-story-opinion-lead h2,
 :where(.byline-publication-preview) .home-story-opinion h2 {
-  font-family: "Libre Caslon Condensed", Georgia, "Times New Roman", serif;
-  font-weight: 500;
+  font-weight: 400;
   margin-top: 0;
 }
 
 :where(.byline-publication-preview) .home-story-opinion-lead h2 {
-  font-size: clamp(2.1rem, 3.3vw, 3.1rem);
-  letter-spacing: 0;
-  line-height: 1.04;
+  font-size: clamp(2.2rem, 4.2vw, 3.75rem);
+  letter-spacing: -0.03em;
+  line-height: 1;
 }
 
 :where(.byline-publication-preview) .home-story-opinion-lead .home-story-deck {
@@ -658,11 +810,9 @@
 :where(.byline-publication-preview) .home-story-opinion-lead .home-story-author,
 :where(.byline-publication-preview) .home-story-opinion .home-story-author {
   color: var(--accent);
-  font-size: 0.8rem;
-  letter-spacing: 0.06em;
+  font-size: 0.9rem;
   margin: 0 0 10px;
   order: -1;
-  text-transform: uppercase;
 }
 
 :where(.byline-publication-preview) .home-story-opinion-lead .home-story-body,
@@ -702,17 +852,18 @@
 }
 
 /* --- sports ------------------------------------------------------------------
-   Stories only, on the same white page and type as every other package; a
-   heavy ink rule over the section name is its only distinction. */
+   Photographs first: one large action shot, and the next games stacked beside
+   it as pictures rather than thumbnails. */
 
-:where(.byline-publication-preview) .from-field .section-header-row {
-  border-top: 3px solid var(--ink);
+/* As in the lead, the photo and headline are already the links. */
+:where(.byline-publication-preview) .from-field .home-story-read-link {
+  display: none;
 }
 
 :where(.byline-publication-preview) .field-layout {
   display: grid;
   gap: 40px;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
 }
 
 :where(.byline-publication-preview) .field-layout:not(:has(.field-rail)) {
@@ -726,9 +877,9 @@
 }
 
 :where(.byline-publication-preview) .home-story-field h2 {
-  font-size: clamp(1.7rem, 2.4vw, 2.3rem);
-  letter-spacing: -0.02em;
-  line-height: 1.06;
+  font-size: clamp(1.8rem, 3vw, 2.8rem);
+  letter-spacing: -0.022em;
+  line-height: 1.03;
   margin-top: 10px;
 }
 
@@ -752,7 +903,31 @@
 
 :where(.byline-publication-preview) .field-rail > * {
   border-top: 1px solid var(--rule);
-  padding: 18px 0;
+  padding: 20px 0;
+}
+
+@media (min-width: 901px) {
+  :where(.byline-publication-preview) .field-rail {
+    align-content: space-between;
+  }
+
+  :where(.byline-publication-preview) .field-rail > :last-child {
+    padding-bottom: 0;
+  }
+
+  :where(.byline-publication-preview) .field-rail .home-story-briefing {
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :where(.byline-publication-preview) .field-rail .home-story-briefing .home-story-image img {
+    aspect-ratio: 3 / 2;
+  }
+
+  :where(.byline-publication-preview) .field-rail .home-story-briefing h2 {
+    font-size: 1.3rem;
+    line-height: 1.12;
+  }
 }
 
 :where(.byline-publication-preview) .field-rail > :first-child {
@@ -794,11 +969,9 @@
 :where(.byline-publication-preview) .sports-athlete-team {
   color: var(--accent);
   font-family: var(--font-ui);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.07em;
+  font-size: 0.8rem;
+  font-weight: 700;
   margin: 0;
-  text-transform: uppercase;
 }
 
 :where(.byline-publication-preview) .sports-athlete-team {
@@ -858,8 +1031,8 @@
 
 :where(.byline-publication-preview) .home-story-more-lead h2,
 :where(.byline-publication-preview) .home-story-more-compact h2 {
-  font-size: 1.16rem;
-  line-height: 1.18;
+  font-size: 1.35rem;
+  line-height: 1.12;
 }
 
 :where(.byline-publication-preview) .home-story-more-lead .home-story-deck,
@@ -965,12 +1138,10 @@
 :where(.byline-publication-preview) .this-week-header p {
   color: var(--accent);
   font-family: var(--font-ui);
-  font-size: 0.75rem;
-  font-weight: 800;
-  letter-spacing: 0.07em;
+  font-size: 0.8rem;
+  font-weight: 700;
   line-height: 1;
   margin: 0;
-  text-transform: uppercase;
 }
 
 :where(.byline-publication-preview) .this-week-header {
@@ -1014,10 +1185,8 @@
 :where(.byline-publication-preview) .this-week-type {
   color: var(--accent);
   font-family: var(--font-ui);
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 :where(.byline-publication-preview) .this-week-item strong {
@@ -1077,11 +1246,9 @@
 :where(.byline-publication-preview) .home-newsletter-section .article-newsletter-kicker {
   color: rgba(255, 255, 255, 0.78);
   font-family: var(--font-ui);
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: 0.9rem;
+  font-weight: 700;
   margin: 0 0 10px;
-  text-transform: uppercase;
 }
 
 :where(.byline-publication-preview) .home-newsletter-section .article-newsletter-copy h2 {
@@ -1158,43 +1325,18 @@
 }
 
 @media (max-width: 1040px) {
-  :where(.byline-publication-preview) .top-stories-layout {
-    grid-template-columns: 1fr;
-  }
-
-  :where(.byline-publication-preview) .home-story-lead,
-  :where(.byline-publication-preview) .top-stories-single .home-story-lead {
-    gap: 22px;
+  :where(.byline-publication-preview) .top-stories-single .home-story-lead:not(.home-story-no-image) {
+    gap: 16px;
     grid-template-columns: minmax(0, 1fr);
   }
 
-  :where(.byline-publication-preview) .home-story-lead .home-story-image {
+  :where(.byline-publication-preview) .top-stories-single .home-story-lead .home-story-image {
     grid-column: 1;
-    grid-row: 1;
-  }
-
-  :where(.byline-publication-preview) .home-story-lead .home-story-body {
-    grid-column: 1;
-    grid-row: 2;
-    max-width: 760px;
   }
 
   :where(.byline-publication-preview) .right-now-list {
     column-gap: 32px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing,
-  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing:first-child,
-  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing:last-child {
-    border-left: 0;
-    border-top: 1px solid var(--rule);
-    padding: 16px 0;
-  }
-
-  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing:nth-child(-n + 2) {
-    border-top: 0;
-    padding-top: 0;
   }
 
   :where(.byline-publication-preview) .opinion-package-layout {
@@ -1235,7 +1377,8 @@
   }
 
   :where(.byline-publication-preview) .in-focus {
-    padding-block: 36px 40px;
+    gap: 22px;
+    padding-block: 32px 40px;
   }
 
   :where(.byline-publication-preview) .home-story-opinion-lead .home-story-image img {
@@ -1259,22 +1402,32 @@
   }
 
   :where(.byline-publication-preview) .home-story-lead h2 {
-    font-size: 2rem;
-    line-height: 1.06;
+    font-size: 2.3rem;
+    line-height: 1.01;
+    text-wrap: pretty;
+  }
+
+  /* The archive link stays on the section name's line instead of under the tagline. */
+  :where(.byline-publication-preview) .opinion-package-header {
+    flex-wrap: nowrap;
+  }
+
+  /* On a phone the lead photo runs edge to edge. */
+  :where(.byline-publication-preview) .home-story-lead .home-story-image {
+    margin-inline: calc(var(--ww-shell-inline, 16px) * -1);
+  }
+
+  :where(.byline-publication-preview) .home-story-lead .home-story-credit {
+    padding-inline: var(--ww-shell-inline, 16px);
   }
 
   :where(.byline-publication-preview) .home-story-lead .home-story-deck {
-    font-size: 1.04rem;
+    font-size: 1.1rem;
     -webkit-line-clamp: 3;
   }
 
   :where(.byline-publication-preview) .right-now-list {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  :where(.byline-publication-preview) .top-stories-rail .home-story-briefing:nth-child(2) {
-    border-top: 1px solid var(--rule);
-    padding-top: 16px;
   }
 
   :where(.byline-publication-preview) .home-story-row,
@@ -1299,11 +1452,16 @@
   :where(.byline-publication-preview) .home-story-brief-lead h2,
   :where(.byline-publication-preview) .home-story-special h2,
   :where(.byline-publication-preview) .home-story-field h2 {
-    font-size: 1.6rem;
+    font-size: 1.75rem;
+  }
+
+  :where(.byline-publication-preview) .home-story-row h2,
+  :where(.byline-publication-preview) .home-story-more-compact h2 {
+    font-size: 1.2rem;
   }
 
   :where(.byline-publication-preview) .home-story-focus h2 {
-    font-size: 1.9rem;
+    font-size: 2.1rem;
   }
 
   :where(.byline-publication-preview) .home-story-opinion-lead h2 {
