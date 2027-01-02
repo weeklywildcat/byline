@@ -129,7 +129,7 @@ function RelatedItem({ story: id, taken, readOnly, index, count, onChoose, onMov
         </div>
       ) : story ? (
         <a href={story.href} onClick={(event) => event.preventDefault()} tabIndex={-1}>
-          {story.thumbnailAsset ? <span className="byline-related-thumb"><ArticleImage asset={{ ...story.thumbnailAsset, src: story.thumbnailAsset.previewSrc ?? story.thumbnailAsset.src }} alt="" sizes="96px" /></span> : null}
+          {story.thumbnailAsset ? <span className="byline-related-thumb"><ArticleImage asset={{ ...story.thumbnailAsset, src: story.thumbnailAsset.previewSrc ?? story.thumbnailAsset.src }} alt="" sizes="(min-width: 640px) 176px, 27vw" /></span> : null}
           <span className="byline-related-text">
             <span className="byline-related-meta">
               {story.section ? <span>{story.section}</span> : null}

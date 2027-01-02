@@ -182,10 +182,10 @@ export function ReportedQuoteView({ text, attribution, source, cite }: { text: R
 }
 
 /**
- * A line pulled from the story, between rules, in the headline face.
+ * A line pulled from the story, in the headline face.
  * Standard sits in the column; Breakout is larger and reaches past it on wide
- * screens; Full is a major typographic pause across the article. Never a card,
- * never a decorative quotation mark.
+ * screens; Full is a major typographic pause across the article. Never a card.
+ * The CSS draws a quotation mark only when the line is attributed to someone.
  */
 export function PullQuoteView({ text, attribution, presentation = "standard" }: { text: ReactNode; attribution?: ReactNode; presentation?: PullQuotePresentation }): ReactNode {
   return (
@@ -199,7 +199,7 @@ export function PullQuoteView({ text, attribution, presentation = "standard" }: 
 }
 
 /**
- * Supporting context: a rule, a small-caps label and the material. No box.
+ * Supporting context: a heading beside or above the material. No box.
  * Context and Key Facts share it; `kind` picks the family member.
  */
 export function SupportingContext({ kind, headingId, heading, presentation, children }: { kind: "context" | "keyFacts"; headingId: string; heading: ReactNode; presentation?: "standard" | "compact"; children: ReactNode }): ReactNode {
@@ -233,7 +233,7 @@ export function documentFileFacts(asset: Pick<ArticleMediaAsset, "mimeType" | "f
   return `${type}, ${size}`;
 }
 
-/** A chronology on a hairline axis. */
+/** A chronology on one axis. */
 export function TimelineList({ children, ...rest }: { children: ReactNode } & Omit<ComponentPropsWithoutRef<"ol">, "className" | "children">): ReactNode {
   return (
     <ol className="byline-timeline" {...rest}>
@@ -412,7 +412,7 @@ export function AudioFigure({ title, caption, player, transcript, chapters, edit
   );
 }
 
-/** The editors' voice: a rule, the fixed label "Editor's note", the note. */
+/** The editors' voice: italics under the fixed label "Editor's note", the note. */
 export function EditorsNoteView({ label, children }: { label: string; children: ReactNode }): ReactNode {
   return (
     <aside className="byline-editors-note" aria-label={label}>

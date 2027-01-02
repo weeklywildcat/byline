@@ -56,21 +56,12 @@
 
 /* -------------------------------------------------------------- Pull Quote */
 .byline-article-view .article-body {
-  /* Breakout: larger, with room around it, reaching a little past the reading column. Never a card, never centred. */
-  & .byline-pull-quote[data-presentation="breakout"] {
-    border-block-start-width: 3px;
-    margin-block: calc(var(--story-moment-space) * 1.15);
-    margin-inline: auto;
-    max-width: min(54rem, 100%);
-    padding-block: clamp(1.4rem, 3cqi, 2.25rem);
-  }
+  /* Breakout: larger, with room around it, reaching a little past the reading column. Never centred. */
+  & .byline-pull-quote[data-presentation="breakout"] { margin-inline: auto; max-width: min(54rem, 100%); }
   & .byline-pull-quote[data-presentation="breakout"] blockquote { font-size: clamp(1.7rem, 1.15rem + 2.3cqi, 2.6rem); line-height: 1.16; text-wrap: balance; }
-  /* Full: a major typographic pause across the article, centred, a double rule above. */
+  /* Full: a major typographic pause across the article, centred. */
   & .byline-pull-quote[data-presentation="full"] {
-    border-block-start: 4px double var(--ink, #121212);
-    border-block-end: var(--story-rule);
-    margin-block: calc(var(--story-moment-space) * 1.4);
-    padding-block: clamp(1.75rem, 5cqi, 3.5rem);
+    margin-block: calc(var(--story-moment-space) * 1.6);
     text-align: center;
   }
   & .byline-pull-quote[data-presentation="full"] blockquote { font-size: clamp(1.85rem, 1.1rem + 3.4cqi, 3.4rem); letter-spacing: -.018em; line-height: 1.1; margin-inline: auto; max-width: 24em; text-wrap: balance; }
@@ -201,11 +192,11 @@
   & .byline-visual-chapter[data-kind] { color: var(--ink, #121212); isolation: auto; overflow: visible; }
   & .byline-visual-chapter[data-kind]::before { content: none; }
   & .byline-visual-chapter[data-kind] h2 { color: inherit; }
-  & .byline-visual-chapter[data-kind] .byline-visual-chapter-eyebrow { color: var(--story-muted); }
+  & .byline-visual-chapter[data-kind] .byline-visual-chapter-eyebrow { color: var(--story-accent); }
   & .byline-visual-chapter[data-kind] .byline-visual-chapter-dek { color: var(--story-muted); }
 
-  /* Text chapter: a typographic break aligned to the reading column. A double rule, a kicker, a large heading. */
-  & .byline-visual-chapter[data-kind="text"] { border-block-start: 4px double var(--ink, #121212); min-height: 0; padding-block: clamp(2rem, 7cqi, 4.5rem) clamp(1.25rem, 4cqi, 2.5rem); }
+  /* Text chapter: a typographic break aligned to the reading column. An accent kicker and a large heading, with room above. */
+  & .byline-visual-chapter[data-kind="text"] { min-height: 0; padding-block: clamp(2rem, 7cqi, 4.5rem) clamp(1.25rem, 4cqi, 2.5rem); }
   & .byline-visual-chapter[data-kind="text"] .byline-visual-chapter-text { align-self: start; justify-self: center; margin-inline: auto; max-width: var(--article-width, 760px); padding: 0; width: 100%; }
   & .byline-visual-chapter[data-kind="text"] h2 { font-size: clamp(2.1rem, 1.3rem + 3.6cqi, 3.9rem); }
   & .byline-visual-chapter[data-kind="text"][data-align="center"] .byline-visual-chapter-text { text-align: center; }

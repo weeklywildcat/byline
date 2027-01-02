@@ -14,6 +14,11 @@
   --story-sans: var(--font-ui, system-ui, sans-serif);
   --story-serif: var(--font-serif, Georgia, serif);
   --story-headline: var(--font-headline, Georgia, serif);
+  /* Two quiet greys for what stands in for something else: a player, an unloaded file; an axis or gridline. */
+  --story-tint: #f4f4f4;
+  --story-axis: #dcdcdc;
+  /* A second data colour beside the accent, 3:1 against both the accent and the page. */
+  --story-second: #8a8a8a;
   /* Rules and colour: ink and hairlines; the accent marks one thing at a time. */
   --story-rule: 1px solid var(--rule, #e2e2e2);
   --story-rule-strong: 2px solid var(--ink, #121212);
@@ -87,4 +92,17 @@
    the same generous, controlled space above and below, whatever block it is. */
 :where(.byline-article-view .article-body, .editor-styles-wrapper .is-root-container) > :is(.alignwide, .alignfull) {
   margin-block: var(--story-moment-space);
+}
+
+/* A block's own title: the headline face, in the writer's capitals. */
+.byline-article-view .article-body :is(.byline-key-numbers, .byline-compare, .byline-related, .byline-sources, .byline-footnotes) > h2.byline-kicker {
+  color: var(--ink, #121212);
+  font-family: var(--story-headline);
+  font-size: clamp(1.35rem, 1.2rem + .6vw, 1.6rem);
+  font-weight: 600;
+  letter-spacing: -.018em;
+  line-height: 1.15;
+  margin: 0 0 1rem;
+  text-transform: none;
+  text-wrap: balance;
 }
