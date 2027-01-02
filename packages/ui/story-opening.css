@@ -9,6 +9,12 @@
   overflow-x: clip;
 }
 
+@media (max-width: 640px) {
+  .story-opening {
+    --opening-gutter: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  }
+}
+
 .story-opening[data-site-navigation="minimal"] {
   --opening-top: calc(56px + env(safe-area-inset-top, 0px));
 }
@@ -29,9 +35,9 @@
 .story-opening .story-opening-series {
   color: var(--muted);
   font-family: var(--font-ui);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.035em;
   margin: 0;
   text-transform: uppercase;
 }
@@ -39,19 +45,19 @@
 .story-opening .story-opening-headline {
   color: var(--ink);
   font-family: var(--font-headline);
-  font-size: clamp(2.05rem, 7.2vw, 3.1rem);
+  font-size: clamp(2.5rem, 9.6vw, 4rem);
   font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.07;
-  margin: 12px 0 14px;
+  letter-spacing: -0.038em;
+  line-height: 1;
+  margin: 14px 0 18px;
   text-wrap: balance;
 }
 
 .story-opening .story-opening-excerpt {
-  color: var(--muted);
+  color: var(--ink);
   font-family: var(--font-serif);
-  font-size: clamp(1.08rem, 3.8vw, 1.3rem);
-  line-height: 1.4;
+  font-size: clamp(1.2rem, 2.1vw, 1.5rem);
+  line-height: 1.34;
   max-width: 36em;
 }
 
@@ -116,7 +122,7 @@
 
 .story-opening-feature .story-opening-head {
   margin: 0 auto;
-  max-width: 62rem;
+  max-width: var(--article-wide-width, 1140px);
 }
 
 .story-opening-feature .article-meta-block {
@@ -135,7 +141,7 @@
 
 .story-opening-feature .story-opening-caption {
   margin: 12px auto 0;
-  max-width: 62rem;
+  max-width: var(--article-wide-width, 1140px);
   padding-inline: var(--opening-gutter);
 }
 
@@ -149,7 +155,7 @@
   }
 
   .story-opening-feature .story-opening-headline {
-    font-size: clamp(2.6rem, 5.2vw, 4.3rem);
+    font-size: clamp(3.2rem, 6.6vw, 5.9rem);
   }
 }
 
@@ -218,7 +224,7 @@
   }
 
   .story-opening-split .story-opening-headline {
-    font-size: clamp(2.6rem, 6.4vw, 3.6rem);
+    font-size: clamp(3rem, 7.4vw, 4.6rem);
   }
 }
 
@@ -251,7 +257,7 @@
   }
 
   .story-opening-split .story-opening-headline {
-    font-size: clamp(2.4rem, 3.6vw, 3.7rem);
+    font-size: clamp(2.7rem, 4.3vw, 4.6rem);
   }
 
   /* The photograph fills its half to the bottom edge; the caption sits on paper beneath it. */

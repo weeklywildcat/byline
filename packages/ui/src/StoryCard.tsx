@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { ImageCropShape } from "@byline/core";
 import { StoryImage } from "./StoryImage";
 import { StoryVideoBadge } from "./article-view";
+import { isLongTitle } from "./long-title";
 import { unbrokenScores } from "./unbroken-scores";
 import { storyImageAttributes, type StoryView } from "./story-view";
 
@@ -68,10 +69,6 @@ export function storyCardImageSizes(variant: StoryCardVariant) {
   return "(max-width: 900px) 100vw, 50vw";
 }
 
-// Past about this many characters a large headline needs a smaller size to stay
-// within three lines. Themes decide which cards that applies to.
-const LONG_TITLE_LENGTH = 70;
-
 export function StoryCard({
   story,
   variant,
@@ -88,7 +85,7 @@ export function StoryCard({
     "home-story",
     `home-story-${variant}`,
     hasImage ? "" : "home-story-no-image",
-    story.title.length > LONG_TITLE_LENGTH ? "home-story-long-title" : ""
+    isLongTitle(story.title) ? "home-story-long-title" : ""
   ]
     .filter(Boolean)
     .join(" ");

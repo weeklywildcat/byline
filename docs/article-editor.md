@@ -210,7 +210,7 @@ Key Facts rows reorder with buttons and Alt+Shift+arrows too.
 ## Shared CSS, not copied CSS
 
 `packages/ui/article-body.css` holds the article shell (the `byline-content`
-container every breakout measures against), the 760px story column, prose
+container every breakout measures against), the 720px story column, prose
 typography and the block frame. `article.css` imports it for the public site and
 Preview as Byline; the newsroom imports it for the Story canvas. The feature
 partials (`figure.css`, `context.css`, `story-base.css`, `timeline.css`,

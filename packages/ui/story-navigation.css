@@ -275,6 +275,13 @@ html:has(.story-nav) .byline-article-view.article-shell {
   --byline-article-gutter: max(20px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
 }
 
+@media (max-width: 640px) {
+  html:has(.story-nav) .article-shell,
+  html:has(.story-nav) .byline-article-view.article-shell {
+    --byline-article-gutter: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  }
+}
+
 /* Standard and fallback openings have no photo behind the fixed Minimal bar.
    Feature, Split and Immersive supply their own opening geometry. */
 .byline-article-view.article-shell.article-standard-minimal-nav {

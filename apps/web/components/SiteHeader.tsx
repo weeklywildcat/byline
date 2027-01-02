@@ -17,10 +17,8 @@ type SiteHeaderProps = {
   mode?: "standard" | "story-overlay";
   // Where the minimal bar's logo sits on a wide screen; the layout chooses it from the story's opening.
   logoAlign?: "center" | "start";
-  // "bar" pins the whole header bar (homepage); "logo" pins and shrinks the
-  // centered masthead logo (articles), lifting the header's children into the
-  // body so position: sticky can last the whole page.
-  sticky?: "bar" | "logo";
+  // Pins the header bar while the page scrolls (homepage and stories).
+  sticky?: boolean;
   // The homepage has no headline of its own, so its masthead is the page's h1.
   // The Prowler's section page uses the same rule for its own wordmark.
   homepage?: boolean;
@@ -29,7 +27,7 @@ type SiteHeaderProps = {
   masthead?: "publication" | "prowler";
 };
 
-export function SiteHeader({ mode = "standard", logoAlign = "center", sticky, homepage = false, masthead = "publication" }: SiteHeaderProps) {
+export function SiteHeader({ mode = "standard", logoAlign = "center", sticky = false, homepage = false, masthead = "publication" }: SiteHeaderProps) {
   const prowler = masthead === "prowler";
   const brand = prowler
     ? { name: THE_PROWLER.name, href: THE_PROWLER.path, logoUrl: THE_PROWLER.logo.src, alt: THE_PROWLER.name }
@@ -48,9 +46,8 @@ export function SiteHeader({ mode = "standard", logoAlign = "center", sticky, ho
   }
   const mastheadImage = <img src={brand.logoUrl} alt={brand.alt} />;
   const headerClass = [
-    "site-header",
-    sticky === "logo" ? "site-header--flat site-header--logo" : "site-header--bar",
-    sticky === "bar" ? "site-header--pinned" : "",
+    "site-header site-header--bar",
+    sticky ? "site-header--pinned" : "",
     prowler ? "site-header--prowler" : ""
   ].filter(Boolean).join(" ");
 
@@ -58,7 +55,7 @@ export function SiteHeader({ mode = "standard", logoAlign = "center", sticky, ho
     <div className="site-utility" aria-label="Publication details">
       {prowler
         ? <a className="site-utility-home" href="/">{publication.identity.name}</a>
-        : sticky === "logo" ? <span>{publication.location.display}</span> : null}
+        : null}
       <div className="header-tools" aria-label="Site tools">
         <a className="header-donate" href={DONATE_URL}>
           Donate
@@ -75,9 +72,6 @@ export function SiteHeader({ mode = "standard", logoAlign = "center", sticky, ho
 
   return (
     <header className={headerClass}>
-      {/* Articles open with the tools on their own line; the bar ends with them. */}
-      {sticky === "logo" ? utility : null}
-      {sticky === "logo" ? <div className="sticky-logo-bar" data-sticky-logo-bar aria-hidden="true" /> : null}
       {homepage ? (
         <h1 className="masthead-logo">
           <a href={brand.href}>{mastheadImage}</a>
@@ -95,7 +89,7 @@ export function SiteHeader({ mode = "standard", logoAlign = "center", sticky, ho
           </a>
         ))}
       </nav>
-      {sticky === "logo" ? null : utility}
+      {utility}
     </header>
   );
 }

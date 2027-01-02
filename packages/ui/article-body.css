@@ -13,18 +13,20 @@
  * apply under `data-byline-theme` on <html> (the public site) or on an
  * ancestor element (an editor canvas inside an application).
  */
-:root { --article-width: 760px; --article-wide-width: 1040px; --article-full-width: 1440px; }
+:root { --article-width: 720px; --article-wide-width: 1140px; --article-full-width: 1440px; }
 
-/* The measure: the shell is the `byline-content` container every breakout and container query measures against; the story column is 760px. */
+/* The measure: the shell is the `byline-content` container every breakout and container query measures against; the story column is 720px, and a wide block is as wide as the page's headline. */
 /* `--byline-article-gutter` is the shell's side padding: an edge-to-edge block on a phone escapes exactly this much (story-presentation.css). */
 .byline-article-view.article-shell { --byline-article-gutter: 20px; margin: 0 auto; max-width: calc(var(--article-full-width) + 40px); container: byline-content / inline-size; padding: 38px var(--byline-article-gutter) 72px; }
-.byline-article-view .article-story { margin: 0 auto; max-width: var(--article-width, 760px); }
+/* Phones: the site header's own inset, so the logo and the story share an edge. */
+@media (max-width: 640px) { .byline-article-view.article-shell { --byline-article-gutter: 16px; } }
+.byline-article-view .article-story { margin: 0 auto; max-width: var(--article-width, 720px); }
 
 /* Prose. */
 .byline-article-view .article-body figcaption { color: var(--muted); display: grid; gap: 4px; font-family: var(--font-ui); font-size: .8rem; line-height: 1.45; margin-top: 8px; }
 .byline-article-view .article-body figcaption p { margin: 0; }
 .byline-article-view .article-body figcaption .photo-credit { max-width: none; text-align: left; }
-.byline-article-view .article-body { font-size: 1.17rem; line-height: 1.72; }
+.byline-article-view .article-body { font-size: 1.28rem; line-height: 1.62; }
 .byline-article-view .article-body p { text-wrap: pretty; }
 .byline-article-view .article-body > *:first-child { margin-top: 0; }
 .byline-article-view .article-body a { color: var(--link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
@@ -43,7 +45,7 @@
 :is(html[data-byline-theme="weekly-wildcat"], [data-byline-theme="weekly-wildcat"]) .byline-article-view .article-body { font-family: var(--font-serif); }
 :is(html[data-byline-theme="weekly-wildcat"], [data-byline-theme="weekly-wildcat"]) .byline-article-view .article-body h2, :is(html[data-byline-theme="weekly-wildcat"], [data-byline-theme="weekly-wildcat"]) .byline-article-view .article-body h3, :is(html[data-byline-theme="weekly-wildcat"], [data-byline-theme="weekly-wildcat"]) .byline-article-view .article-body h4 { font-family: var(--font-headline); font-weight: 600; letter-spacing: -0.012em; }
 @media (max-width: 640px) {
-  .byline-article-view .article-body { font-size: 1.08rem; }
+  .byline-article-view .article-body { font-size: 1.18rem; }
 }
 /* Captions set in the serif reading face; credits are figure.css's ("Photo: Name"). */
 .byline-article-view .article-body figcaption { font-family: var(--font-serif); font-size: .9rem; line-height: 1.4; }

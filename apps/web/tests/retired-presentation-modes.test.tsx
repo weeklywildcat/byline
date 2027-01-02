@@ -96,7 +96,7 @@ describe("the custom article hero is gone", () => {
     expect(storyArticle).toContain("resolveStoryPresentation(presentation, registry)");
     expect(storyArticle).toContain("<PresentedArticleView");
     expect(readSource("../../../packages/ui/src/immersive-article-view.tsx")).toContain("<ArticleView");
-    expect(articleRenderer.match(/className="article-header"/g)).toHaveLength(1);
+    expect(articleRenderer.match(/joinClassNames\("article-header"/g)).toHaveLength(1);
     expect(articleRenderer.match(/<article className="article-story"/g)).toHaveLength(1);
   });
 

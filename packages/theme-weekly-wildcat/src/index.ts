@@ -27,7 +27,7 @@ export const weeklyWildcatTheme = defineBylineTheme({
     fontUI: '"Libre Franklin", "Libre Franklin Fallback", Arial, Helvetica, sans-serif',
     fontEditorial: '"Newsreader", "Newsreader Fallback", Georgia, "Times New Roman", serif',
     contentWidth: "1180px",
-    articleWidth: "760px",
+    articleWidth: "720px",
     radiusSmall: "0px",
     radiusMedium: "0px",
     density: "compact"

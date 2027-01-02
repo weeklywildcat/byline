@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { PublicArticleBody } from "@byline/article-body";
 import { ArticleLiveBadge, ArticleLiveCoverage, type ArticleLiveView } from "./article-live";
+import { isLongTitleHtml } from "./long-title";
 import { unbrokenScores, unbrokenScoresHtml } from "./unbroken-scores";
 import { StructuredArticleBody, type ArticleRenderHost } from "./article-body/render";
 
@@ -242,8 +243,8 @@ export function ArticleMeta({ presentation, shareActions, className }: ArticlePi
             : <span>{presentation.fallbackByline}</span>}
         </p>
         <div className="article-timing">
-          <time dateTime={presentation.publishedAt}>Published {presentation.publishedLabel}</time>
-          {presentation.modifiedAt && presentation.modifiedLabel ? <time dateTime={presentation.modifiedAt}>Updated {presentation.modifiedLabel}</time> : null}
+          <time dateTime={presentation.publishedAt}><span>Published</span> {presentation.publishedLabel}</time>
+          {presentation.modifiedAt && presentation.modifiedLabel ? <time dateTime={presentation.modifiedAt}><span>Updated</span> {presentation.modifiedLabel}</time> : null}
           <span>{presentation.readingTime}</span>
         </div>
       </div>
@@ -580,11 +581,12 @@ export function ArticleStandardEnding({ presentation }: { presentation: ArticleP
 export function ArticleView({ presentation, slots = {}, className = "" }: ArticleViewProps): ReactNode {
   // A video story is a watch page: its player takes the lead image's place, above the body.
   const video = Boolean(presentation.video);
+  const longTitle = isLongTitleHtml(presentation.titleHtml);
   return (
     <ArticleShell className={className}>
       {slots.metadata}
       <article className="article-story" data-story-format={video ? "video" : undefined}>
-        <header className="article-header">
+        <header className={joinClassNames("article-header", "article-header-standard", longTitle && "article-header-long-title")}>
           <div className="article-kicker">
             <ArticleVideoLabel presentation={presentation} />
             <ArticleCategory presentation={presentation} />
