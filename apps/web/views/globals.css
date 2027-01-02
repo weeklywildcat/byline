@@ -1534,7 +1534,7 @@ h1.masthead-logo {
   background: transparent;
   border: 1px solid transparent;
   border-radius: 999px;
-  color: var(--muted);
+  color: var(--ink);
   cursor: pointer;
   display: inline-flex;
   justify-content: center;
@@ -1543,10 +1543,27 @@ h1.masthead-logo {
   width: 30px;
 }
 
-.search-button:hover,
-.search-button:focus-visible {
-  border-color: var(--rule);
-  outline: 0;
+.search-button:hover {
+  color: var(--accent);
+}
+
+/* Phones get a full-size target around both tools; the bar looks the same. */
+@media (any-pointer: coarse) {
+  .header-tools > a {
+    position: relative;
+  }
+
+  .header-tools > a::after {
+    content: "";
+    height: 44px;
+    inset: 50% 0 auto;
+    position: absolute;
+    translate: 0 -50%;
+  }
+
+  .header-tools > .search-button::after {
+    inset-inline: -7px;
+  }
 }
 
 .masthead-logo {
@@ -1582,7 +1599,7 @@ h1.masthead-logo {
   padding: 10px 0 8px;
 }
 
-.section-nav a:hover {
+.section-nav a:is(:hover, [aria-current]) {
   border-bottom-color: var(--accent);
   color: var(--ink);
 }
@@ -1633,7 +1650,7 @@ h1.masthead-logo {
 
 .site-header--bar > .masthead-logo {
   margin: 0;
-  max-width: clamp(210px, 26vw, 360px);
+  max-width: clamp(210px, 26vw, 330px);
 }
 
 .site-header--bar > .section-nav {
@@ -1641,8 +1658,11 @@ h1.masthead-logo {
   flex-wrap: nowrap;
   font-size: 1.05rem;
   font-weight: 600;
-  gap: 0 clamp(18px, 2.6vw, 36px);
+  gap: 0 clamp(17px, 2vw, 28px);
   padding: 0;
+  /* The current section's mark sits over the bar's rule, not under it. */
+  position: relative;
+  z-index: 1;
 }
 
 .site-header--bar > .site-utility {
@@ -1889,7 +1909,22 @@ h1.masthead-logo {
   }
 
   .site-header--bar > .section-nav {
-    gap: 0 clamp(16px, 6vw, 26px);
+    gap: 0 clamp(12px, 4.8vw, 26px);
+  }
+}
+
+/* The smallest phones still show every section without a swipe. */
+@media (max-width: 350px) {
+  .site-header--bar > .section-nav {
+    font-size: 0.92rem;
+    gap: 0 11px;
+  }
+}
+
+/* The Prowler's link home takes Donate's place, so its wordmark stays readable. */
+@media (max-width: 900px) {
+  .site-header--prowler .header-donate {
+    display: none;
   }
 }
 
@@ -5576,6 +5611,12 @@ body:has(.live-home-shell > .home-newsletter-section:last-child) .site-footer::b
   font-weight: 700;
   gap: 4px 22px;
   margin-top: 18px;
+}
+
+.footer-contact a {
+  align-items: center;
+  display: inline-flex;
+  gap: 7px;
 }
 
 .footer-link-groups {

@@ -196,6 +196,26 @@ test.describe("public Astro site", () => {
     }
   });
 
+  test("the menu marks the current section and fits on one row", async ({ page }) => {
+    const current = page.locator(".section-nav [aria-current]");
+    await page.goto("/category/news/", { waitUntil: "domcontentloaded" });
+    await expect(current).toHaveText("News");
+    await expect(current).toHaveAttribute("aria-current", "page");
+    await page.locator("main .story-package h2 a").first().click();
+    await expect(page).toHaveURL(/\/\d{4}\/\d{2}\/\d{2}\/news\//);
+    await expect(current).toHaveText("News");
+    await expect(current).toHaveAttribute("aria-current", "true");
+    await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Arts & Culture" })).toHaveText("Arts");
+
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(current).toHaveCount(0);
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const nav = await page.locator(".section-nav").evaluate((element) => element.scrollWidth - element.clientWidth);
+      expect(nav, `menu overflow at ${width}px`).toBeLessThanOrEqual(0);
+    }
+  });
+
   test("search updates results and preserves browser history state", async ({ page }) => {
     const errors = collectBrowserErrors(page);
     const response = await page.goto("/search/", { waitUntil: "domcontentloaded" });

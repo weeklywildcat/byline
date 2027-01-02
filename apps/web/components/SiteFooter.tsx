@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { SocialIcon } from "@/components/SocialIcon";
 import { getNavigation, getPublicationConfig } from "@/lib/publication";
 import { BEHIND_THE_SCENES } from "@/lib/behind-the-scenes";
 
@@ -39,9 +40,9 @@ export function SiteFooter() {
           <p className="footer-tagline">{publication.identity.tagline}</p>
           <address>{publication.location.address}</address>
           <div className="footer-contact">
-            <a href={publication.urls.contact}>Contact</a>
+            <a href={publication.urls.contact}><SocialIcon service="contact" />Contact</a>
             {publication.social.map((account) => (
-              <a key={account.url} href={account.url}>{account.label}</a>
+              <a key={account.url} href={account.url}><SocialIcon service={account.service} />{account.label}</a>
             ))}
           </div>
         </div>

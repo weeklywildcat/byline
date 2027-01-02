@@ -26,9 +26,18 @@ export function getPublicationConfig() {
   return publication;
 }
 
+// Published and linked in the footer, but left out of the header until each has
+// enough stories to promote. Delete a line to bring its section back.
+const NOT_IN_HEADER = new Set([
+  "/the-prowler/",
+  "/category/opinion/"
+]);
+
 export function getNavigation(location: "header" | "footer") {
   const navigation = getPublicationNavigation(publication, location);
-  // Keep The Prowler published and linked in the footer, but hide it from the
-  // primary header navigation until the section is ready to promote again.
-  return location === "header" ? navigation.filter((item) => item.url !== "/the-prowler/") : navigation;
+  if (location === "footer") return navigation;
+  // A section the footer lists belongs in the header too, after the ones chosen for it.
+  const chosen = new Set(navigation.map((item) => item.url));
+  const sections = getPublicationNavigation(publication, "footer").filter((item) => item.url.startsWith("/category/") && !chosen.has(item.url));
+  return [...navigation, ...sections].filter((item) => !NOT_IN_HEADER.has(item.url));
 }

@@ -27,9 +27,11 @@ type SiteHeaderProps = {
   // "prowler" swaps in The Prowler wordmark on the satire section and its
   // stories; the utility strip then links back to the publication's homepage.
   masthead?: "publication" | "prowler";
+  // The section this page belongs to: its own address, or the section a story was filed in.
+  section?: string;
 };
 
-export function SiteHeader({ mode = "standard", logoAlign = "center", sticky = false, centered = false, homepage = false, masthead = "publication" }: SiteHeaderProps) {
+export function SiteHeader({ mode = "standard", logoAlign = "center", sticky = false, centered = false, homepage = false, masthead = "publication", section: currentSection }: SiteHeaderProps) {
   const prowler = masthead === "prowler";
   const brand = prowler
     ? { name: THE_PROWLER.name, href: THE_PROWLER.path, logoUrl: THE_PROWLER.logo.src, alt: THE_PROWLER.name }
@@ -42,6 +44,7 @@ export function SiteHeader({ mode = "standard", logoAlign = "center", sticky = f
         homeHref={brand.href}
         logoUrl={brand.logoUrl}
         sections={headerNavigation.map(({ label, url }) => ({ label, url }))}
+        current={currentSection}
         secondary={menuSecondaryNavigation.map(({ label, url }) => ({ label, url }))}
       />
     );
@@ -64,7 +67,7 @@ export function SiteHeader({ mode = "standard", logoAlign = "center", sticky = f
           Donate
         </a>
         <a className="search-button" href="/search/" aria-label="Search" title="Search (press /)">
-          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.5-3.5" />
           </svg>
@@ -87,8 +90,14 @@ export function SiteHeader({ mode = "standard", logoAlign = "center", sticky = f
 
       <nav aria-label="Sections" className="section-nav">
         {headerNavigation.map((section) => (
-          <a key={`${section.label}-${section.url}`} href={section.url}>
-            {section.label}
+          <a
+            key={`${section.label}-${section.url}`}
+            href={section.url}
+            aria-current={section.url === currentSection ? (centered ? "true" : "page") : undefined}
+            // The bar has room for one word: "Arts & Culture" shows as "Arts" and is still read in full.
+            aria-label={section.label.includes(" & ") ? section.label : undefined}
+          >
+            {section.label.split(" & ")[0]}
           </a>
         ))}
       </nav>

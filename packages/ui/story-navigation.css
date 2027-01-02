@@ -222,6 +222,10 @@
   text-decoration: none;
 }
 
+.story-nav__sections a[aria-current] {
+  color: var(--accent, #0969da);
+}
+
 .story-nav__secondary {
   margin-top: 18px;
 }

@@ -34,6 +34,8 @@ export type StoryNavigationProps = {
   homeHref?: string;
   /** The configured header sections, from `getNavigation("header")`. */
   sections: readonly StoryNavigationLink[];
+  /** The address of the section this story was filed in, marked in the menu. */
+  current?: string;
   /** Appropriate secondary publication links. Not a copy of the footer. */
   secondary?: readonly StoryNavigationLink[];
   /** The existing search surface. */
@@ -71,7 +73,7 @@ function CloseIcon(): ReactNode {
   );
 }
 
-export function StoryNavigation({ publicationName, logoUrl, homeHref = "/", sections, secondary = [], searchHref = "/search/", logoAlign = "center", className }: StoryNavigationProps): ReactNode {
+export function StoryNavigation({ publicationName, logoUrl, homeHref = "/", sections, current, secondary = [], searchHref = "/search/", logoAlign = "center", className }: StoryNavigationProps): ReactNode {
   return (
     <header className={["story-nav", className].filter(Boolean).join(" ")} data-story-nav data-solid="false" data-logo-align={logoAlign}>
       <div className="story-nav__surface" aria-hidden="true" />
@@ -108,7 +110,7 @@ export function StoryNavigation({ publicationName, logoUrl, homeHref = "/", sect
         <nav aria-label="Site sections" className="story-nav__sheet-nav">
           <ul className="story-nav__sections">
             {sections.map((section) => (
-              <li key={`${section.label}-${section.url}`}><a href={section.url}>{section.label}</a></li>
+              <li key={`${section.label}-${section.url}`}><a href={section.url} aria-current={section.url === current ? "true" : undefined}>{section.label}</a></li>
             ))}
           </ul>
           {secondary.length > 0 ? (

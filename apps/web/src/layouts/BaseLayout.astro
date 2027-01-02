@@ -33,10 +33,12 @@ interface Props {
   chromeLogo?: "center" | "start";
   // The Prowler's satire section and stories wear its own wordmark.
   masthead?: "publication" | "prowler";
+  // The address of the section a story was filed in; any other page is its own.
+  section?: string;
   // The Story this page is (public facts only), so Byline-managed pageviews carry its content ID, type and section.
   analyticsContent?: AnalyticsContent | null;
 }
-const { metadata = {}, themeColor, noCanonical = false, stickyHeader = false, story = false, homepage = false, chrome = "standard", chromeLogo = "center", masthead = "publication", analyticsContent = null } = Astro.props;
+const { metadata = {}, themeColor, noCanonical = false, stickyHeader = false, story = false, homepage = false, chrome = "standard", chromeLogo = "center", masthead = "publication", section = Astro.url.pathname, analyticsContent = null } = Astro.props;
 const overlay = chrome === "story-overlay";
 const publication = getPublicationConfig();
 const activeTheme = getActiveTheme();
@@ -113,7 +115,7 @@ const style = Object.entries(getThemeCssVariables(activeTheme.tokens)).map(([key
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
     {story && <div class="read-progress" aria-hidden="true"><span data-read-progress></span></div>}
-    <SiteHeader mode={overlay ? "story-overlay" : "standard"} logoAlign={chromeLogo} sticky={stickyHeader && !overlay} centered={story} homepage={homepage} masthead={masthead} />
+    <SiteHeader mode={overlay ? "story-overlay" : "standard"} logoAlign={chromeLogo} sticky={stickyHeader && !overlay} centered={story} homepage={homepage} masthead={masthead} section={section} />
     {overlay && <script>
       import { startStoryNavigation } from "@byline/ui/story-navigation-client";
       startStoryNavigation(document);

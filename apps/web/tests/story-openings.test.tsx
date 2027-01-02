@@ -204,7 +204,7 @@ describe("Site navigation is chosen apart from the opening", () => {
 describe("Minimal story navigation", () => {
   const sections = [{ label: "News", url: "/category/news/" }, { label: "Sports", url: "/category/sports/" }];
   const markup = renderToStaticMarkup(
-    <StoryNavigation publicationName="Weekly Wildcat" logoUrl="/brand/logo.svg" sections={sections} secondary={[{ label: "About us", url: "/about/" }]} />
+    <StoryNavigation publicationName="Weekly Wildcat" logoUrl="/brand/logo.svg" sections={sections} current="/category/sports/" secondary={[{ label: "About us", url: "/about/" }]} />
   );
   const doc = dom(markup);
 
@@ -225,6 +225,7 @@ describe("Minimal story navigation", () => {
     expect(sheet.getAttribute("aria-labelledby")).toBe("story-nav-menu-title");
     expect([...sheet.querySelectorAll(".story-nav__sections a")].map((a) => a.getAttribute("href"))).toEqual(["/category/news/", "/category/sports/"]);
     expect(sheet.querySelector("nav")?.getAttribute("aria-label")).toBe("Site sections");
+    expect([...sheet.querySelectorAll("[aria-current]")].map((a) => a.textContent)).toEqual(["Sports"]);
     expect(sheet.querySelector('[aria-label="Close site navigation"]')).not.toBeNull();
     expect(sheet.querySelector(".story-nav__secondary a")?.getAttribute("href")).toBe("/about/");
   });
