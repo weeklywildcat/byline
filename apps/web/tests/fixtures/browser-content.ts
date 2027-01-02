@@ -3,8 +3,8 @@ import type { ArchiveCategory, ArchivePost } from "@/lib/public-content";
 /** Coverage, feed, and video sitemap cases shared by the static browser tests. */
 export function browserContent(posts: ArchivePost[], categories: ArchiveCategory[]) {
   const section: ArchiveCategory = {
-    id: 91, count: 4, name: "Off Deadline", slug: "behind-the-scenes",
-    taxonomy: "category", parent: 0, description: "Stories behind the stories", link: "https://weeklywildcat.com/category/behind-the-scenes/"
+    id: 91, count: 4, name: "Off Deadline", slug: "off-deadline",
+    taxonomy: "category", parent: 0, description: "Stories behind the stories", link: "https://weeklywildcat.com/category/off-deadline/"
   };
   const { live: _live, ...base } = posts.find((post) => post.id === 9)!;
   const additions = [

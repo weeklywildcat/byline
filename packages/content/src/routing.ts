@@ -36,6 +36,15 @@ export const REDIRECTED_PAGE_SLUGS: Readonly<Record<string, string>> = {
   "media-assets": "/media-kit/",
   "behind-the-scenes": "/off-deadline/"
 };
+/**
+ * Newsroom Section slugs that mean Off Deadline: the current one and the one it
+ * had as Behind the Scenes. Both keep working, so renaming the Section never
+ * strands its stories.
+ */
+const OFF_DEADLINE_SECTION_SLUGS: ReadonlySet<string> = new Set(["off-deadline", "behind-the-scenes"]);
+export function isOffDeadlineSection(slug: string): boolean {
+  return OFF_DEADLINE_SECTION_SLUGS.has(slug);
+}
 /** Fixed, generated content (excluding aliases and error pages). */
 export const FIXED_PUBLIC_CONTENT_ROUTES: readonly RouteManifestEntry[] = [
   { path: "/", kind: "home" },

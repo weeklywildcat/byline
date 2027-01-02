@@ -52,6 +52,19 @@ afterAll(async () => {
   await payload?.db?.destroy?.();
 });
 
+describe("the automatic pool", () => {
+  it("never offers an Off Deadline story, as the site's homepage doesn't, even when its section is active", async () => {
+    const section = (await payload.create({ collection: "sections", data: { name: "Off Deadline", slug: "off-deadline" } })).id;
+    const id = (await payload.create({ collection: "stories", data: { headline: "How we made it", slug: "how-we-made-it", section, _status: "published", publishedAt: new Date().toISOString() } as never, overrideAccess: true })).id;
+    const publication = publicationConfigFromGlobal(await readPublishedPublication(payload), 0);
+    const active = { ...publication, sections: [...publication.sections, { name: "Off Deadline", slug: "off-deadline", description: "", active: true }] };
+    const pool = (await publishedHomepageStories(payload, active)).map(({ input }) => input.id);
+    expect(pool).toContain(story.newest);
+    expect(pool).not.toContain(id);
+    await payload.delete({ collection: "stories", id, overrideAccess: true });
+  });
+});
+
 describe("who changes the homepage", () => {
   it("is editors only, and only published Stories can be pinned", async () => {
     expect((await call("get", "/byline/front-page", "staff")).status).toBe(403);

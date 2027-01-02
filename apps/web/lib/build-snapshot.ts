@@ -7,6 +7,7 @@ import {
   archiveRouteDigest,
   articleRouteDigest,
   buildSnapshot,
+  isOffDeadlineSection,
   memoizeBuildSnapshot,
   type BylineBuildSnapshot,
   type RouteManifestEntry
@@ -97,7 +98,7 @@ function routeEntries(input: {
   const pages = input.pages.filter((page) => !CODE_ROUTED_PAGE_SLUGS.includes(page.slug)).map((page) => ({ path: publicPageHref(page), kind: "page" as const, digest: archiveRouteDigest(page) }));
   const categories = input.categories.filter((category) => !isHiddenCategory(category)).map((category) => ({
     path: `/category/${category.slug}/`,
-    ...(category.slug === BEHIND_THE_SCENES.slug
+    ...(isOffDeadlineSection(category.slug)
       ? { kind: "redirect" as const, redirectTo: BEHIND_THE_SCENES.path }
       : category.slug === THE_PROWLER.slug
         ? { kind: "redirect" as const, redirectTo: THE_PROWLER.path }

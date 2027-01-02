@@ -1,3 +1,4 @@
+import { isOffDeadlineSection } from "@byline/content";
 import { requestedPresentation, type StoryPresentationChoice } from "@byline/content/story";
 import { nativeStory, nativeStoryRoute } from "./native-snapshot";
 import { normalizeArtDirection, normalizeLiveCoverage, normalizePrimaryVideo, normalizeStoryFormat, type ImageArtDirection, type LiveCoverage as ArchiveLiveCoverage, type PrimaryVideo } from "@byline/core";
@@ -1280,7 +1281,7 @@ export function getPostHref(post: ArchivePost) {
 }
 
 export function getCategoryHref(category: ArchiveCategory) {
-  if (category.slug === BEHIND_THE_SCENES.slug) return BEHIND_THE_SCENES.path;
+  if (isOffDeadlineSection(category.slug)) return BEHIND_THE_SCENES.path;
   if (category.slug === THE_PROWLER.slug) return THE_PROWLER.path;
   return `/category/${category.slug}/`;
 }

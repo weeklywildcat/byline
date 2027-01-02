@@ -49,18 +49,18 @@ test("BTS articles remain discoverable through search, author profiles and Googl
   await page.goto(authorHref!);
   await expect(page.locator("main").getByRole("link", { name: TITLE })).toBeVisible();
   const index = await (await request.get("/_byline/search-index.json")).json();
-  expect(index.items).toEqual(expect.arrayContaining([expect.objectContaining({ title: TITLE, section: "behind-the-scenes", sectionLabel: "Off Deadline" })]));
+  expect(index.items).toEqual(expect.arrayContaining([expect.objectContaining({ title: TITLE, section: "off-deadline", sectionLabel: "Off Deadline" })]));
   const sitemap = await (await request.get("/sitemap.xml")).text();
   expect(sitemap).toContain(`https://weeklywildcat.com${ARTICLE}`);
   expect(sitemap).toContain("https://weeklywildcat.com/off-deadline/");
-  expect(sitemap).not.toContain("<loc>https://weeklywildcat.com/category/behind-the-scenes/</loc>");
+  expect(sitemap).not.toContain("<loc>https://weeklywildcat.com/category/off-deadline/</loc>");
   for (const path of ["/stories/", "/category/news/", "/watch/", "/feed.xml"]) {
     const body = await (await request.get(path)).text();
     expect(body).not.toContain(TITLE);
     expect(body).not.toContain("Fixture video story");
   }
   expect(await (await request.get("/video-sitemap.xml")).text()).toContain("/weekly-wildcat-fixture-video/");
-  for (const path of ["/behind-the-scenes/", "/category/behind-the-scenes/"]) {
+  for (const path of ["/behind-the-scenes/", "/category/off-deadline/"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/off-deadline\/$/);
   }

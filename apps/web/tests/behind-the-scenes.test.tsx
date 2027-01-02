@@ -6,7 +6,7 @@ import { buildArticlePresentation } from "@/lib/article-presentation";
 import { buildRssFeed } from "@/lib/feed";
 import { buildSitemapEntries } from "@/lib/sitemap";
 import { BehindTheScenesSection } from "@/components/BehindTheScenesSection";
-import { getAllPosts, getCategoryBySlug, getContributorBySlug, getPostsByCategory, getPostsByContributor, getPostContributors, getPostHref } from "@/lib/public-content";
+import { getAllPosts, getCategoryBySlug, getCategoryHref, getContributorBySlug, getPostsByCategory, getPostsByContributor, getPostContributors, getPostHref } from "@/lib/public-content";
 import BehindTheScenesPage, { getMetadata } from "@/views/behind-the-scenes/page";
 import AuthorPage from "@/views/author/[slug]/page";
 import CategoryPage from "@/views/category/[slug]/page";
@@ -23,33 +23,35 @@ vi.mock("@/lib/build-snapshot", () => ({ getBuildSnapshot: vi.fn() }));
 
 const writer = author(1, "Gibson Bell", "gibson");
 const newsCategory = category(2, "News", "news");
-const btsCategory = category(20, BEHIND_THE_SCENES.name, BEHIND_THE_SCENES.slug);
-const news = post({ id: 1, slug: "ordinary-news", title: { rendered: "Ordinary news" } });
-// News is deliberately first, and the post is sticky: BTS exclusion must win.
-const bts = post({ id: 2, slug: "building-our-site", sticky: true, categories: [2, 20],
-  title: { rendered: "Building our site" },
-  _embedded: { author: [writer], "wp:term": [[newsCategory, btsCategory], []] }
-});
-const newerBts = { ...bts, id: 3, slug: "new-project", date: "2026-10-16T12:00:00", title: { rendered: "Our new project" } };
-const draft = { ...bts, id: 4, status: "draft" };
-const posts = [news, bts, draft, newerBts];
+// The Section's current slug and the one it had as Behind the Scenes behave alike.
+describe.each(["off-deadline", "behind-the-scenes"])("Off Deadline placement (section %s)", (slug) => {
+  const btsCategory = category(20, BEHIND_THE_SCENES.name, slug);
+  const news = post({ id: 1, slug: "ordinary-news", title: { rendered: "Ordinary news" } });
+  // News is deliberately first, and the post is sticky: BTS exclusion must win.
+  const bts = post({ id: 2, slug: "building-our-site", sticky: true, categories: [2, 20],
+    title: { rendered: "Building our site" },
+    _embedded: { author: [writer], "wp:term": [[newsCategory, btsCategory], []] }
+  });
+  const newerBts = { ...bts, id: 3, slug: "new-project", date: "2026-10-16T12:00:00", title: { rendered: "Our new project" } };
+  const draft = { ...bts, id: 4, status: "draft" };
+  const posts = [news, bts, draft, newerBts];
 
-beforeEach(() => {
-  vi.mocked(getAllPosts).mockResolvedValue(posts);
-  vi.mocked(getCategoryBySlug).mockResolvedValue(newsCategory);
-  vi.mocked(getPostsByCategory).mockResolvedValue(posts);
-  vi.mocked(getContributorBySlug).mockResolvedValue(writer);
-  vi.mocked(getPostsByContributor).mockResolvedValue(posts);
-  vi.mocked(getBuildSnapshot).mockResolvedValue({ posts, pages: [], contributors: [writer] } as unknown as Awaited<ReturnType<typeof getBuildSnapshot>>);
-});
+  beforeEach(() => {
+    vi.mocked(getAllPosts).mockResolvedValue(posts);
+    vi.mocked(getCategoryBySlug).mockResolvedValue(newsCategory);
+    vi.mocked(getPostsByCategory).mockResolvedValue(posts);
+    vi.mocked(getContributorBySlug).mockResolvedValue(writer);
+    vi.mocked(getPostsByContributor).mockResolvedValue(posts);
+    vi.mocked(getBuildSnapshot).mockResolvedValue({ posts, pages: [], contributors: [writer] } as unknown as Awaited<ReturnType<typeof getBuildSnapshot>>);
+  });
 
-describe("Behind the Scenes placement", () => {
   it("keeps published articles public while isolating them from general news, including mixed categories", () => {
     expect(filterVisibleContentPosts(posts).map((entry) => entry.id)).toEqual([1, 2, 3]);
     expect(filterGeneralEditorialPosts(posts)).toEqual([news]);
     expect(filterPublicHomepagePosts(posts)).toEqual([news]);
     expect(getBehindTheScenesPosts(posts)).toEqual([newerBts, bts]);
     expect(getPrimaryVisibleCategory(bts)).toEqual(btsCategory);
+    expect(getCategoryHref(btsCategory)).toBe(BEHIND_THE_SCENES.path);
   });
 
   it("renders a newest-first archive and excludes BTS from other categories", async () => {
@@ -66,7 +68,7 @@ describe("Behind the Scenes placement", () => {
 
   it("keeps articles in search and author profile story lists", async () => {
     const search = await getSearchPageProps();
-    expect(search.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: bts.id, section: BEHIND_THE_SCENES.slug })]));
+    expect(search.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: bts.id, section: slug })]));
     const profile = renderToStaticMarkup(await AuthorPage({ params: Promise.resolve({ slug: writer.slug }) }));
     expect(profile).toContain("Building our site");
     expect(profile).toContain("Our new project");
@@ -90,7 +92,7 @@ describe("Behind the Scenes placement", () => {
     expect(urls).toContain(`https://example.test${getPostHref(bts)}`);
     expect(urls).toContain(`https://example.test${BEHIND_THE_SCENES.path}`);
     expect(urls).toContain("https://example.test/author/gibson/");
-    expect(urls).not.toContain("https://example.test/category/behind-the-scenes/");
+    expect(urls).not.toContain(`https://example.test/category/${slug}/`);
   });
 
   it("shows at most two homepage teasers and has a useful empty archive with no homepage section", async () => {

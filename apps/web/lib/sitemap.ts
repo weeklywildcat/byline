@@ -1,3 +1,4 @@
+import { isOffDeadlineSection } from "@byline/content";
 import { nativeStory } from "./native-snapshot";
 import { publicPageHref } from "./native-archive-views";
 import { CODE_ROUTED_PAGE_SLUGS } from "@/lib/code-routes";
@@ -105,7 +106,7 @@ export function buildSitemapEntries(input: SitemapInput): SitemapEntry[] {
     ...input.categories.filter((category) => !input.sectionSlugs.includes(category.slug))
   ];
   for (const category of orderedCategories) {
-    if (category.slug === BEHIND_THE_SCENES.slug || category.slug === THE_PROWLER.slug) continue;
+    if (isOffDeadlineSection(category.slug) || category.slug === THE_PROWLER.slug) continue;
     if (category.slug === "sports" && !input.features.sports) continue;
     const categoryPosts = generalPosts.filter((post) => post.categories.includes(category.id));
     if (categoryPosts.length === 0) continue;
@@ -142,7 +143,7 @@ export function buildSitemapEntries(input: SitemapInput): SitemapEntry[] {
   }
 
   for (const page of input.pages) {
-    if (page.slug === BEHIND_THE_SCENES.slug || page.slug === BEHIND_THE_SCENES.pageSlug || page.slug === THE_PROWLER.pageSlug) continue;
+    if (isOffDeadlineSection(page.slug) || page.slug === THE_PROWLER.pageSlug) continue;
     if (getPageIndexing(page) !== "public") continue;
     add({ url: url(publicPageHref(page)), lastModified: modifiedAt(page, timeZone), changeFrequency: "monthly", priority: 0.5 });
   }
